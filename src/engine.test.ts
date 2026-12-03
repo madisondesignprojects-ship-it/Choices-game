@@ -353,6 +353,29 @@ describe('Wayward World engine', () => {
     expect(lead.state.events[0].description).toMatch(/Mara revealed/)
   })
 
+  it('uses autonomous NPC schedules and lets exhausted residents recover energy', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const mara = world.npcs.find(npc => npc.id === 'mara-venn')!
+    mara.needs = { energy: 0 }
+    const advanced = advanceWorldTime(world, 60)
+    const restedMara = advanced.npcs.find(npc => npc.id === 'mara-venn')!
+    expect(restedMara.activity).toBe('sleeping beneath the pines')
+    expect(restedMara.x).toBe(0.5)
+    expect(restedMara.needs?.energy).toBe(14)
+  })
+
+  it('stores relationship changes when NPCs learn about each other through the player', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    world.flags.push('derren_tomas_clue')
+    const result = resolveScenario('I ask Mara about Derren', world)
+    const mara = result.state.npcs.find(npc => npc.id === 'mara-venn')!
+    expect(result.accepted).toBe(true)
+    expect(mara.relationships?.['derren-holt']).toBe(1)
+    expect(mara.memories.some(memory => memory.includes('Derren confirmed Tomas'))).toBe(true)
+  })
+
   it('updates NPC activity when the world clock advances', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const night = advanceWorldTime(world, 180)
