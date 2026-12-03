@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { createWorld, resolveScenario } from './engine'
+
+describe('Wayward World engine', () => {
+  it('creates a wanderer with a valid starting kit and position', () => {
+    const world = createWorld('  Rowan  ', 'Wanderer')
+    expect(world.player.name).toBe('Rowan')
+    expect(world.player.inventory).toContain('hunting knife')
+    expect(world.player.x).toBe(0)
+    expect(world.player.z).toBe(3)
+    expect(world.day).toBe(1)
+  })
+
+  it('rejects actions that exceed the character abilities', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I cast a spell to heal myself', world)
+    expect(result.accepted).toBe(false)
+    expect(result.state.player.health).toBe(10)
+  })
+
+  it('requires the player to approach the bush before speaking to it', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I talk to the bush', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/too far away/i)
+  })
+
+  it('allows interaction with the bush when the player is close enough', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const result = resolveScenario('I ask the bush who it is', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/bush rustles/i)
+  })
+
+  it('moves the player to the eastbound track when they travel', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I head down the road', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.scene).toBe('road')
+    expect(result.state.player.location).toBe('The Eastbound Track')
+    expect(result.state.player.z).toBe(-2)
+  })
+
+  it('does not allow a novice to regenerate a lost limb', () => {
+    const world = createWorld('Rowan', 'Apprentice')
+    world.player.rightArm = false
+    const result = resolveScenario('I cast a spell to regrow my arm', world)
+    expect(result.accepted).toBe(false)
+    expect(result.state.player.rightArm).toBe(false)
+  })
+})
