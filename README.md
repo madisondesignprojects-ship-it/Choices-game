@@ -19,6 +19,10 @@ The interface includes a start flow with character motivations and inspectable k
 
 This is an early prototype. The world is not yet a fully simulated persistent sandbox, and the current scenario resolver is a small deterministic ruleset rather than an AI narrator.
 
+## Continuous integration
+
+GitHub Actions runs `npm run build` on pushes to `main` and pull requests. This runs the engine tests, TypeScript checks, and Vite production build.
+
 ## Run locally
 
 ```bash
