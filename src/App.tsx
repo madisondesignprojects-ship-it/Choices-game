@@ -156,6 +156,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const worldToY=(wz:number)=>Math.round(138+(wz-pos.z)*4.6)
       const drawRoad=(points:[number,number][],color:string)=>poly(points.map(([x,z])=>[worldToX(x),worldToY(z)]),color)
       const depthLayers:{z:number;draw:()=>void}[]=[]
+      // Slow, continuous camera orbit gives the right-hand view a cinematic sweep.
+      ctx.save();ctx.translate(160,138);ctx.rotate(Math.sin(frame*0.003)*0.035);ctx.translate(-160,-138)
       if(!underground){
         if(!quarry){
           // A continuous dirt lane winds through the clearing rather than floating over it.
@@ -221,6 +223,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         }})
       }
       depthLayers.sort((a,b)=>a.z-b.z).forEach(layer=>layer.draw())
+      ctx.restore()
       // Pixelated foreground grass and vignette frame.
       if(!underground&&!quarry){for(let i=0;i<75;i++){const x=(i*43+7)%W,y=154+(i*17)%24;rect(x,y,2,2,i%2?'#506345':'#71804c')}}
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
