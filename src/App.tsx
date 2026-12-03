@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as ThreeTypes from 'three'
 import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState, type NPCState } from './engine'
 
-const SAVE_KEY = 'wayward-world-save-v3'
-const LEGACY_SAVE_KEY = 'wayward-world-save-v2'
+const SAVE_KEY = 'wayward-world-save-v4'
+const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
 const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
 
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; onPositionChange?: (x: number, z: number) => void }) {
@@ -422,7 +422,7 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const lastWorldTickRef = useRef(Date.now())
-  const canContinue = useMemo(() => { try { return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)) } catch { return false } }, [screen])
+  const canContinue = useMemo(() => { try { return !!(localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)) } catch { return false } }, [screen])
   const start = () => {
     setWorld(createWorld(name, background, motivation))
     setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.')
@@ -445,7 +445,7 @@ export default function App() {
   }
   const save = () => {
     if (!world) return
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, savedAt: Date.now(), world, message, prompt }))
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 4, savedAt: Date.now(), world, message, prompt }))
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
   }
@@ -466,7 +466,7 @@ export default function App() {
   useEffect(() => {
     if (!world) return
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, savedAt: Date.now(), world, message, prompt }))
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 4, savedAt: Date.now(), world, message, prompt }))
     } catch {
       setNotice('AUTO-SAVE UNAVAILABLE')
     }
