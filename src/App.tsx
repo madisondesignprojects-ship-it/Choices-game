@@ -199,7 +199,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const z = 7 - Math.floor(i / 2) * 2.35
       const h = 1.8 + (i % 4) * 0.45
       const treeTrunk = addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
-      treeTrunk.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
+      treeTrunk.visible = false
       const tiers = [
         { y: h + 0.45, w: 1.65, d: 1.45 },
         { y: h + 1.05, w: 1.3, d: 1.2 },
@@ -207,7 +207,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       ]
       for (const [tier, layer] of tiers.entries()) {
         const crown = addBox(x, layer.y, z, layer.w, 0.9, layer.d, leaves[(i + tier) % leaves.length], (i % 4) * 0.08)
-        crown.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
+        crown.visible = false
       }
     }
 
@@ -250,12 +250,12 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(bush)
     bush.visible = false
-    const bushSprite = addPixelSprite('bush', 2.6, 0.9, -1.2, 2.8, 2.8)
+    addPixelSprite('bush', 2.6, 0.9, -1.2, 2.8, 2.8)
     const bushEyes = [
       addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
       addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
     ]
-    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' })
+    bushEyes.forEach(eye => { eye.visible = false })
 
     const player = new THREE.Group()
     const coat = mat('#354a5b')
