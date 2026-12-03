@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import * as THREE from 'three'
 import { advanceWorldTime, createWorld, resolveScenario, type GameState, type NPCState } from './engine'
 
 const SAVE_KEY = 'wayward-world-save-v3'
@@ -31,6 +30,10 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    let cancelled = false
+    let cleanup = () => {}
+    void import('three').then(THREE => {
+      if (cancelled) return
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.setPixelRatio(1)
     renderer.setSize(480, 270, false)
@@ -261,18 +264,25 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       renderer.render(world, camera)
     }
     animate()
+      cleanup = () => {
+        cancelAnimationFrame(raf)
+        world.traverse(obj => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose()
+            const materials = Array.isArray(obj.material) ? obj.material : [obj.material]
+            materials.forEach(m => m.dispose())
+          }
+        })
+        window.removeEventListener('keydown', onKeyDown)
+        movePlayerRef.current = () => {}
+        renderer.dispose()
+      }
+    }).catch(error => {
+      console.error('Unable to load the 3D renderer', error)
+    })
     return () => {
-      cancelAnimationFrame(raf)
-      world.traverse(obj => {
-        if (obj instanceof THREE.Mesh) {
-          obj.geometry.dispose()
-          const materials = Array.isArray(obj.material) ? obj.material : [obj.material]
-          materials.forEach(m => m.dispose())
-        }
-      })
-      window.removeEventListener('keydown', onKeyDown)
-      movePlayerRef.current = () => {}
-      renderer.dispose()
+      cancelled = true
+      cleanup()
     }
   }, [sceneName, interactive])
 
