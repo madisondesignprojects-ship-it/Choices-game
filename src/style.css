@@ -28,3 +28,7 @@
 .events-frame li{display:grid;gap:3px;color:#d6cabb;font-size:19px}
 .events-frame time{font:7px 'Press Start 2P';color:#b89e78;letter-spacing:.5px}
 .events-frame p{margin:9px 0 2px;color:#8e8499;font-size:19px}
+
+.title-world-backdrop{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:radial-gradient(ellipse at 72% 38%,rgba(226,177,118,.23),transparent 24%),linear-gradient(180deg,#202b3c 0%,#293448 48%,#151b29 100%)}
+.title-world-backdrop:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 7%,rgba(8,13,21,.78) 7.2% 8.1%,transparent 8.3% 14%),linear-gradient(180deg,transparent 0 58%,rgba(13,20,27,.8) 58% 100%)}
+.title-world-backdrop:after{content:"";position:absolute;width:18px;height:18px;left:69%;top:43%;background:#e9bb79;box-shadow:0 0 18px 9px rgba(233,187,121,.3),0 0 65px 25px rgba(233,187,121,.12)}
