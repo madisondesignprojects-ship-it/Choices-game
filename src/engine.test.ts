@@ -11,9 +11,9 @@ describe('Wayward World engine', () => {
     expect(world.day).toBe(1)
   })
 
-  it('uses the intent interpreter to clarify an underspecified action', () => {
+  it('uses the intent interpreter to clarify an underspecified use action', () => {
     const world = createWorld('Rowan', 'Wanderer')
-    const result = resolveScenario('I inspect', world)
+    const result = resolveScenario('I use', world)
     expect(result.accepted).toBe(false)
     expect(result.message).toMatch(/clearer target or detail/i)
     expect(result.state.player.inventory).toEqual(world.player.inventory)
