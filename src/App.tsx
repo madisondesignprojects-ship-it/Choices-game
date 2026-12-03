@@ -8,36 +8,44 @@ const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as cons
 function TitleArt() {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    const canvas = ref.current
-    const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx) return
-    const w = 320, h = 180
-    ctx.imageSmoothingEnabled = false
-    const rect = (x:number,y:number,width:number,height:number,color:string) => { ctx.fillStyle=color; ctx.fillRect(x,y,width,height) }
-    const polygon = (points:number[][],color:string) => { ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(points[0][0],points[0][1]); points.slice(1).forEach(([x,y])=>ctx.lineTo(x,y)); ctx.closePath(); ctx.fill() }
-    const sky = ctx.createLinearGradient(0,0,0,h); sky.addColorStop(0,'#202b49'); sky.addColorStop(.58,'#66536a'); sky.addColorStop(1,'#d18a69'); ctx.fillStyle=sky; ctx.fillRect(0,0,w,h)
-    for(let i=0;i<45;i++){const x=(i*71+19)%w,y=(i*37+11)%78;rect(x,y,i%5===0?2:1,1,i%3===0?'#f2d7b1':'#aebbd0')}
-    rect(252,25,17,17,'#e8c99a');rect(255,22,11,3,'#f2d9b1');rect(257,42,7,2,'#c28e78')
-    polygon([[0,105],[22,78],[38,91],[64,56],[85,84],[109,62],[133,93],[157,71],[184,99],[207,68],[235,95],[259,59],[284,88],[302,72],[320,101],[320,180],[0,180]],'#303953')
-    polygon([[0,121],[34,91],[54,108],[81,78],[105,109],[134,88],[162,118],[190,90],[218,119],[246,84],[275,111],[299,90],[320,112],[320,180],[0,180]],'#39465a')
-    polygon([[0,132],[320,116],[320,180],[0,180]],'#293d3c')
-    // Deep forest silhouettes, each tree built from stepped pixel clusters.
-    for(let i=0;i<17;i++){const x=i*21-8,base=144+(i%3)*5,scale=1+(i%4)*.12;rect(x+7,base-24,5,27,'#493b39');rect(x+1,base-39,17,17,'#183b35');rect(x-3,base-31,25,15,'#214b3c');rect(x+3,base-48,13,14,'#2d6044');rect(x+7,base-54,6,8,'#47784c');rect(x+2,base-38,5,4,'#73975a');rect(x+16,base-30,4,4,'#719154');void scale}
-    // Warm cabin and its timber roof.
-    polygon([[38,120],[66,97],[95,119],[91,145],[40,145]],'#74513f')
-    polygon([[32,120],[65,91],[101,119],[93,124],[65,105],[39,127]],'#453843')
-    rect(46,122,12,22,'#302c35');rect(72,122,12,12,'#e8b77b');rect(75,125,6,7,'#f5d69a');rect(43,117,48,3,'#b17d59')
-    // Winding path, with pixel highlights leading toward the light.
-    polygon([[143,180],[184,180],[171,150],[181,132],[167,123],[153,142],[158,158]],'#9a795d')
-    polygon([[151,180],[171,180],[164,157],[169,143],[162,137],[157,151]],'#c29a70')
-    for(let i=0;i<8;i++){rect(155+(i%3)*5,145+i*4,2,1,'#e1bd8b')}
-    // Lone traveler silhouette and lantern.
-    rect(204,129,9,20,'#343342');rect(201,136,15,13,'#5b4b60');rect(204,119,9,10,'#c99b7b');rect(202,117,12,5,'#383342');rect(199,148,7,3,'#292b36');rect(210,148,7,3,'#292b36');rect(218,135,3,9,'#e5a85f');rect(217,132,5,4,'#f4d39a')
-    // Foreground grass and a vignette in hard pixel steps.
-    for(let i=0;i<90;i++){const x=(i*43+13)%w,y=151+(i*17)%29;rect(x,y,2,2,i%2?'#40533d':'#5a6444')}
-    rect(0,174,w,6,'#1b2830'); rect(0,0,w,3,'#172033'); rect(0,0,3,h,'#172033'); rect(w-3,0,3,h,'#172033')
+    const canvas=ref.current,ctx=canvas?.getContext('2d')
+    if(!canvas||!ctx)return
+    const r=(x:number,y:number,w:number,h:number,c:string)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+    const p=(pts:number[][],c:string)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill()}
+    const W=320,H=180
+    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#68b9e8');sky.addColorStop(.58,'#b9dcdf');sky.addColorStop(1,'#f3d49a');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H)
+    // Sunlit clouds and distant blue mountains.
+    for(let i=0;i<8;i++){const x=i*47-12,y=22+(i%3)*12;r(x,y,25,3,'#f7f0d9');r(x+6,y-3,13,3,'#fff8e5');r(x+2,y+3,19,2,'#e9f0df')}
+    r(254,30,15,15,'#fff1b5');r(258,27,7,3,'#fff8d8')
+    p([[0,105],[34,60],[61,91],[96,43],[128,91],[165,52],[195,91],[231,39],[270,89],[299,56],[320,82],[320,180],[0,180]],'#7896a2')
+    p([[0,115],[35,80],[62,104],[96,60],[127,103],[165,70],[195,106],[231,58],[269,103],[300,73],[320,97],[320,180],[0,180]],'#9db5ad')
+    for(const [x,y] of [[96,43],[231,39],[299,56]]){p([[x-13,y+18],[x,y],[x+13,y+18],[x+5,y+14],[x,y+18],[x-5,y+14]],'#f5f1dc')}
+    // Rolling green farmland, river and golden road.
+    p([[0,117],[45,101],[89,113],[132,96],[176,115],[224,98],[270,112],[320,96],[320,180],[0,180]],'#6c9b58')
+    p([[0,143],[58,121],[112,137],[161,116],[215,136],[270,117],[320,130],[320,180],[0,180]],'#83ae61')
+    p([[0,161],[51,146],[96,154],[144,137],[191,153],[240,136],[320,150],[320,180],[0,180]],'#4e814b')
+    p([[0,154],[48,141],[89,147],[130,132],[164,142],[210,126],[232,132],[183,151],[131,146],[91,160],[42,153]],'#5aaec1')
+    p([[145,180],[189,180],[181,158],[169,145],[177,132],[164,125],[150,144],[160,159]],'#c49a58')
+    p([[151,180],[173,180],[169,159],[163,145],[169,135],[162,132],[157,148]],'#e3c17a')
+    // Castle town on a rocky hill.
+    p([[183,111],[199,80],[215,72],[231,84],[252,65],[274,85],[291,111]],'#746c60')
+    r(199,72,7,37,'#d7c6a1');r(212,65,9,44,'#e4d3b2');r(229,77,8,32,'#d1bd98');r(247,56,11,54,'#e8d9b9');r(265,75,8,35,'#d9c7a4')
+    p([[194,73],[202,61],[210,73]],'#a84d3e');p([[209,66],[216,51],[224,66]],'#a84d3e');p([[242,57],[252,39],[263,57]],'#a84d3e');p([[261,76],[269,63],[277,76]],'#a84d3e')
+    for(const x of [201,215,233,251,268]){r(x,85,3,7,'#38495a');r(x-2,95,7,2,'#c2af8f')}
+    r(247,70,11,40,'#e4d5b9');r(251,91,4,19,'#574b43')
+    // Foreground village, timber house, market awning and trees.
+    p([[0,126],[30,112],[65,123],[89,111],[120,128],[120,157],[0,157]],'#416e43')
+    for(let i=0;i<8;i++){const x=i*43-8,y=138+(i%3)*7;r(x+8,y-24,5,29,'#735039');r(x,y-37,22,17,'#286044');r(x-4,y-29,30,16,'#367449');r(x+4,y-45,15,13,'#4d8950');r(x+4,y-35,6,4,'#a4bd68')}
+    p([[32,133],[54,116],[80,132],[78,153],[34,153]],'#c69b69');p([[27,133],[54,111],[86,132],[78,136],[54,120],[34,139]],'#6e4436')
+    r(42,136,8,17,'#514238');r(62,135,9,8,'#d6e7d2');r(64,137,5,5,'#8ec5cf')
+    // Banners and tiny road travelers.
+    r(218,58,2,16,'#57483a');p([[220,59],[232,62],[220,67]],'#b94f43')
+    r(112,139,3,12,'#57443a');r(109,138,9,5,'#45607a');r(111,133,5,6,'#c99472');r(118,145,5,2,'#57443a')
+    // Pixel flowers and sunlit grass.
+    for(let i=0;i<70;i++){const x=(i*43+7)%W,y=153+(i*17)%26;r(x,y,2,2,i%3===0?'#f0d88c':i%2?'#a4c76b':'#d6df8b')}
+    r(0,0,W,2,'#4d7180');r(0,H-3,W,3,'#344b42')
   },[])
-  return <canvas ref={ref} width={320} height={180} aria-label="Pixel-art mountain settlement at dusk" />
+  return <canvas ref={ref} width={320} height={180} aria-label="Bright medieval kingdom in detailed pixel art" />
 }
 
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; onPositionChange?: (x: number, z: number) => void }) {
@@ -88,21 +96,21 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const underground=sceneName==='lower-passage'||sceneName==='deep-chamber'
       const quarry=sceneName==='quarry'
       const road=sceneName==='road'
-      const sky=underground?'#111827':night?'#172238':twilight?'#66536a':quarry?'#9b999d':'#78918d'
+      const sky=underground?'#263c50':night?'#6e9bb1':twilight?'#e3b978':quarry?'#b8b0a0':'#82b8d0'
       rect(0,0,W,H,sky)
       if(!underground){
         for(let i=0;i<36;i++){const x=(i*73+19)%W,y=(i*29+7)%75;if(night||twilight)rect(x,y, i%5===0?2:1,1,'#e4d2b2')}
         if(twilight){rect(244,27,15,15,'#e8c18d');rect(247,24,9,3,'#f5d7a5')}
-        poly([[0,90],[35,50],[59,75],[91,38],[120,75],[155,45],[185,76],[218,43],[251,73],[286,46],[320,80],[320,180],[0,180]],quarry?'#56525a':'#35465a')
-        poly([[0,108],[40,75],[69,95],[102,65],[134,103],[170,72],[202,106],[241,70],[278,101],[320,76],[320,180],[0,180]],quarry?'#69636a':'#3d584c')
+        poly([[0,90],[35,50],[59,75],[91,38],[120,75],[155,45],[185,76],[218,43],[251,73],[286,46],[320,80],[320,180],[0,180]],quarry?'#56525a':'#66859a')
+        poly([[0,108],[40,75],[69,95],[102,65],[134,103],[170,72],[202,106],[241,70],[278,101],[320,76],[320,180],[0,180]],quarry?'#69636a':'#729b62')
       } else {
         poly([[0,0],[42,0],[54,17],[73,11],[91,34],[118,22],[144,41],[172,20],[202,39],[229,18],[258,31],[287,8],[320,15],[320,180],[0,180]],'#20293a')
         for(let i=0;i<18;i++){const x=(i*47)%W,y=(i*31)%65;rect(x,y,12+(i%4)*3,5,'#30394b')}
       }
-      const ground=underground?'#242633':quarry?'#514d55':'#263f36'
+      const ground=underground?'#555b61':quarry?'#8b795f':'#68944f'
       rect(0,104,W,76,ground)
       // Pixel clusters create readable ground texture; no 3D meshes, camera, WebGL, or perspective.
-      for(let i=0;i<150;i++){const x=(i*47+13)%W,y=108+(i*31)%70;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#303447':'#1c2433'):quarry?(i%2?'#68616a':'#403e49'):(i%2?'#405a40':'#304a39'))}
+      for(let i=0;i<150;i++){const x=(i*47+13)%W,y=108+(i*31)%70;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%2?'#88b85c':'#547f43'))}
       const camX=clamp(pos.x*5+160,70,250)
       const worldToX=(wx:number)=>Math.round(wx*5-camX+160)
       if(!underground){
