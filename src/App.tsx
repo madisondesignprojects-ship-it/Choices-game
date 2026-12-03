@@ -130,6 +130,66 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       world.add(mesh)
       return mesh
     }
+    // Hand-authored low-resolution sprites: the simulation stays 3D, while its
+    // visible world uses illustrated pixel-art silhouettes instead of primitive meshes.
+    const spriteTextures: ThreeTypes.CanvasTexture[] = []
+    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler') => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 64
+      canvas.height = 64
+      const ctx = canvas.getContext('2d')!
+      const px = (x: number, y: number, w: number, h: number, color: string) => {
+        ctx.fillStyle = color
+        ctx.fillRect(x, y, w, h)
+      }
+      if (kind === 'tree') {
+        px(27, 36, 10, 28, '#50382f'); px(23, 42, 7, 20, '#694637')
+        px(12, 15, 40, 29, '#183d38'); px(7, 23, 50, 23, '#245347')
+        px(17, 7, 31, 20, '#32684d'); px(23, 2, 20, 13, '#477a52')
+        px(13, 19, 8, 7, '#6b9a62'); px(38, 12, 8, 7, '#5b8956')
+        px(17, 31, 7, 5, '#477a52'); px(43, 30, 7, 6, '#183b35')
+        px(26, 42, 5, 4, '#315e45')
+      } else if (kind === 'house') {
+        px(7, 23, 50, 37, '#50382f'); px(12, 27, 40, 33, '#9a6848')
+        px(5, 19, 54, 10, '#49363a'); px(12, 10, 40, 12, '#65464a')
+        px(18, 4, 27, 9, '#765456'); px(9, 19, 7, 8, '#b07b58')
+        px(22, 34, 14, 26, '#342b35'); px(39, 34, 9, 10, '#253c4b')
+        px(41, 36, 5, 6, '#e0b66f'); px(14, 30, 5, 25, '#c08a5b')
+        px(47, 24, 5, 32, '#684438'); px(19, 13, 8, 5, '#a16e59')
+      } else if (kind === 'bush') {
+        px(10, 34, 44, 22, '#244b37'); px(15, 24, 34, 19, '#356c43')
+        px(23, 16, 20, 17, '#4a8950'); px(5, 39, 12, 12, '#2d5a3b')
+        px(47, 37, 12, 14, '#2a583a'); px(17, 29, 7, 6, '#80a75a')
+        px(36, 23, 8, 7, '#8db563'); px(22, 39, 5, 4, '#a0b96a')
+        px(19, 35, 6, 7, '#f4e6c7'); px(39, 35, 6, 7, '#f4e6c7')
+        px(21, 36, 3, 5, '#17202c'); px(41, 36, 3, 5, '#17202c')
+      } else {
+        const traveler = kind === 'traveler'
+        const coatColor = traveler ? '#65536c' : '#354d63'
+        px(20, 47, 9, 13, '#282b38'); px(35, 47, 9, 13, '#282b38')
+        px(17, 56, 13, 5, '#493a32'); px(33, 56, 14, 5, '#493a32')
+        px(17, 27, 30, 25, coatColor); px(13, 31, 8, 18, traveler ? '#51445b' : '#293d50')
+        px(43, 31, 8, 18, traveler ? '#51445b' : '#293d50')
+        px(22, 12, 21, 19, '#d2a27e'); px(19, 9, 26, 9, traveler ? '#393341' : '#3b302d')
+        px(17, 15, 7, 12, traveler ? '#393341' : '#3b302d')
+        px(25, 20, 3, 3, '#252532'); px(37, 20, 3, 3, '#252532')
+        px(24, 37, 7, 4, traveler ? '#9b8054' : '#7d8e91')
+        if (traveler) { px(46, 38, 5, 12, '#d59a50'); px(47, 35, 3, 3, '#f0ca78') }
+      }
+      const texture = new THREE.CanvasTexture(canvas)
+      texture.magFilter = THREE.NearestFilter
+      texture.minFilter = THREE.NearestFilter
+      texture.generateMipmaps = false
+      spriteTextures.push(texture)
+      return texture
+    }
+    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makePixelSprite(kind), transparent: true, alphaTest: 0.08, depthWrite: false }))
+      sprite.position.set(x, y, z)
+      sprite.scale.set(width, height, 1)
+      ;(parent ?? world).add(sprite)
+      return sprite
+    }
     const trunk = mat('#594535')
     const leaves = [mat('#263e37'), mat('#345044'), mat('#405c45')]
     // Trees are built from stepped, tile-like clusters rather than smooth primitive cones.
@@ -151,6 +211,15 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       }
     }
 
+    if (sceneName !== 'lower-passage' && sceneName !== 'deep-chamber') {
+      for (let i = 0; i < 22; i++) {
+        const side = i % 2 ? 1 : -1
+        const x = side * (4.5 + (i % 5) * 1.7)
+        const z = 7 - Math.floor(i / 2) * 2.35
+        addPixelSprite('tree', x, 2.2, z, 3.3, 4.4)
+      }
+    }
+
     const shackWall = mat('#80634b')
     const roof = mat('#4b3d38')
     const shackParts = [
@@ -160,6 +229,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk),
     ]
     shackParts.forEach(part => { part.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' })
+    shackParts.forEach(part => { part.visible = false })
+    if (sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber') addPixelSprite('house', -4.1, 1.65, -1.8, 5.6, 4.2)
 
     const bush = new THREE.Group()
     const bushMats = [mat('#31583c'), mat('#3c6845'), mat('#294b39')]
@@ -178,6 +249,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     bush.position.set(2.6, 0, -1.2)
     bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(bush)
+    bush.visible = false
+    const bushSprite = addPixelSprite('bush', 2.6, 0.9, -1.2, 2.8, 2.8)
     const bushEyes = [
       addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
       addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
@@ -222,6 +295,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     player.position.set(initialPosition.x, 0, initialPosition.z)
     player.rotation.y = Math.PI
     world.add(player)
+    player.children.forEach(child => { child.visible = false })
+    addPixelSprite('player', 0, 1.05, 0, 1.35, 1.85, player)
 
     // A world resident who exists whether or not the player approaches her.
     const traveler = new THREE.Group()
@@ -246,6 +321,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     traveler.position.set(maraPositionRef.current.x, 0, maraPositionRef.current.z)
     traveler.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(traveler)
+    traveler.children.forEach(child => { child.visible = false })
+    addPixelSprite('traveler', 0, 1.05, 0, 1.55, 2.0, traveler)
     const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), mat('#d79a4d'))
     lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
     lantern.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
@@ -491,6 +568,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         previewRenderers.forEach(previewRenderer => previewRenderer.dispose())
         pixelTextures.forEach(texture => texture.dispose())
         pixelTextures.clear()
+        spriteTextures.forEach(texture => texture.dispose())
+        spriteTextures.length = 0
       }
     }).catch(error => {
       console.error('Unable to load the 3D renderer', error)
