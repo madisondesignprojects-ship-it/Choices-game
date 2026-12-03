@@ -183,3 +183,13 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Add a proximity-gated message from Tomas that confirms he survived the first passage.
 - [x] Track the winch objective, passage access, and Tomas's message in the journal.
 - [x] Add automated tests for the repair, descent, and discovery sequence.
+
+
+## Deep-chamber discovery (2026-12-02)
+
+- [x] Add a sealed rune door at the end of the lower passage.
+- [x] Require the blue glass fragment from the quarry light to unlock it.
+- [x] Build a distinct underground chamber with a crystal-lit altar.
+- [x] Add an ancient tablet that reveals a wider underground network.
+- [x] Persist the door state, tablet, and discoveries in the journal and world events.
+- [x] Test the key, door, transition, and tablet rules.
