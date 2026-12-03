@@ -129,6 +129,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       // Objects farther north sit higher; foreground objects overlap the player naturally.
       const worldToY=(wz:number)=>Math.round(138+(wz-pos.z)*4.6)
       const drawRoad=(points:[number,number][],color:string)=>poly(points.map(([x,z])=>[worldToX(x),worldToY(z)]),color)
+      const depthLayers:{z:number;draw:()=>void}[]=[]
       if(!underground){
         if(!quarry){
           // A continuous dirt lane winds through the clearing rather than floating over it.
@@ -142,7 +143,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
           // Fixed landmarks use the exact same coordinates as the simulation.
           // The painter's order below lets trees and buildings naturally overlap actors.
           const grove:[number,number,number][]=[[-12,-8,1.05],[-9,-5,.9],[-11,0,1.15],[-8,4,1.2],[-5,-10,.82],[8,-10,.9],[11,-7,1.05],[9,-2,.95],[12,3,1.2],[7,5,1.05],[-12,7,1.25],[12,9,1.3]]
-          const props:{z:number;draw:()=>void}[]=[]
+          const props=depthLayers
           grove.forEach(([gx,gz,scale])=>props.push({z:gz,draw:()=>drawTree(worldToX(gx),worldToY(gz),scale)}))
           // The broken roadside shack is at the same position used by the world simulation.
           const hx=worldToX(-4.1),hy=worldToY(-1.8)
@@ -171,7 +172,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
             for(let i=0;i<5;i++){rect(fx+i*7,fy-17,3,19,'#684c35');rect(fx+i*7-1,fy-14,5,3,'#b08a5b')}
             rect(fx-2,fy-12,34,3,'#8e704b')
           }})
-          props.sort((a,b)=>a.z-b.z).forEach(item=>item.draw())
+          // Props are painted together with characters after all world positions are collected.
         } else {
           for(let i=0;i<12;i++){const x=worldToX(-12+i*2.5);poly([[x-15,145],[x-8,115],[x+2,103],[x+17,119],[x+24,145]],'#5e5961');poly([[x-8,118],[x+2,103],[x+10,118]],'#8b8287')}
           rect(worldToX(0)-28,132,56,7,'#393844')
@@ -185,13 +186,15 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       }
       const residents=npcRef.current
       const actors=[...residents.map(npc=>({id:npc.id,name:npc.name,x:npc.x,z:npc.z,kind:npc.id==='mara-venn'?'mara' as const:npc.id==='derren-holt'?'keeper' as const:npc.id==='old-bramble'?'bramble' as const:'player' as const})),{id:'player',name:'',x:pos.x,z:pos.z,kind:'player' as const}]
-      // Draw every actor on the same projected ground plane as the scenery.
-      // NPCs and props therefore keep their physical relationship as they move.
-      actors.sort((a,b)=>a.z-b.z)
+      // One painter's list for trees, buildings, props and people.
+      // The same north-to-south ordering controls which object appears in front.
       for(const actor of actors){
-        const x=worldToX(actor.x),y=quarry||underground?132:worldToY(actor.z)
-        if(x>-20&&x<W+20){drawPerson(x,y,actor.kind);if(actor.id!=='player')text(actor.name.toUpperCase(),x,y-18,'#f4e4c8')}
+        depthLayers.push({z:actor.z,draw:()=>{
+          const x=worldToX(actor.x),y=quarry||underground?132:worldToY(actor.z)
+          if(x>-20&&x<W+20){drawPerson(x,y,actor.kind);if(actor.id!=='player')text(actor.name.toUpperCase(),x,y-18,'#f4e4c8')}
+        }})
       }
+      depthLayers.sort((a,b)=>a.z-b.z).forEach(layer=>layer.draw())
       // Pixelated foreground grass and vignette frame.
       if(!underground&&!quarry){for(let i=0;i<75;i++){const x=(i*43+7)%W,y=154+(i*17)%24;rect(x,y,2,2,i%2?'#506345':'#71804c')}}
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
