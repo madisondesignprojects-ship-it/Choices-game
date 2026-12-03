@@ -45,7 +45,7 @@ describe('Wayward World engine', () => {
   it('can travel to the old quarry when following Mara’s lead', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.flags.push('mara_brother_lead')
-    const result = resolveScenario('I travel to the old quarry', world)
+    const result = resolveScenario('I head toward the old quarry', world)
     expect(result.accepted).toBe(true)
     expect(result.state.scene).toBe('quarry')
     expect(result.state.player.location).toBe('The Old Quarry')
