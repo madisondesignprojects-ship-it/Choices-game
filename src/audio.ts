@@ -158,7 +158,11 @@ class WaywardAudio {
       this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime)
       this.musicGain.gain.setTargetAtTime(mode ? 0.3 : 0, this.ctx.currentTime, 0.7)
     }
-    if (!mode) { this.setAmbient('field'); return }
+    if (!mode) {
+      if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
+      if (this.ambientFilter) { this.ambientFilter.disconnect(); this.ambientFilter = null }
+      return
+    }
     this.setAmbient(mode)
     this.sequence(mode)
     this.timer = window.setInterval(() => { if (this.ctx && this.ctx.state === 'running') this.sequence(mode) }, (mode === 'combat' ? 0.34 : 0.58) * 1000 * 4)
