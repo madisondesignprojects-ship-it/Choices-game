@@ -235,6 +235,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     movePlayerRef.current=move
     const onKeyDown=(event:KeyboardEvent)=>{
       if(!interactive||event.repeat)return
+      const target=event.target as HTMLElement|null
+      if(target && (target.isContentEditable || ['INPUT','TEXTAREA','SELECT','BUTTON'].includes(target.tagName)))return
       const key=event.key.toLowerCase()
       const directions:Record<string,[number,number]>={w:[0,-0.65],arrowup:[0,-0.65],s:[0,0.65],arrowdown:[0,0.65],a:[-0.65,0],arrowleft:[-0.65,0],d:[0.65,0],arrowright:[0.65,0]}
       const direction=directions[key]
