@@ -5,14 +5,16 @@ import { createWorld, resolveScenario, type GameState } from './engine'
 const SAVE_KEY = 'wayward-world-save-v2'
 const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
 
-function WorldView({ sceneName }: { sceneName: string }) {
+function WorldView({ sceneName, interactive = false }: { sceneName: string; interactive?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [cameraIndex, setCameraIndex] = useState(0)
   const [secondsLeft, setSecondsLeft] = useState(15)
+  const cameraIndexRef = useRef(0)
+  const movePlayerRef = useRef<(x: number, z: number) => void>(() => {})
 
   useEffect(() => {
     const cycle = window.setInterval(() => {
-      setCameraIndex(v => (v + 1) % 3)
+      setCameraIndex(v => { const next = (v + 1) % 3; cameraIndexRef.current = next; return next })
       setSecondsLeft(15)
     }, 15000)
     const tick = window.setInterval(() => setSecondsLeft(v => v <= 1 ? 15 : v - 1), 1000)
@@ -117,6 +119,31 @@ function WorldView({ sceneName }: { sceneName: string }) {
     player.position.set(0, 0, 3)
     world.add(player)
 
+    // Movement is intentionally handled by the scene, not by rebuilding React/Three state.
+    const movePlayer = (dx: number, dz: number) => {
+      const nextX = THREE.MathUtils.clamp(player.position.x + dx, -8.5, 8.5)
+      const nextZ = THREE.MathUtils.clamp(player.position.z + dz, -12, 8)
+      // Keep the player out of the shack's solid footprint.
+      const nearShack = nextX > -6.2 && nextX < -2.0 && nextZ > -3.5 && nextZ < 0.1
+      if (!nearShack) {
+        player.position.set(nextX, 0, nextZ)
+        if (Math.abs(dx) + Math.abs(dz) > 0) player.rotation.y = Math.atan2(dx, dz)
+      }
+    }
+    movePlayerRef.current = movePlayer
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!interactive || event.repeat) return
+      const target = event.target as HTMLElement | null
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      const step = event.shiftKey ? 1.0 : 0.55
+      const key = event.key.toLowerCase()
+      if (key === 'w' || key === 'arrowup') { event.preventDefault(); movePlayer(0, -step) }
+      else if (key === 's' || key === 'arrowdown') { event.preventDefault(); movePlayer(0, step) }
+      else if (key === 'a' || key === 'arrowleft') { event.preventDefault(); movePlayer(-step, 0) }
+      else if (key === 'd' || key === 'arrowright') { event.preventDefault(); movePlayer(step, 0) }
+    }
+    window.addEventListener('keydown', onKeyDown)
+
     const stones = mat('#777568')
     for (let i = 0; i < 12; i++) addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
 
@@ -129,12 +156,12 @@ function WorldView({ sceneName }: { sceneName: string }) {
       raf = requestAnimationFrame(animate)
       frame += 0.01
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
-      if (cameraIndex === 0) {
+      if (cameraIndexRef.current === 0) {
         desired.set(player.position.x, 3.0, player.position.z + 6.4)
         target.set(player.position.x, 1.0, player.position.z - 1.8)
         camera.position.lerp(desired, 0.045)
         camera.lookAt(target)
-      } else if (cameraIndex === 1) {
+      } else if (cameraIndexRef.current === 1) {
         desired.set(player.position.x, 1.65, player.position.z - 0.05)
         look.set(player.position.x, 1.45, player.position.z - 9)
         camera.position.lerp(desired, 0.08)
@@ -157,13 +184,19 @@ function WorldView({ sceneName }: { sceneName: string }) {
           materials.forEach(m => m.dispose())
         }
       })
+      window.removeEventListener('keydown', onKeyDown)
+      movePlayerRef.current = () => {}
       renderer.dispose()
     }
-  }, [cameraIndex, sceneName])
+  }, [sceneName, interactive])
 
   return <div className="viewport">
     <canvas ref={canvasRef} aria-label="Low-poly 3D fantasy world with pixelated rendering" />
     <div className="camera-hud"><span>{CAMERA_MODES[cameraIndex]}</span><span>VIEW CHANGES IN {String(secondsLeft).padStart(2, '0')}s</span></div>
+    {interactive && <div className="movement-pad" aria-label="Movement controls">
+      <button type="button" aria-label="Move forward" onClick={() => movePlayerRef.current(0, -0.65)}>▲</button>
+      <div><button type="button" aria-label="Move left" onClick={() => movePlayerRef.current(-0.65, 0)}>◀</button><button type="button" aria-label="Move backward" onClick={() => movePlayerRef.current(0, 0.65)}>▼</button><button type="button" aria-label="Move right" onClick={() => movePlayerRef.current(0.65, 0)}>▶</button></div>
+    </div>}
   </div>
 }
 
@@ -217,5 +250,5 @@ export default function App() {
   if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
   if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
   if (!world) return null
-  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : 'THE CLEARING'}</span><span>☾ THE WIND IS PICKING UP</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.3.0 / THREE CAMERA WORLD</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
+  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene} interactive/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : 'THE CLEARING'}</span><span>☾ THE WIND IS PICKING UP</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.3.0 / THREE CAMERA WORLD</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
 }
