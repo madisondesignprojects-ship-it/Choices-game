@@ -22,6 +22,16 @@ describe('Wayward World engine', () => {
     expect(migrated.history).toEqual([])
   })
 
+  it('adds new default NPCs when migrating a previous version-3 save', () => {
+    const oldWorld = createWorld('Ada', 'Wanderer')
+    oldWorld.npcs = oldWorld.npcs.filter(npc => npc.id !== 'derren-holt')
+    oldWorld.npcs[0].memories.push('A memory from the older save.')
+    const migrated = migrateWorldState({ player: oldWorld.player, npcs: oldWorld.npcs })
+    expect(migrated.npcs).toHaveLength(3)
+    expect(migrated.npcs.find(npc => npc.id === 'mara-venn')?.memories).toContain('A memory from the older save.')
+    expect(migrated.npcs.some(npc => npc.id === 'derren-holt')).toBe(true)
+  })
+
   it('stores the character motivation as part of the world state', () => {
     const world = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
     expect(world.player.motivation).toBe('Find someone I lost')
