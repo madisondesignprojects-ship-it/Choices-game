@@ -11,3 +11,11 @@
 .movement-pad button:active{background:rgba(83,99,74,.9);transform:translateY(1px)}
 @media(min-width:900px){.movement-pad{opacity:.48}.movement-pad:hover{opacity:1}}
 @media(max-width:620px){.movement-pad{right:7px;bottom:29px}.movement-pad button{width:34px;height:34px;font-size:12px}}
+
+
+.journal-frame{margin-top:14px;padding:12px 16px;background:#151829}
+.journal-title{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #51465e;padding-bottom:8px;color:#9fbd89;font:9px 'Press Start 2P'}
+.journal-title span+span{color:#8e8499}
+.journal-frame ol{margin:9px 0 0;padding-left:22px;display:grid;gap:5px;color:#d6cabb;font-size:19px}
+.journal-frame li{padding-left:3px}
+.journal-frame p{margin:9px 0 2px;color:#8e8499;font-size:19px}
