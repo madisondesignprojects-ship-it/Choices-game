@@ -1,135 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
-
-type Choice = { label: string; reply: string }
-
-const opening: Choice[] = [
-  { label: 'What the hell are you?', reply: 'A shrub, technically. A shrub with excellent hearing and a very poor sense of direction. You are not from around here, are you?' },
-  { label: 'Where am I?', reply: 'The old north road. Or what remains of it. The village is east, if the road has not moved again.' },
-  { label: "What's in the woods?", reply: 'Mostly trees. Some wolves. One thing that insists it is a tax collector. I would avoid all three.' },
-  { label: 'Look around without answering.', reply: 'You take a moment to study the clearing. The shack door hangs open. Something has been dragging things toward the tree line.' },
-]
-
-function SceneCanvas() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const w = 320, h = 144
-    ctx.imageSmoothingEnabled = false
-    ctx.fillStyle = '#22233f'; ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = '#35375d'; ctx.fillRect(0, 0, w, 66)
-    ctx.fillStyle = '#55527b'; ctx.fillRect(0, 8, w, 4)
-    ctx.fillStyle = '#77709a'; ctx.fillRect(216, 14, 18, 2); ctx.fillRect(226, 10, 9, 2)
-    ctx.fillStyle = '#c6b8a1'; ctx.fillRect(249, 14, 9, 9); ctx.fillRect(247, 16, 13, 5)
-    ctx.fillStyle = '#343653'
-    for (let x = 0; x < w; x += 18) {
-      const peak = 39 + ((x * 7) % 18)
-      ctx.fillRect(x, peak, 18, 35)
-      ctx.fillRect(x + 4, peak - 5, 10, 7)
-    }
-    for (let x = 0; x < w; x += 25) {
-      const ht = 26 + ((x * 13) % 24)
-      ctx.fillStyle = '#172d32'; ctx.fillRect(x + 5, 53 - ht / 3, 4, ht)
-      ctx.fillStyle = '#21413c'
-      ctx.fillRect(x, 51 - ht / 2, 15, 12); ctx.fillRect(x + 3, 42 - ht / 2, 10, 12)
-      ctx.fillStyle = '#315044'; ctx.fillRect(x + 4, 37 - ht / 2, 7, 8)
-    }
-    ctx.fillStyle = '#304b3d'; ctx.fillRect(0, 72, w, 72)
-    ctx.fillStyle = '#3f6048'; ctx.fillRect(0, 78, w, 66)
-    ctx.fillStyle = '#79644e'
-    ctx.fillRect(77, 91, 67, 8); ctx.fillRect(93, 99, 42, 8); ctx.fillRect(105, 107, 29, 8); ctx.fillRect(117, 115, 21, 9)
-    ctx.fillStyle = '#9a7b5c'; ctx.fillRect(84, 93, 34, 2); ctx.fillRect(107, 103, 20, 2)
-    ctx.fillStyle = '#392c30'; ctx.fillRect(26, 47, 59, 39)
-    ctx.fillStyle = '#72513f'; ctx.fillRect(29, 52, 52, 34)
-    ctx.fillStyle = '#9a7250'; ctx.fillRect(24, 47, 63, 7); ctx.fillRect(31, 39, 48, 8); ctx.fillRect(39, 33, 32, 7)
-    ctx.fillStyle = '#4b3432'; ctx.fillRect(48, 64, 14, 22)
-    ctx.fillStyle = '#b28a5c'; ctx.fillRect(31, 58, 11, 2); ctx.fillRect(68, 58, 8, 2)
-    ctx.fillStyle = '#684a3a'
-    ctx.fillRect(91, 75, 48, 3); ctx.fillRect(95, 68, 3, 15); ctx.fillRect(110, 68, 3, 15); ctx.fillRect(132, 69, 3, 14)
-    ctx.fillRect(249, 94, 36, 7); ctx.fillRect(254, 91, 28, 4)
-    for (let i = 0; i < 55; i++) {
-      const x = (i * 47 + 13) % 316, y = 84 + ((i * 29) % 57)
-      ctx.fillStyle = i % 3 ? '#263e32' : '#75905a'
-      ctx.fillRect(x, y, 2, 5); ctx.fillRect(x + 2, y - 2, 2, 3)
-      if (i % 11 === 0) { ctx.fillStyle = '#d7c5a3'; ctx.fillRect(x + 3, y - 4, 3, 3) }
-    }
-    ctx.fillStyle = '#55536a'; ctx.fillRect(22, 102, 15, 8); ctx.fillRect(26, 98, 9, 5)
-    ctx.fillStyle = '#77738a'; ctx.fillRect(26, 100, 5, 2)
-    ctx.fillStyle = '#171a29'; ctx.fillRect(163, 99, 12, 25)
-    ctx.fillStyle = '#d4b08d'; ctx.fillRect(165, 91, 9, 9)
-    ctx.fillStyle = '#513c36'; ctx.fillRect(164, 88, 10, 5); ctx.fillRect(162, 92, 3, 5)
-    ctx.fillStyle = '#34465a'; ctx.fillRect(163, 101, 12, 12)
-    ctx.fillStyle = '#b9b4a7'; ctx.fillRect(168, 102, 2, 8)
-    ctx.fillStyle = '#282436'; ctx.fillRect(163, 120, 5, 4); ctx.fillRect(171, 120, 5, 4)
-    ctx.fillStyle = '#18352b'; ctx.fillRect(207, 91, 31, 25); ctx.fillRect(212, 85, 21, 9); ctx.fillRect(202, 97, 8, 12)
-    ctx.fillStyle = '#376b43'; ctx.fillRect(210, 89, 24, 22); ctx.fillRect(215, 84, 15, 8)
-    ctx.fillStyle = '#5d8950'; ctx.fillRect(214, 88, 5, 4); ctx.fillRect(229, 94, 4, 4); ctx.fillRect(207, 103, 5, 4)
-    ctx.fillStyle = '#f3e8c9'; ctx.fillRect(216, 97, 4, 5); ctx.fillRect(228, 97, 4, 5)
-    ctx.fillStyle = '#202331'; ctx.fillRect(217, 98, 2, 3); ctx.fillRect(229, 98, 2, 3)
-    ctx.fillStyle = 'rgba(14,17,29,.22)'
-    ctx.fillRect(0,0,320,4); ctx.fillRect(0,140,320,4)
-  }, [])
-  return <canvas ref={canvasRef} width={320} height={144} aria-label="Pixel art forest clearing with a ruined shack, a traveler, and a talking bush" />
-}
-
-function BushPortrait() {
-  return <div className="portrait" aria-hidden="true">
-    <span className="leaf leaf-a" /><span className="leaf leaf-b" /><span className="leaf leaf-c" />
-    <span className="eye eye-a" /><span className="eye eye-b" /><span className="mouth" />
-  </div>
-}
-
-export default function App() {
-  const [message, setMessage] = useState('Oh, good. You’re awake.\nI was starting to think you were dead.')
-  const [choices, setChoices] = useState(opening)
-  const [selected, setSelected] = useState(0)
-  const [time, setTime] = useState('DUSK')
-  const choose = (choice: Choice) => {
-    setMessage(choice.reply)
-    setChoices([
-      { label: 'Ask it what happened here.', reply: 'A cart came through before dawn. Three people. One was bleeding. They took the east road.' },
-      { label: 'Ask about the village.', reply: 'Small place. Bad well. Worse mayor. They might still let you sleep in the stable.' },
-      { label: 'Get up and inspect the shack.', reply: 'You push yourself upright. Your legs ache, but they hold. The shack door creaks in the wind.' },
-      { label: 'Leave the clearing.', reply: 'You leave the bush behind and follow the faint track toward the trees. The world does not wait for you.' },
-    ])
-    setSelected(0)
-    setTime('LATE DUSK')
-  }
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'ArrowDown') { event.preventDefault(); setSelected(value => (value + 1) % choices.length) }
-      if (event.key === 'ArrowUp') { event.preventDefault(); setSelected(value => (value - 1 + choices.length) % choices.length) }
-      if (event.key === 'Enter') { event.preventDefault(); choose(choices[selected]) }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [choices, selected])
-  return <main className="game-shell">
-    <div className="ambient ambient-one" /><div className="ambient ambient-two" />
-    <header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {time}</span></header>
-    <section className="world-frame frame">
-      <div className="frame-label"><span>LOCATION / THE OLD NORTH ROAD</span><span>DAY 01</span></div>
-      <SceneCanvas />
-      <div className="scene-caption"><span>THE CLEARING</span><span>☾ &nbsp; THE WIND IS PICKING UP</span></div>
-    </section>
-    <section className="dialogue-frame frame">
-      <div className="dialogue-heading"><span className="speaker">THE BUSH</span><span className="speaker-note">SOMETHING IN THE SHRUBBERY</span></div>
-      <div className="dialogue-content">
-        <BushPortrait />
-        <div className="dialogue-main">
-          <p className="speech">{message}</p>
-          <div className="rule" />
-          <div className="choices" role="listbox" aria-label="Dialogue choices">
-            {choices.map((choice, i) => <button key={choice.label} className={`choice ${selected === i ? 'active' : ''}`} onMouseEnter={() => setSelected(i)} onClick={() => choose(choice)}>
-              <span className="cursor">{selected === i ? '▶' : ' '}</span><span>{choice.label}</span>
-            </button>)}
-          </div>
-        </div>
-      </div>
-      <div className="dialogue-footer"><span>↑ ↓ SELECT &nbsp; · &nbsp; ENTER CONFIRM</span><span>THE WORLD REMEMBERS</span></div>
-    </section>
-    <footer className="bottomline"><span>BUILD 0.1.0 / FIRST CONTACT</span><span>YOUR STORY HAS NO FIXED PATH</span></footer>
-  </main>
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createWorld, resolveScenario, type GameState } from './engine'
+const SAVE_KEY='wayward-world-save-v1'
+function SceneCanvas({scene}:{scene:string}){
+ const ref=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{const c=ref.current,ctx=c?.getContext('2d');if(!c||!ctx)return;ctx.imageSmoothingEnabled=false;ctx.fillStyle='#22233f';ctx.fillRect(0,0,320,144);ctx.fillStyle='#35375d';ctx.fillRect(0,0,320,66);ctx.fillStyle='#c6b8a1';ctx.fillRect(249,14,9,9);
+ for(let x=0;x<320;x+=18){const y=39+(x*7)%18;ctx.fillStyle='#343653';ctx.fillRect(x,y,18,35)}
+ for(let x=0;x<320;x+=25){const h=26+(x*13)%24;ctx.fillStyle='#21413c';ctx.fillRect(x,51-h/2,15,12);ctx.fillRect(x+3,42-h/2,10,12);ctx.fillStyle='#315044';ctx.fillRect(x+4,37-h/2,7,8)}
+ ctx.fillStyle='#304b3d';ctx.fillRect(0,72,320,72);ctx.fillStyle='#3f6048';ctx.fillRect(0,78,320,66);ctx.fillStyle='#79644e';ctx.fillRect(77,91,67,8);ctx.fillRect(93,99,42,8);ctx.fillRect(105,107,29,8);ctx.fillRect(117,115,21,9);ctx.fillStyle='#72513f';ctx.fillRect(29,52,52,34);ctx.fillStyle='#9a7250';ctx.fillRect(24,47,63,7);ctx.fillRect(31,39,48,8);ctx.fillRect(39,33,32,7);ctx.fillStyle='#171a29';ctx.fillRect(163,99,12,25);ctx.fillStyle='#d4b08d';ctx.fillRect(165,91,9,9);ctx.fillStyle='#34465a';ctx.fillRect(163,101,12,12);ctx.fillStyle='#18352b';ctx.fillRect(207,91,31,25);ctx.fillRect(212,85,21,9);ctx.fillStyle='#376b43';ctx.fillRect(210,89,24,22);ctx.fillRect(215,84,15,8);ctx.fillStyle='#f3e8c9';ctx.fillRect(216,97,4,5);ctx.fillRect(228,97,4,5);
+ if(scene==='road'){ctx.fillStyle='#1d2930';ctx.fillRect(0,70,320,74);ctx.fillStyle='#79644e';ctx.fillRect(135,70,50,74);ctx.fillStyle='#d2bd88';ctx.fillRect(258,60,8,15)}
+ },[scene]);return <canvas ref={ref} width={320} height={144} aria-label="SNES-style pixel art scene"/>}
+function Portrait(){return <div className="portrait"><i/><i/><i/></div>}
+export default function App(){
+ const [screen,setScreen]=useState<'title'|'create'|'game'|'settings'>('title'),[name,setName]=useState('Wanderer'),[background,setBackground]=useState('Wanderer'),[world,setWorld]=useState<GameState|null>(null),[input,setInput]=useState(''),[message,setMessage]=useState('Oh, good. You’re awake.\nI was starting to think you were dead.'),[prompt,setPrompt]=useState('The bush is watching you from beside the broken shack. What do you do?'),[notice,setNotice]=useState(''),[saved,setSaved]=useState(false);
+ const canContinue=useMemo(()=>{try{return !!localStorage.getItem(SAVE_KEY)}catch{return false}},[screen]);
+ const start=()=>{setWorld(createWorld(name,background));setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.');setPrompt('The bush is watching you from beside the broken shack. What do you do?');setInput('');setNotice('');setScreen('game')};
+ const continueGame=()=>{try{const raw=localStorage.getItem(SAVE_KEY);if(raw){const d=JSON.parse(raw);setWorld(d.world);setMessage(d.message);setPrompt(d.prompt);setScreen('game')}}catch{setNotice('Save could not be loaded.')}};
+ const save=()=>{if(!world)return;localStorage.setItem(SAVE_KEY,JSON.stringify({world,message,prompt}));setSaved(true);window.setTimeout(()=>setSaved(false),1600)};
+ const submit=()=>{if(!world||!input.trim())return;const r=resolveScenario(input,world);setWorld(r.state);setMessage(r.message);setPrompt(r.prompt);setNotice(r.accepted?'SCENARIO ACCEPTED':'SCENARIO REJECTED');setInput('')};
+ useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.key==='Escape'&&screen==='game')setScreen('title');if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&screen==='game'){e.preventDefault();save()}};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[screen,world,message,prompt]);
+ if(screen==='title')return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><SceneCanvas scene="clearing"/></div><nav className="title-menu"><button onClick={()=>setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={()=>setScreen('settings')}>SETTINGS</button></nav><small>AN EXPERIMENT IN EMERGENT STORYTELLING · BUILD 0.2</small></main>;
+ if(screen==='settings')return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={()=>setScreen('title')}>BACK</button></main>;
+ if(screen==='create')return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e=>setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e=>setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background==='Soldier'?'Wooden shield · Dented dagger · Waterskin':background==='Apprentice'?'Spellbook · Herb pouch · Waterskin':'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background==='Soldier'?'Shield training and swordplay':background==='Apprentice'?'Minor magic and herbalism':'Tracking and foraging'}</p></div><div className="actions"><button onClick={()=>setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>;
+ if(!world)return null;
+ return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2,'0')}</span></div><SceneCanvas scene={world.scene}/><div className="scene-caption"><span>{world.scene==='road'?'THE EASTBOUND TRACK':'THE CLEARING'}</span><span>☾ THE WIND IS PICKING UP</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}}} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice&&<p className={notice==='SCENARIO ACCEPTED'?'good':'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm?'INTACT':'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved?'SAVED ✓':'SAVE GAME'}</button><button onClick={()=>setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.2.0 / SCENARIO ENGINE</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
 }
