@@ -211,3 +211,18 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Threats damage individual trust and faction reputation.
 - [x] Allow apologies to repair trust after hostile actions.
 - [x] Add automated tests for trust-gated dialogue.
+
+
+## Natural-language intent foundation (2026-12-03)
+
+- [x] Add a reusable, typed player-intent representation (action, target, method, manner, constraints, confidence).
+- [x] Add a deterministic baseline interpreter for common free-form action language.
+- [x] Keep interpretation separate from world-state mutation and outcome validation.
+- [x] Connect unresolved/underspecified actions to contextual clarification instead of generic failure.
+- [x] Add focused automated tests for intent extraction and clarification.
+- [ ] Expand target resolution from a small known-entity vocabulary to world-registry-driven entities.
+- [ ] Add a server-side language-model interpreter that returns schema-validated intent only.
+- [ ] Pass interpreted intent through deterministic engine validation; retain deterministic fallback when AI is unavailable.
+- [ ] Add narration as a separate output stage that receives only validated outcomes.
+
+Next: generalize NPC goal pursuit and event reactions, then connect the optional server-side interpreter and narration layer without giving either authority over game state.
