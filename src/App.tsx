@@ -120,6 +120,28 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     player.rotation.y = Math.PI
     world.add(player)
 
+    // A world resident who exists whether or not the player approaches her.
+    const traveler = new THREE.Group()
+    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.25, 5), mat('#66566a'))
+    cloak.position.y = 0.72
+    cloak.castShadow = true
+    traveler.add(cloak)
+    const travelerHead = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.3), mat('#c89b78'))
+    travelerHead.position.y = 1.48
+    travelerHead.castShadow = true
+    traveler.add(travelerHead)
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.36, 5), mat('#3e3949'))
+    hood.position.y = 1.78
+    traveler.add(hood)
+    traveler.position.set(1.5, 0, -7.2)
+    world.add(traveler)
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), mat('#d79a4d'))
+    lantern.position.set(2.0, 1.0, -7.2)
+    world.add(lantern)
+    const lanternLight = new THREE.PointLight('#e5a85f', 1.7, 7)
+    lanternLight.position.set(2.0, 1.1, -7.2)
+    world.add(lanternLight)
+
     // Movement is intentionally handled by the scene, not by rebuilding React/Three state.
     const movePlayer = (dx: number, dz: number) => {
       const nextX = THREE.MathUtils.clamp(player.position.x + dx, -8.5, 8.5)
@@ -158,6 +180,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       raf = requestAnimationFrame(animate)
       frame += 0.01
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
+      traveler.position.y = Math.sin(frame * 1.7) * 0.025
+      lanternLight.intensity = 1.45 + Math.sin(frame * 2.8) * 0.22
       if (cameraIndexRef.current === 0) {
         desired.set(player.position.x - Math.sin(player.rotation.y) * 6.4, 3.0, player.position.z - Math.cos(player.rotation.y) * 6.4)
         target.set(player.position.x + Math.sin(player.rotation.y) * 1.8, 1.0, player.position.z + Math.cos(player.rotation.y) * 1.8)
@@ -234,6 +258,7 @@ export default function App() {
           player: { ...base.player, ...saved.player, x: saved.player?.x ?? 0, z: saved.player?.z ?? 3 },
           minutesElapsed: saved.minutesElapsed ?? 1080,
           history: Array.isArray(saved.history) ? saved.history : [],
+          npcs: Array.isArray(saved.npcs) ? saved.npcs : base.npcs,
         }
         setWorld(migrated)
         setMessage(d.message ?? 'The world settles around you.')
