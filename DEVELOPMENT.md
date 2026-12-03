@@ -56,6 +56,7 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Recent world events are stored and shown separately from player journal entries.
 - [x] NPC schedule changes and major clues generate causal world events.
 - [x] The first optional story loop is playable: Mara's lead → Old Quarry → recover Tomas's scarf → return it to Mara.
+- [x] The quarry also contains a proximity-gated strange-light discovery and a persistent blue glass fragment.
 - [x] The quarry has its own 3D environment and a visible, proximity-gated clue.
 - [x] World time advances while playing and catches up after the player returns.
 - [x] Natural-language movement attempts can approach named world entities.
