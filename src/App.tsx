@@ -114,9 +114,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         for(let i=0;i<18;i++){const x=(i*47)%W,y=(i*31)%65;rect(x,y,12+(i%4)*3,5,'#30394b')}
       }
       const ground=underground?'#555b61':quarry?'#8b795f':'#68944f'
-      rect(0,104,W,76,ground)
-      // Pixel clusters create readable ground texture; no 3D meshes, camera, WebGL, or perspective.
-      for(let i=0;i<150;i++){const x=(i*47+13)%W,y=108+(i*31)%70;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%2?'#88b85c':'#547f43'))}
+      if(!underground){
+        // The clearing rises into a distant grassy ridge; the playable ground fills the foreground.
+        poly([[0,83],[28,77],[58,84],[91,72],[126,82],[160,74],[194,84],[226,71],[263,82],[291,73],[320,79],[320,180],[0,180]],ground)
+        poly([[0,101],[43,90],[78,99],[116,87],[151,99],[190,86],[226,98],[269,87],[320,96],[320,180],[0,180]],quarry?'#88745f':'#78a957')
+        poly([[0,126],[48,111],[89,123],[130,108],[171,124],[215,109],[259,121],[320,110],[320,180],[0,180]],quarry?'#9b886e':'#64964b')
+      } else rect(0,104,W,76,ground)
+      // Pixel clusters: meadow flowers, stones and grass tufts follow the same ground plane.
+      for(let i=0;i<210;i++){const x=(i*47+13)%W,y=underground?108+(i*31)%70:84+(i*31)%96;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%3===0?'#b4c66b':i%2?'#88b85c':'#547f43'))}
       // Keep the player centered and move the world around them. The old offset
       // pushed the player to the left edge and made every landmark drift off-screen.
       const worldToX=(wx:number)=>Math.round((wx-pos.x)*6+160)
@@ -134,20 +139,39 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
             drawRoad([[-1.8,12],[1.8,12],[1.1,5],[0.7,0],[-0.5,-5],[-1.6,-9]],'#897454')
             drawRoad([[-0.7,12],[0.8,12],[0.2,5],[0.1,0],[-1.1,-5],[-2.1,-9]],'#b49a6d')
           }
-          // Trees occupy fixed world coordinates and are depth-sorted with people.
+          // Fixed landmarks use the exact same coordinates as the simulation.
+          // The painter's order below lets trees and buildings naturally overlap actors.
           const grove:[number,number,number][]=[[-12,-8,1.05],[-9,-5,.9],[-11,0,1.15],[-8,4,1.2],[-5,-10,.82],[8,-10,.9],[11,-7,1.05],[9,-2,.95],[12,3,1.2],[7,5,1.05],[-12,7,1.25],[12,9,1.3]]
-          grove.forEach(([x,z,s])=>drawTree(worldToX(x),worldToY(z)-8,s))
-          // The watch hut sits behind the road; its doorway and window share one wall plane.
-          const hx=worldToX(0.5),hy=worldToY(-1.8)
-          rect(hx-17,hy-22,34,23,'#9b704e')
-          rect(hx-15,hy-20,30,19,'#c99a68')
-          poly([[hx-22,hy-21],[hx,hy-39],[hx+22,hy-21],[hx+17,hy-17],[hx,hy-31],[hx-17,hy-17]],'#713f36')
-          rect(hx-5,hy-11,10,12,'#49372e');rect(hx+8,hy-16,6,6,'#b6d4c2');rect(hx+9,hy-15,4,4,'#e6d8a5')
-          // A smaller lean-to marks Derren's watch post on the edge of the clearing.
-          const wx=worldToX(-5),wy=worldToY(-3.2)
-          rect(wx-12,wy-15,24,16,'#806044');poly([[wx-16,wy-15],[wx,wy-28],[wx+16,wy-15]],'#584039');rect(wx-3,wy-9,6,10,'#42362e')
-          const sx=worldToX(5),sy=worldToY(-1.5)
-          rect(sx-2,sy-28,4,31,'#62452f');rect(sx-15,sy-26,30,5,'#a77b52');rect(sx-12,sy-21,24,4,'#76513e')
+          const props:{z:number;draw:()=>void}[]=[]
+          grove.forEach(([gx,gz,scale])=>props.push({z:gz,draw:()=>drawTree(worldToX(gx),worldToY(gz),scale)}))
+          // The broken roadside shack is at the same position used by the world simulation.
+          const hx=worldToX(-4.1),hy=worldToY(-1.8)
+          props.push({z:-1.8,draw:()=>{
+            // Cast shadow, stone footing, timber walls, overhanging red-brown roof.
+            poly([[hx-22,hy+2],[hx+20,hy+2],[hx+27,hy+7],[hx-17,hy+7]],'#4e493b')
+            rect(hx-17,hy-22,34,24,'#8e6848');rect(hx-14,hy-19,28,18,'#c69b68')
+            rect(hx-13,hy-19,3,18,'#6f4a36');rect(hx+9,hy-19,3,18,'#6f4a36');rect(hx-13,hy-4,25,3,'#765039')
+            poly([[hx-23,hy-21],[hx,hy-41],[hx+24,hy-21],[hx+18,hy-16],[hx,hy-32],[hx-18,hy-16]],'#573a36')
+            poly([[hx-17,hy-21],[hx,hy-35],[hx+18,hy-21],[hx+13,hy-19],[hx,hy-29],[hx-13,hy-19]],'#8e5140')
+            rect(hx-5,hy-12,10,14,'#46372e');rect(hx+7,hy-16,7,7,'#6d8d87');rect(hx+9,hy-14,3,3,'#e6d8a5')
+            // Broken roof beam and loose plank make it visibly abandoned.
+            rect(hx+15,hy-31,3,17,'#654632');rect(hx+19,hy-18,10,3,'#9b7650')
+          }})
+          // The old winch stands beside the shack, not as an unexplained floating post.
+          const wx=worldToX(-2.8),wy=worldToY(-2.5)
+          props.push({z:-2.5,draw:()=>{
+            rect(wx-2,wy-24,4,25,'#65452f');rect(wx-13,wy-23,26,4,'#a77b52')
+            rect(wx-8,wy-30,16,3,'#76513e');rect(wx-1,wy-32,3,8,'#c39b66')
+            rect(wx+7,wy-21,3,8,'#65452f');rect(wx+5,wy-14,8,3,'#8c6946')
+            rect(wx-4,wy-7,8,3,'#574432')
+          }})
+          // A worn fence marks the clearing edge and gives the road a readable boundary.
+          props.push({z:1,draw:()=>{
+            const fx=worldToX(7),fy=worldToY(1)
+            for(let i=0;i<5;i++){rect(fx+i*7,fy-17,3,19,'#684c35');rect(fx+i*7-1,fy-14,5,3,'#b08a5b')}
+            rect(fx-2,fy-12,34,3,'#8e704b')
+          }})
+          props.sort((a,b)=>a.z-b.z).forEach(item=>item.draw())
         } else {
           for(let i=0;i<12;i++){const x=worldToX(-12+i*2.5);poly([[x-15,145],[x-8,115],[x+2,103],[x+17,119],[x+24,145]],'#5e5961');poly([[x-8,118],[x+2,103],[x+10,118]],'#8b8287')}
           rect(worldToX(0)-28,132,56,7,'#393844')
@@ -161,7 +185,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       }
       const residents=npcRef.current
       const actors=[...residents.map(npc=>({id:npc.id,name:npc.name,x:npc.x,z:npc.z,kind:npc.id==='mara-venn'?'mara' as const:npc.id==='derren-holt'?'keeper' as const:npc.id==='old-bramble'?'bramble' as const:'player' as const})),{id:'player',name:'',x:pos.x,z:pos.z,kind:'player' as const}]
-      // Draw from far to near so foreground trees and characters overlap correctly.
+      // Draw every actor on the same projected ground plane as the scenery.
+      // NPCs and props therefore keep their physical relationship as they move.
       actors.sort((a,b)=>a.z-b.z)
       for(const actor of actors){
         const x=worldToX(actor.x),y=quarry||underground?132:worldToY(actor.z)
