@@ -154,3 +154,11 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Turn the light into a persistent blue glass fragment.
 - [x] Record the discovery in the world-event log and field journal.
 - [x] Add automated coverage for the proximity and reward rules.
+
+
+## Personal keepsakes (2026-12-02)
+
+- [x] Give each non-default motivation a unique starting keepsake.
+- [x] Make keepsakes inspectable through free-text actions.
+- [x] Record keepsake discoveries in the world-event log.
+- [x] Cover all motivation-to-keepsake combinations with automated tests.
