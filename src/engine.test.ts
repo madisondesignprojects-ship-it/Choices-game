@@ -11,6 +11,11 @@ describe('Wayward World engine', () => {
     expect(world.day).toBe(1)
   })
 
+  it('stores the character motivation as part of the world state', () => {
+    const world = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
+    expect(world.player.motivation).toBe('Find someone I lost')
+  })
+
   it('rejects actions that exceed the character abilities', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I cast a spell to heal myself', world)
