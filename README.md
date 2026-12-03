@@ -15,7 +15,7 @@ The current prototype has a Three.js 3D world with a clearing, an eastbound trac
 2. First-person
 3. Cinematic orbit
 
-The interface includes a start flow with character motivations and inspectable keepsakes, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, world-event log, autosave, offline time catch-up, and a live day/night lighting cycle. The first optional story arc follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara. Derren can explain how to open the lower passage, where a message from Tomas reveals that he continued deeper.
+The interface includes a start flow with character motivations and inspectable keepsakes, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, world-event log, autosave, offline time catch-up, and a live day/night lighting cycle. The first optional story arc follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara. Derren can explain how to open the lower passage, where a message from Tomas reveals that he continued deeper. The blue glass fragment can unlock a rune door to a hidden chamber and an ancient map.
 
 This is an early prototype. The world is not yet a fully simulated persistent sandbox, and the current scenario resolver is a small deterministic ruleset rather than an AI narrator.
 
