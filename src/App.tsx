@@ -77,7 +77,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       rect(x-8*s,y-22*s,17*s,11*s,'#2d6044');rect(x-5*s,y-27*s,11*s,8*s,'#47784c')
       rect(x-8*s,y-19*s,5*s,3*s,'#8baa5c');rect(x+4*s,y-13*s,5*s,3*s,'#779952')
     }
-    const drawPerson = (x:number,y:number,kind:'player'|'mara'|'keeper') => {
+    const drawPerson = (x:number,y:number,kind:'player'|'mara'|'keeper'|'bramble') => {
+      if(kind==='bramble'){
+        // Old Bramble is a sentient shrub, not a human-shaped NPC.
+        rect(x-2,y-2,4,9,'#684b32');rect(x-10,y-13,20,13,'#28563a');rect(x-7,y-20,14,10,'#3d7446');rect(x-3,y-25,7,8,'#65914f');
+        rect(x-7,y-12,4,3,'#a1b96a');rect(x+3,y-17,4,3,'#8fb35c');rect(x-3,y-9,2,2,'#f3d88a');rect(x+3,y-9,2,2,'#f3d88a');
+        return
+      }
       const bob=Math.sin(frame*(kind==='player'?0.22:0.12)+(kind==='mara'?1:0))*1.2
       const py=y+bob
       rect(x-4,py+7,3,5,'#292b36');rect(x+1,py+7,3,5,'#292b36')
@@ -151,7 +157,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         for(let i=0;i<9;i++){const x=(i*41+17)%W;rect(x,45+(i%3)*15,2,5,'#6a9ed0');rect(x-2,48+(i%3)*15,6,2,'#a7d3f4')}
       }
       const residents=npcRef.current
-      const actors=[...residents.map(npc=>({id:npc.id,name:npc.name,x:npc.x,z:npc.z,kind:npc.id==='mara-venn'?'mara' as const:npc.id==='derren-holt'?'keeper' as const:'player' as const})),{id:'player',name:'',x:pos.x,z:pos.z,kind:'player' as const}]
+      const actors=[...residents.map(npc=>({id:npc.id,name:npc.name,x:npc.x,z:npc.z,kind:npc.id==='mara-venn'?'mara' as const:npc.id==='derren-holt'?'keeper' as const:npc.id==='old-bramble'?'bramble' as const:'player' as const})),{id:'player',name:'',x:pos.x,z:pos.z,kind:'player' as const}]
       // Draw from far to near so foreground trees and characters overlap correctly.
       actors.sort((a,b)=>a.z-b.z)
       for(const actor of actors){
