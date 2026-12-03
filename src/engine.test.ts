@@ -211,6 +211,33 @@ describe('Wayward World engine', () => {
     expect(result.state.player.inventory).toContain("Tomas's field note")
   })
 
+  it('makes Mara withhold information after being threatened until an apology', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const threatened = resolveScenario('I threaten Mara', met.state)
+    const refused = resolveScenario('I ask Mara about her brother', threatened.state)
+    expect(refused.accepted).toBe(false)
+    const apology = resolveScenario('I apologize to Mara', threatened.state)
+    const lead = resolveScenario('I ask Mara about her brother', apology.state)
+    expect(lead.accepted).toBe(true)
+  })
+
+  it('makes Derren withhold winch instructions after being threatened until an apology', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const threatened = resolveScenario('I threaten Derren', met.state)
+    const refused = resolveScenario('I ask Derren about the winch', threatened.state)
+    expect(refused.accepted).toBe(false)
+    const apology = resolveScenario('I apologize to Derren', threatened.state)
+    const instructions = resolveScenario('I ask Derren about the winch', apology.state)
+    expect(instructions.accepted).toBe(true)
+  })
+
   it('requires proximity to study a strange quarry light', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'quarry'
