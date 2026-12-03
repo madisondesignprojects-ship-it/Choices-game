@@ -973,3 +973,289 @@ describe('accepted actions always produce fresh outcome text', () => {
     expect(again.message).not.toMatch(/supply cache/)
   })
 })
+
+describe('strategic turn-based combat', () => {
+  const quarryWorld = () => { const w = createWorld('Rowan', 'Wanderer'); w.scene = 'quarry'; return w }
+  const place = (w: ReturnType<typeof createWorld>, x: number, z: number) => { w.player.x = x; w.player.z = z; return w }
+  const standing = (w: ReturnType<typeof createWorld>, id: string) => w.factions.find(f => f.id === id)?.standing
+  const setStanding = (w: ReturnType<typeof createWorld>, id: string, value: number) => { const f = w.factions.find(f => f.id === id); if (f) f.standing = value }
+
+  it('enters combat when the player attacks a present NPC, resolving the opening strike and the opponent turn', () => {
+    const world = place(quarryWorld(), -4, -2.3) // 0.9 from Derren
+    const result = resolveScenario('attack Derren', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.opponents[0].id).toBe('derren-holt')
+    expect(result.state.combat?.opponents[0].health).toBe(9) // 12 - 3 blade
+    expect(result.state.player.health).toBe(7) // Derren's answering strike, 3 damage
+    expect(result.prompt).toMatch(/Round 2/)
+    expect(result.prompt).toMatch(/HP/)
+    expect(standing(result.state, 'quarry-keepers')).toBe(-2) // attacking a Keeper costs standing
+  })
+
+  it('gates strikes by range and never consumes the turn on a rejection', () => {
+    const world = place(quarryWorld(), -4, 3) // 6.2 from Derren
+    const entry = resolveScenario('attack Derren', world)
+    expect(entry.state.combat).not.toBeNull()
+    expect(entry.message).toMatch(/too far to strike/i)
+    expect(entry.state.combat?.opponents[0].health).toBe(12) // no opening strike at range
+    const round = entry.state.combat?.round
+    const strike = resolveScenario('strike Derren', entry.state)
+    expect(strike.accepted).toBe(false)
+    expect(strike.message).toMatch(/Too far to strike/)
+    expect(strike.state.combat?.round).toBe(round) // turn not consumed
+    expect(strike.state.combat?.opponents[0].health).toBe(12)
+    const closed = resolveScenario('close the distance', strike.state)
+    expect(closed.accepted).toBe(true)
+    const hit = resolveScenario('strike Derren', closed.state)
+    expect(hit.accepted).toBe(true)
+    expect(hit.state.combat?.opponents[0].health).toBe(9)
+  })
+
+  it('lets a thrown stone stagger the dog, costing it a turn and opening it to a harder strike', () => {
+    const world = place(quarryWorld(), 3.4, -1.0) // 4.2 from the dog
+    world.player.inventory.push('smooth stone') // picked up earlier in exploration
+    const entry = resolveScenario('attack the dog', world)
+    expect(entry.state.combat?.opponents[0].id).toBe('quarry-dog')
+    const thrown = resolveScenario('throw the smooth stone at the dog', entry.state)
+    expect(thrown.accepted).toBe(true)
+    expect(thrown.message).toMatch(/staggers/)
+    expect(thrown.state.combat?.opponents[0].health).toBe(7) // 8 - 1
+    expect(thrown.state.player.health).toBe(10) // the dog spent its turn recovering, not striking
+    expect(thrown.state.player.inventory).not.toContain('smooth stone')
+    const closed = resolveScenario('close the distance', thrown.state)
+    expect(closed.state.player.health).toBe(8) // back in range, the dog bites for 2
+    const hit = resolveScenario('strike the dog', closed.state)
+    expect(hit.state.combat?.opponents[0].health).toBe(3) // 7 - (3 blade + 1 off-balance)
+  })
+
+  it('observe telegraphs the opponent intent truthfully and readies the player', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world) // dog closes to ~1.6
+    const watched = resolveScenario('observe the dog', entry.state)
+    expect(watched.message).toMatch(/close the distance/) // telegraph: it will close
+    const watched2 = resolveScenario('observe the dog', watched.state)
+    expect(watched2.message).toMatch(/set to strike/)
+    expect(watched2.state.player.health).toBe(9) // readied: the telegraphed strike lands for 2 - 1
+  })
+
+  it('defending braces and reduces the next incoming blow', () => {
+    const world = place(quarryWorld(), 3.4, -4.3) // 0.9 from the dog
+    const entry = resolveScenario('attack the dog', world)
+    expect(entry.state.player.health).toBe(8) // full 2-damage bite after the opening strike
+    const braced = resolveScenario('defend', entry.state)
+    expect(braced.state.player.health).toBe(7) // braced: floor(2/2) = 1
+  })
+
+  it('fleeing succeeds cleanly beyond striking range', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world)
+    const fled = resolveScenario('flee', entry.state)
+    expect(fled.state.combat).toBeNull()
+    expect(fled.state.flags).toContain('fled_from_quarry-dog')
+    expect(fled.state.player.health).toBe(10)
+  })
+
+  it('fleeing from melee range costs a parting blow but still ends the fight', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    const entry = resolveScenario('attack the dog', world)
+    const fled = resolveScenario('run away', entry.state)
+    expect(fled.state.combat).toBeNull()
+    expect(fled.state.player.health).toBe(6) // 8 - 2 parting bite
+    expect(fled.state.flags).toContain('fled_from_quarry-dog')
+  })
+
+  it('negotiation succeeds with a faction that still thinks well of you', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 3) // attacking drops it to 1
+    place(world, 1.5, -6.3) // 0.9 from Mara
+    const entry = resolveScenario('attack Mara', world)
+    expect(entry.state.combat).not.toBeNull()
+    const talked = resolveScenario('negotiate with Mara', entry.state)
+    expect(talked.state.combat).toBeNull()
+    expect(talked.state.flags).toContain('negotiated_with_mara-venn')
+    expect(talked.state.npcs.find(n => n.id === 'mara-venn')?.alive).not.toBe(false)
+  })
+
+  it('negotiation is refused at hostile standing, and the attempt costs the turn', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    const entry = resolveScenario('attack Derren', world) // keepers standing now -2
+    const healthBefore = entry.state.player.health
+    const talked = resolveScenario('talk to Derren', entry.state)
+    expect(talked.state.combat).not.toBeNull()
+    expect(talked.message).toMatch(/not listening/)
+    expect(talked.state.player.health).toBe(healthBefore - 3) // Derren used the turn you spent talking
+  })
+
+  it('killing the dog persists: creature state, flag, journal, and no second fight', () => {
+    // A wounded dog flees at 2 HP, so the kill has to come through the
+    // stagger opening: throw, close, burst, finish.
+    const world = place(quarryWorld(), 3.4, -1.0)
+    world.player.inventory.push('smooth stone')
+    let state = resolveScenario('attack the dog', world).state // dog closes
+    state = resolveScenario('throw the smooth stone at the dog', state).state // dog 7, staggered
+    state = resolveScenario('close the distance', state).state // dog bites: player 8
+    state = resolveScenario('strike the dog', state).state // dog 3, dog bites: player 6
+    const killing = resolveScenario('strike the dog', state)
+    expect(killing.state.combat).toBeNull()
+    expect(killing.state.creatures.find(c => c.id === 'quarry-dog')?.alive).toBe(false)
+    expect(killing.state.flags).toContain('quarry_dog_dead')
+    expect(killing.state.journal.some(j => j.id === 'combat-quarry-dog' && j.category === 'discovery')).toBe(true)
+    expect(killing.state.player.health).toBe(6) // wounds carry into the world
+    const again = resolveScenario('attack the dog', killing.state)
+    expect(again.accepted).toBe(false)
+    expect(again.message).toMatch(/feral dog is dead/i)
+  })
+
+  it('killing an NPC is permanent, remembered, and costs their faction dearly', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    let state = resolveScenario('attack Derren', world).state // Derren 9, player 7
+    state = resolveScenario('strike Derren', state).state // 6, player 4
+    state = resolveScenario('strike Derren', state).state // 3, player 1
+    const killing = resolveScenario('strike Derren', state)
+    expect(killing.state.combat).toBeNull()
+    const derren = killing.state.npcs.find(n => n.id === 'derren-holt')
+    expect(derren?.alive).toBe(false)
+    expect(derren?.health).toBe(0)
+    expect(killing.state.flags).toContain('killed_derren-holt')
+    expect(standing(killing.state, 'quarry-keepers')).toBe(-5) // -2 attack, -3 kill
+    const talk = resolveScenario('talk to Derren', killing.state)
+    expect(talk.accepted).toBe(false)
+    expect(talk.message).toMatch(/is dead/)
+    const look = resolveScenario('examine Derren', killing.state)
+    expect(look.accepted).toBe(true)
+    expect(look.message).toMatch(/lies dead/)
+  })
+
+  it('defeat ends the fight with the player alive at 2 HP and the world remembering', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.health = 2
+    const result = resolveScenario('attack the dog', world)
+    expect(result.state.combat).toBeNull()
+    expect(result.state.player.health).toBe(2) // wakes at 2, not dead
+    expect(result.state.flags).toContain('defeated_by_quarry-dog')
+    expect(result.state.creatures.find(c => c.id === 'quarry-dog')?.health).toBe(5) // the opening strike still landed
+    expect(result.state.journal.some(j => j.id === 'defeat-quarry-dog')).toBe(true)
+  })
+
+  it('a friendly-standing NPC pulls the killing blow and drives you off instead', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 3)
+    place(world, 1.5, -6.3)
+    world.player.health = 2
+    const result = resolveScenario('attack Mara', world)
+    expect(result.state.combat).toBeNull()
+    expect(result.state.player.health).toBe(1) // subdued, not killed
+    expect(result.state.flags).toContain('driven_off_by_mara-venn')
+    expect(result.state.npcs.find(n => n.id === 'mara-venn')?.alive).not.toBe(false)
+  })
+
+  it('a hurt NPC with positive standing yields instead of fighting to the death', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 5) // attacking drops it to 3
+    place(world, 1.5, -6.3)
+    let state = resolveScenario('attack Mara', world).state // Mara 6 of 9
+    const second = resolveScenario('strike Mara', state) // Mara 3 of 9 -> yields on her turn
+    expect(second.state.combat).toBeNull()
+    expect(second.state.flags).toContain('yielded_mara-venn')
+    const mara = second.state.npcs.find(n => n.id === 'mara-venn')
+    expect(mara?.alive).not.toBe(false)
+    expect(mara?.health).toBe(3)
+    expect(mara?.mood).toBe('shaken')
+  })
+
+  it('combat survives a save/load round trip through migration', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world)
+    const revived = migrateWorldState(JSON.parse(JSON.stringify(entry.state)))
+    expect(revived.combat).not.toBeNull()
+    expect(revived.combat?.round).toBe(entry.state.combat?.round)
+    expect(revived.combat?.opponents[0].health).toBe(8)
+    const legacy = migrateWorldState({ player: { name: 'Ada', background: 'Soldier' } })
+    expect(legacy.combat).toBeNull()
+    expect(legacy.creatures).toEqual([{ id: 'quarry-dog', health: 8, alive: true }])
+  })
+
+  it('refuses invented reality in combat: unheld blade, non-weapon throw, absent target', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.inventory = world.player.inventory.filter(item => item !== 'hunting knife')
+    const entry = resolveScenario('attack the dog', world) // fists still work: dog 7
+    expect(entry.state.combat?.opponents[0].health).toBe(7)
+    const thrown = resolveScenario('throw the hunting knife at the dog', entry.state)
+    expect(thrown.accepted).toBe(false)
+    expect(thrown.message).toMatch(/no blade to throw/i)
+    const water = resolveScenario('throw the waterskin at the dog', entry.state)
+    expect(water.accepted).toBe(false)
+    expect(water.message).toMatch(/isn't a weapon/)
+    const absent = resolveScenario('attack Derren', createWorld('Rowan', 'Wanderer'))
+    expect(absent.accepted).toBe(false)
+    expect(absent.message).toMatch(/Old Quarry/)
+  })
+
+  it('Derren starts the fight himself when threatened again at hostile standing with a wrong outstanding', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    setStanding(world, 'quarry-keepers', -2)
+    world.flags.push('derren_wronged')
+    const result = resolveScenario('threaten Derren', world)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.aggressor).toBe('opponent')
+    expect(result.message).toMatch(/patience finally breaks/)
+    expect(result.state.player.health).toBe(7) // his opening strike
+  })
+
+  it('the feral dog lunges when you approach it in the quarry', () => {
+    const world = place(quarryWorld(), 3.4, 1.0)
+    const result = resolveScenario('approach the dog', world)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.aggressor).toBe('opponent')
+    expect(result.message).toMatch(/lunges/)
+    expect(result.state.player.health).toBe(8)
+  })
+
+  it('a rooted opponent cannot close, and combat blocks travel and saving', () => {
+    const world = createWorld('Rowan', 'Wanderer') // clearing, Bramble at (-3.2, 1.8)
+    const entry = resolveScenario('attack Bramble', world)
+    expect(entry.state.combat).not.toBeNull()
+    expect(entry.message).toMatch(/rooted/)
+    expect(entry.state.player.health).toBe(10) // it cannot reach you
+    const travel = resolveScenario('travel to the quarry', entry.state)
+    expect(travel.accepted).toBe(false)
+    expect(travel.state.combat).not.toBeNull()
+    expect(travel.state.scene).toBe('clearing')
+    const save = resolveScenario('save the world', entry.state)
+    expect(save.accepted).toBe(false)
+    expect(save.state.combat).not.toBeNull()
+  })
+
+  it('mid-fight healing is the small mending only, once, and only for the trained', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    const untrained = resolveScenario('attack the dog', world)
+    const cast = resolveScenario('cast a healing spell', untrained.state)
+    expect(cast.accepted).toBe(false)
+    expect(cast.message).toMatch(/no magical training/i)
+
+    const adept = createWorld('Rowan', 'Apprentice'); adept.scene = 'quarry'; place(adept, 3.4, -4.3)
+    adept.player.health = 6
+    const entry = resolveScenario('attack the dog', adept) // dog bites for 2 -> 4
+    expect(entry.state.player.health).toBe(4)
+    const healed = resolveScenario('heal myself', entry.state) // +2, then the dog bites for 2
+    expect(healed.state.player.health).toBe(4)
+    const again = resolveScenario('heal myself', healed.state)
+    expect(again.accepted).toBe(false)
+    expect(again.message).toMatch(/already spent/)
+  })
+
+  it('climbing buys safety at the cost of your own reach', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.inventory.push('smooth stone')
+    const entry = resolveScenario('attack the dog', world) // player 8
+    const climbed = resolveScenario('climb the pillar', entry.state)
+    expect(climbed.state.player.health).toBe(7) // high ground: bite lands for 2 - 1
+    const strike = resolveScenario('strike the dog', climbed.state)
+    expect(strike.accepted).toBe(false)
+    expect(strike.message).toMatch(/can't strike from up here/i)
+    const thrown = resolveScenario('throw the smooth stone at the dog', climbed.state)
+    expect(thrown.accepted).toBe(true)
+    expect(thrown.state.combat?.opponents[0].health).toBe(3) // 5 - (1 stone + 1 gravity)
+  })
+})
