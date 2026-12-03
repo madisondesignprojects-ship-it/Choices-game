@@ -102,3 +102,48 @@
   .world-frame .viewport { image-rendering: pixelated; }
   .main-world-canvas, .camera-pip canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
 }
+
+
+/* Art-direction pass: illustrated RPG framing, stepped pixel borders, and a richer portrait. */
+.frame,.title-art{position:relative;border-color:#b7a6b0;box-shadow:inset 0 0 0 2px #40344f, inset 0 0 0 5px rgba(16,19,33,.85),0 0 0 3px #27243a}
+.frame:before,.frame:after,.title-art:before,.title-art:after{
+  content:"";position:absolute;z-index:4;width:10px;height:10px;background:#d8c5b5;
+  border:2px solid #574963;box-shadow:inset 0 0 0 2px #8b7b91;pointer-events:none
+}
+.frame:before,.title-art:before{top:3px;left:3px}
+.frame:after,.title-art:after{top:3px;right:3px}
+.dialogue-frame{background:linear-gradient(180deg,rgba(31,29,49,.98),rgba(14,18,32,.99));padding:17px 20px 12px}
+.dialogue-heading{border-bottom:2px solid #71627a}
+.speaker{color:#9acb83;text-shadow:2px 2px #263a2c}
+.portrait{background:#202d35;border:4px solid #887a91;box-shadow:inset 0 0 0 3px #111b25,0 0 0 2px #332b45}
+.portrait:before{
+  inset:12px 7px 6px;background-color:#315d3c;
+  background-image:
+    linear-gradient(#6f9d55 0 0),linear-gradient(#477c48 0 0),linear-gradient(#244b39 0 0),
+    linear-gradient(#8bad62 0 0),linear-gradient(#3e7045 0 0);
+  background-size:9px 7px,13px 9px,10px 11px,6px 5px,8px 7px;
+  background-position:10px 3px,25px 10px,2px 22px,39px 16px,18px 30px;
+  background-repeat:no-repeat;
+  clip-path:polygon(24% 0,39% 8%,55% 0,73% 10%,89% 20%,100% 45%,91% 76%,75% 100%,19% 100%,4% 76%,0 40%,10% 16%)
+}
+.portrait i{top:43px;width:11px;height:13px;box-shadow:2px 2px #b3a28b}
+.portrait i:nth-child(1){left:25px}
+.portrait i:nth-child(2){right:23px}
+.portrait i:nth-child(3){left:43px;top:66px;width:13px;height:4px;background:#1b3028;box-shadow:none}
+.speech{font-size:clamp(22px,3.1vw,30px);line-height:1.08;text-shadow:1px 1px #252238}
+.action-prompt{color:#d3c59c}
+.dialogue-main textarea{background:#0c1220;border-color:#786a81;box-shadow:inset 0 0 0 2px #24243a}
+.world-frame{background:linear-gradient(180deg,#24243a,#111726);padding:13px 13px 9px}
+.viewport{border:3px solid #a899aa;box-shadow:inset 0 0 0 2px #302b43,0 0 0 2px #29243b}
+.scene-caption{color:#b4a4b1}
+.title-art{padding:5px;background:#151a2a}
+.title-world-backdrop{background:
+  radial-gradient(circle at 76% 27%,#e7c995 0 2%,transparent 2.3%),
+  linear-gradient(180deg,#363451 0%,#555075 38%,#29394a 69%,#17242e 100%)}
+.title-world-backdrop:before{
+  background:
+    linear-gradient(135deg,transparent 46%,#242d43 46% 55%,transparent 55%) 0 22%/38% 48%,
+    linear-gradient(45deg,transparent 46%,#30364d 46% 56%,transparent 56%) 25% 16%/43% 52%,
+    repeating-linear-gradient(90deg,transparent 0 5%,rgba(13,24,30,.7) 5.2% 7%,transparent 7.2% 12%),
+    linear-gradient(180deg,transparent 0 58%,rgba(13,20,27,.35) 58% 100%)
+}
