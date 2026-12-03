@@ -50,6 +50,7 @@ function TitleArt() {
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', playerInventory = [], rightArm = true, onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; playerInventory?: string[]; rightArm?: boolean; onPositionChange?: (x: number, z: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const playerPositionRef = useRef(initialPosition)
+  const [facing,setFacing] = useState({x:0,z:-1})
   const worldTimeRef = useRef(worldTime)
   const npcRef = useRef(npcs ?? [])
   const movePlayerRef = useRef<(x: number, z: number) => void>(() => {})
@@ -230,7 +231,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       else text(quarry?'THE OLD QUARRY':road?'THE NORTH ROAD':'THE WOODLAND CLEARING',160,16,'#ead6b6')
       if(interactive)text('WASD / TAP TO MOVE',160,171,'#e8d9bd')
     }
-    const move=(dx:number,dz:number)=>{const next={x:clamp(playerPositionRef.current.x+dx,-18,18),z:clamp(playerPositionRef.current.z+dz,-18,18)};playerPositionRef.current=next;onPositionChange?.(next.x,next.z);draw()}
+    const move=(dx:number,dz:number)=>{if(Math.hypot(dx,dz)>0){const length=Math.hypot(dx,dz);setFacing({x:dx/length,z:dz/length})}const next={x:clamp(playerPositionRef.current.x+dx,-18,18),z:clamp(playerPositionRef.current.z+dz,-18,18)};playerPositionRef.current=next;onPositionChange?.(next.x,next.z);draw()}
     movePlayerRef.current=move
     const onKeyDown=(event:KeyboardEvent)=>{
       if(!interactive||event.repeat)return
@@ -256,14 +257,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
   },[sceneName,interactive,onPositionChange])
 
   return <div className="viewport camera-composite">
-    <FirstPersonView sceneName={sceneName} worldTime={worldTime} inventory={playerInventory} rightArm={rightArm}/>
+    <FirstPersonView sceneName={sceneName} worldTime={worldTime} inventory={playerInventory} rightArm={rightArm} playerPosition={initialPosition} facing={facing} npcs={npcRef.current}/>
     <div className="cinematic-panel">
       <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Rotating cinematic 2D pixel-art world view" />
       <div className="camera-hud"><span>CINEMATIC WORLD VIEW</span><span>{interactive?'LIVE CAMERA':'SCENE VIEW'}</span></div>
     </div>
   </div>
 }
-function FirstPersonView({ sceneName, worldTime, inventory, rightArm }: { sceneName: string; worldTime: string; inventory: string[]; rightArm: boolean }) {
+function FirstPersonView({ sceneName, worldTime, inventory, rightArm, playerPosition, facing, npcs }: { sceneName: string; worldTime: string; inventory: string[]; rightArm: boolean; playerPosition:{x:number;z:number}; facing:{x:number;z:number}; npcs:NPCState[] }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas=ref.current,ctx=canvas?.getContext('2d')
@@ -319,6 +320,24 @@ function FirstPersonView({ sceneName, worldTime, inventory, rightArm }: { sceneN
       r(29,82,6,17,'#a5d5f1');r(25,87,14,2,'#6da6cf')
       for(let i=0;i<8;i++){r((i*13+5)%64,48+(i*19)%55,2,3,'#6a9ed0')}
     }
+    // Render actual nearby residents in the first-person sightline using their live world coordinates.
+    // Forward/side projection keeps them in the same place as the simulation, not as decorative scenery.
+    const rightX=-facing.z,rightZ=facing.x
+    for(const npc of npcs){
+      const dx=npc.x-playerPosition.x,dz=npc.z-playerPosition.z
+      const forward=dx*facing.x+dz*facing.z
+      const side=dx*rightX+dz*rightZ
+      if(forward<1||Math.abs(side)>forward*0.95+1)continue
+      const sx=32+(side/Math.max(1,forward))*24
+      const sy=105-Math.min(40,forward*2.7)
+      const scale=Math.max(.42,Math.min(1.25,7/(forward+1)))
+      const color=npc.id==='mara-venn'?'#76516d':npc.id==='derren-holt'?'#8b493b':'#347044'
+      // Farther characters shrink toward the horizon; their silhouettes remain pixel crisp.
+      r(sx-3*scale,sy-8*scale,6*scale,6*scale,npc.id==='old-bramble'?'#54864b':'#c99b7b')
+      r(sx-4*scale,sy-2*scale,8*scale,10*scale,color)
+      r(sx-4*scale,sy+7*scale,3*scale,4*scale,'#493b32')
+      r(sx+1*scale,sy+7*scale,3*scale,4*scale,'#493b32')
+    }
     // A restrained center sightline and subtle pixel vignette.
     r(31,88,2,1,'rgba(244,232,205,.75)')
     r(0,0,W,3,'#20202b');r(0,H-3,W,3,'#20202b')
@@ -351,7 +370,7 @@ function FirstPersonView({ sceneName, worldTime, inventory, rightArm }: { sceneN
       p([[0,180],[20,180],[18,161],[11,153],[5,157]],'#35536b')
       p([[5,180],[16,180],[15,165],[10,160],[6,164]],'#c49370')
     }
-  },[sceneName,worldTime,inventory.join('|'),rightArm])
+  },[sceneName,worldTime,inventory.join('|'),rightArm,playerPosition.x,playerPosition.z,facing.x,facing.z,npcs])
   return <div className="first-person-panel"><canvas ref={ref} width={64} height={180} aria-label="First-person view of the current location with the player's hands and equipped weapon visible"/></div>
 }
 
