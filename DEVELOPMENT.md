@@ -67,7 +67,8 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Bush/shack interactions enforce proximity.
 - [x] Mara Venn and Derren Holt exist as persistent NPCs with daily schedules, position changes, trust, conversation memories, branching dialogue, and optional story leads.
 - [x] NPC position is reflected in the 3D scene without rebuilding the renderer.
-- [x] Derren's quarry schedule, dialogue, and optional winch commitment are persisted.
+- [x] Derren's quarry schedule, dialogue, winch guidance, and lower-passage clues are persisted.
+- [x] The quarry winch opens a distinct lower-passage scene where the player can find Tomas's message.
 - [x] Production deployment for commit `1e1dc370c7b886cd6ba0c1f6c1e8ac72dd64ed2a` reached Vercel `READY`.
 - [ ] Verify the deployed experience in desktop and mobile browsers.
 - [x] Add automated tests for world-state transitions and scenario resolution.
