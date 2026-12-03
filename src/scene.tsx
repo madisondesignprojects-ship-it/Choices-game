@@ -128,6 +128,7 @@ const SHACK_POS: [number, number] = [-4.1, -1.8]
 const WINCH_POS: [number, number] = [-2.8, -2.5]
 const SCARF_POS: [number, number] = [1.4, -3.5]
 const DOG_POS: [number, number] = [3.4, -5.2]
+const BOAR_POS: [number, number] = [5.5, -6]
 const DOOR_POS: [number, number] = [0, -10]
 const ALTAR_POS: [number, number] = [0, -5]
 
@@ -343,6 +344,42 @@ function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolea
   if (hostile) rect(ctx, x + 13, y - 8 + hy, 2, 1, '#e8e2d4')   // teeth
   else rect(ctx, x + 12, y - 8 + hy, 3, 1, '#544334')           // jaw
   rect(ctx, x + 10, y - 12 + hy, 1, 1, hostile ? '#e0483e' : '#201913')
+  if (flip) ctx.restore()
+}
+
+/** The territorial boar: lower and heavier than the dog, all shoulder
+ * and head, with a bristle ridge and white tusks. Same three-tone
+ * treatment and diagonal-pair trot as the dog so the two beasts read
+ * as kin at a glance — and as different animals up close. */
+function drawBoar(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolean, walk = 0, flip = false) {
+  ctx.fillStyle = 'rgba(10,14,10,0.32)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 12, 2.4, 0, 0, Math.PI * 2); ctx.fill()
+  const y = foot + bob
+  if (flip) { ctx.save(); ctx.translate(2 * x, 0); ctx.scale(-1, 1) }
+  const sw = walk ? Math.sin(walk) : 0
+  const offA = sw > 0.45 ? 1 : sw < -0.45 ? -1 : 0
+  const legD = (lx: number, off: number, c: string) => rect(ctx, lx + off, y - 5, 2, 5, c)
+  legD(x - 7, offA, '#3d3230'); legD(x + 5, -offA, '#3d3230')
+  legD(x - 6, -offA, '#463a36'); legD(x + 6, offA, '#463a36')
+  rect(ctx, x - 7 + offA, y - 1, 3, 1, '#2c2320'); rect(ctx, x + 5 - offA, y - 1, 3, 1, '#2c2320')
+  /* body: a heavy shoulder hump falling to the hips, lit back, dark belly */
+  rect(ctx, x - 9, y - 11, 17, 7, '#57493f')
+  rect(ctx, x - 9, y - 13, 10, 3, '#57493f')
+  rect(ctx, x - 9, y - 13, 10, 1, '#6d5c4e')
+  rect(ctx, x - 9, y - 11, 17, 2, '#66564a')
+  rect(ctx, x - 9, y - 5, 17, 1, '#453931')
+  /* bristle ridge along the spine */
+  rect(ctx, x - 8, y - 14, 2, 1, '#33291f'); rect(ctx, x - 5, y - 15, 2, 1, '#33291f'); rect(ctx, x - 2, y - 14, 2, 1, '#33291f'); rect(ctx, x + 1, y - 13, 2, 1, '#33291f')
+  /* short curled tail */
+  rect(ctx, x - 11, y - 10, 2, 3, '#463a36'); rect(ctx, x - 11, y - 7, 1, 1, '#33291f')
+  /* head: big, low, and forward — lowered further when hostile */
+  const hy = hostile ? 1 : 0
+  rect(ctx, x + 7, y - 12 + hy, 5, 6, '#4c3e35')
+  rect(ctx, x + 11, y - 10 + hy, 5, 4, '#57493f')                // snout block
+  rect(ctx, x + 15, y - 9 + hy, 1, 2, '#241c17')                 // nose
+  rect(ctx, x + 8, y - 14 + hy, 3, 2, '#3d3230')                 // ear
+  rect(ctx, x + 13, y - 6 + hy, 2, 1, '#e8e2d4')                 // tusk
+  rect(ctx, x + 10, y - 10 + hy, 1, 1, hostile ? '#e0483e' : '#1d150f')
   if (flip) ctx.restore()
 }
 
@@ -622,7 +659,7 @@ export function dogProwl(time: number): { dx: number; dz: number; moving: boolea
 }
 
 type Actor = {
-  id: string; kind: 'player' | 'mara' | 'derren' | 'bramble' | 'dog'
+  id: string; kind: 'player' | 'mara' | 'derren' | 'bramble' | 'dog' | 'boar'
   x: number; z: number; name?: string; alive: boolean
 }
 
@@ -637,9 +674,11 @@ function collectActors(w: GameState): Actor[] {
     })
   }
   const dog = (w.creatures ?? []).find(c => c.id === 'quarry-dog')
-  if (w.scene === 'quarry' && dog?.alive) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
+  if (w.scene === 'quarry' && dog?.alive && dog.fledDay !== w.day) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
+  const boar = (w.creatures ?? []).find(c => c.id === 'track-boar')
+  if (w.scene === 'road' && boar?.alive && boar.fledDay !== w.day) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: true })
   if (w.combat) for (const opp of w.combat.opponents) {
-    if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? 'dog' : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
+    if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? (opp.id === 'track-boar' ? 'boar' : 'dog') : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
   }
   actors.push({ id: 'player', kind: 'player', x: w.player.x, z: w.player.z, alive: true })
   return actors
@@ -936,6 +975,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
             if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
             else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
+            else if (a.kind === 'boar') drawBoar(ctx, sx, fy, bob, !!w.combat, r.moving ? r.walk : 0)
             else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
             else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
             else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
@@ -1236,6 +1276,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
         const bob = Math.sin(time * 1.7 + act.x) * 0.6
         if (act.kind === 'bramble') stampAt(stamp('bramble', 44, 38, c => drawBramble(c, 22, 34, bob)), act.x, act.z, act.name)
         else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
+        else if (act.kind === 'boar') stampAt(stamp(`boar-${!!w.combat}`, 38, 26, c => drawBoar(c, 16, 22, 0, !!w.combat, 0)), act.x, act.z, act.name)
         else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
         else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
       }
