@@ -252,6 +252,7 @@ export default function App() {
   const [prompt, setPrompt] = useState('The bush is watching you from beside the broken shack. What do you do?')
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
+  const lastWorldTickRef = useRef(Date.now())
   const canContinue = useMemo(() => { try { return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)) } catch { return false } }, [screen])
   const start = () => {
     setWorld(createWorld(name, background))
@@ -275,7 +276,8 @@ export default function App() {
           npcs: Array.isArray(saved.npcs) ? saved.npcs : base.npcs,
           events: Array.isArray(saved.events) ? saved.events : [],
         }
-        setWorld(migrated)
+        const offlineMinutes = d.savedAt ? Math.max(0, Math.floor((Date.now() - d.savedAt) / 10000)) : 0
+        setWorld(advanceWorldTime(migrated, Math.min(10080, offlineMinutes)))
         setMessage(d.message ?? 'The world settles around you.')
         setPrompt(d.prompt ?? 'What do you do next?')
         setScreen('game')
@@ -284,14 +286,28 @@ export default function App() {
   }
   const save = () => {
     if (!world) return
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, world, message, prompt }))
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, savedAt: Date.now(), world, message, prompt }))
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
   }
   useEffect(() => {
+    if (screen !== 'game') return
+    lastWorldTickRef.current = Date.now()
+    const tick = window.setInterval(() => {
+      const now = Date.now()
+      const elapsedMinutes = Math.floor((now - lastWorldTickRef.current) / 10000)
+      if (elapsedMinutes > 0) {
+        lastWorldTickRef.current += elapsedMinutes * 10000
+        setWorld(current => current ? advanceWorldTime(current, elapsedMinutes) : current)
+      }
+    }, 1000)
+    return () => window.clearInterval(tick)
+  }, [screen])
+
+  useEffect(() => {
     if (!world) return
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, world, message, prompt }))
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, savedAt: Date.now(), world, message, prompt }))
     } catch {
       setNotice('AUTO-SAVE UNAVAILABLE')
     }
