@@ -139,3 +139,42 @@ canvas has a fixed internal resolution and displays at the largest
 integer scale that fits its box, letterboxed. All three views share the
 engine clock's time-of-day grade and fade together on scene change
 (each view runs the same fade on the same scene-change signal).
+
+## Addendum — feedback round: one display, a glued camera, a living world
+
+Jacob's notes on the dashboard, and what changed:
+
+1. **Seams, not boxes.** The three viewports now sit edge-to-edge with
+   hairline (2px) seams on a shared near-black ground — no borders, no
+   rounded frames. Letterbox fill inside each view uses the same
+   near-black the vignette fades to, so unpainted margins read as part
+   of the picture. View labels shrank to small, low-contrast corner
+   chips. The top half reads as ONE wide display with faint divides.
+2. **The cinematic camera is glued to the player.** Its camera state is
+   a single world-x that lerps onto the player's *rendered* position
+   every frame (`cineCamStep`, follow point = screen centre, verified
+   geometrically in the smoke pass before and after a travel). The
+   orbit no longer touches the camera position at all: it is applied
+   to the parallax layers (±11px backdrop sway, ∓9px foreground) and
+   to a breathing zoom centred on the player's own screen position —
+   the world sweeps around a player who never leaves the frame's
+   focus. It still eases to a stop in combat/overlays, framed on the
+   player throughout.
+3. **Life.** Actor interpolation is delta-timed (same speed at any
+   refresh rate; actors in transit walk the whole way). Idles gained
+   variation: two-frequency breathing, head-turn look cycles for Mara
+   and Derren, Mara's lantern swaying with a guttering flame and a
+   flickering night light-pool. Weather and wildlife are presentation
+   only: grass tufts lean in a light wind, motes/leaves drift, clouds
+   cross the sky and drag soft shadows over the ground, bird flocks
+   pass on a slow cycle (distant specks in first person), the quarry
+   lights pulse as they drift.
+4. **Danger.** The quarry dog prowls — it paces a patrol around its
+   engine post, turning at each end, in all three views (the engine
+   still owns where the dog lives; this is the animal moving through
+   its own ground). At night in the wooded scenes, a pair of faint
+   eyes fades in at the treeline, blinks, and is gone; in first person
+   they are placed by bearing, visible only when the character looks
+   their way. Every minute or so a far silhouette crosses the ridge
+   line in the third-person views. None of it is interactable and none
+   of it pretends to be: menace is weather, actors are engine.

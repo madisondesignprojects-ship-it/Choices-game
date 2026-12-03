@@ -7,9 +7,11 @@ import type { GameState } from './engine'
  *
  *  - SceneView (main): the composed third-person diorama. The camera rests;
  *    actors stand at their engine positions.
- *  - SceneView (cine): the same diorama under a slow cinematic orbit — a
- *    gentle parallax sweep + scale breathing over the true scene. It eases
- *    to a stop when a fight is active or an overlay is open.
+ *  - SceneView (cine): the same diorama under a slow cinematic orbit. The
+ *    PLAYER is the focal point 24/7 — the camera follows the player and
+ *    the orbit sweeps the world's layers around them; it never wanders
+ *    off on its own. It eases to a stop when a fight is active or an
+ *    overlay is open, still framed on the player.
  *  - FirstPersonView: what the character sees, projected from the player's
  *    engine position and facing (facing is renderer view-state derived from
  *    the player's real movement; it is never written to the save).
@@ -117,8 +119,10 @@ const ALTAR_POS: [number, number] = [0, -5]
 
 function drawPerson(ctx: Ctx, x: number, foot: number, opts: {
   tunic: string; trim: string; skin: string; hair: string; bob: number; walk: number; lantern?: boolean; cap?: boolean
+  look?: number; flicker?: number; sway?: number
 }) {
   const y = foot + opts.bob
+  const look = opts.look ?? 0
   ctx.fillStyle = 'rgba(10,14,10,0.28)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 8, 2.4, 0, 0, Math.PI * 2); ctx.fill()
   const legSwing = opts.walk > 0 ? Math.round(Math.sin(opts.walk) * 2) : 0
@@ -132,13 +136,16 @@ function drawPerson(ctx: Ctx, x: number, foot: number, opts: {
   rect(ctx, x + 5, y - 18, 2, 9, opts.tunic)
   rect(ctx, x - 7, y - 10, 2, 2, opts.skin)
   rect(ctx, x + 5, y - 10, 2, 2, opts.skin)
+  /* head: the hair/face features shift a pixel with `look` — a head turn */
   rect(ctx, x - 3, y - 26, 7, 7, opts.skin)
-  if (opts.cap) { rect(ctx, x - 4, y - 28, 9, 3, opts.hair); rect(ctx, x - 4, y - 26, 9, 1, opts.hair) }
-  else { rect(ctx, x - 3, y - 28, 7, 3, opts.hair); rect(ctx, x - 3, y - 25, 1, 4, opts.hair); rect(ctx, x + 3, y - 25, 1, 4, opts.hair) }
+  if (opts.cap) { rect(ctx, x - 4 + look, y - 28, 9, 3, opts.hair); rect(ctx, x - 4 + look, y - 26, 9, 1, opts.hair) }
+  else { rect(ctx, x - 3 + look, y - 28, 7, 3, opts.hair); rect(ctx, x - 3 + look, y - 25, 1, 4, opts.hair); rect(ctx, x + 3 + look, y - 25, 1, 4, opts.hair) }
   if (opts.lantern) {
-    rect(ctx, x + 7, y - 14, 1, 5, '#5a4632')
-    rect(ctx, x + 5, y - 10, 5, 6, '#3d3227')
-    rect(ctx, x + 6, y - 9, 3, 4, '#ffd98a')
+    const lx = x + (opts.sway ?? 0)
+    const fl = opts.flicker ?? 0.5
+    rect(ctx, lx + 7, y - 14, 1, 5, '#5a4632')
+    rect(ctx, lx + 5, y - 10, 5, 6, '#3d3227')
+    rect(ctx, lx + 6, y - 9 - Math.round(fl), 3, 4 + Math.round(fl), fl > 0.72 ? '#ffe9b0' : '#ffd98a')
   }
 }
 
@@ -154,17 +161,20 @@ function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
   rect(ctx, x - 4, y - 15, 2, 2, '#f3d88a'); rect(ctx, x + 3, y - 15, 2, 2, '#f3d88a')
 }
 
-function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolean) {
+function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolean, walk = 0, flip = false) {
   ctx.fillStyle = 'rgba(10,14,10,0.28)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 9, 2.2, 0, 0, Math.PI * 2); ctx.fill()
   const y = foot + bob
+  if (flip) { ctx.save(); ctx.translate(2 * x, 0); ctx.scale(-1, 1) }
+  const sw = walk ? Math.round(Math.sin(walk) * 1.3) : 0
   rect(ctx, x - 8, y - 10, 15, 6, '#6e5a49')
   rect(ctx, x + 6, y - 13, 6, 5, '#77634f')
   rect(ctx, x + 10, y - 11, 3, 2, '#5a4636')
   rect(ctx, x + 7, y - 14, 2, 2, '#5a4636'); rect(ctx, x + 11, y - 14, 2, 2, '#5a4636')
-  rect(ctx, x - 7, y - 4, 2, 4, '#5d4a3a'); rect(ctx, x + 4, y - 4, 2, 4, '#5d4a3a')
-  rect(ctx, x - 11, y - 13, 3, 2, '#77634f')
+  rect(ctx, x - 7 + sw, y - 4, 2, 4, '#5d4a3a'); rect(ctx, x + 4 - sw, y - 4, 2, 4, '#5d4a3a')
+  rect(ctx, x - 11, y - 13 + (walk ? Math.round(Math.sin(walk) * 0.7) : 0), 3, 2, '#77634f')
   rect(ctx, x + 8, y - 11, 1, 1, hostile ? '#e0483e' : '#241d16')
+  if (flip) ctx.restore()
 }
 
 function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
@@ -216,6 +226,108 @@ function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean) {
   rect(ctx, x - 20, foot - 15, 40, 4, '#6d6d7a')
   rect(ctx, x - 10, foot - 20, 20, 5, '#55555f')
   if (tablet) { rect(ctx, x - 4, foot - 24, 8, 4, '#8fa8c8'); rect(ctx, x - 2, foot - 25, 4, 1, '#c8d8ee') }
+}
+
+/* =========================================================================
+ * Ambience — pure presentation. Wind, birds, motes, ridge silhouettes and
+ * eyes in the dark are weather and wildlife, never interactables: nothing
+ * here reads or writes engine state, and anything the player can act on
+ * still comes only from collectActors / the scene's prop tables.
+ * ========================================================================= */
+
+const hashStr = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return Math.abs(h) }
+
+/** A small flock crosses the sky on a slow cycle. Day/dusk silhouettes in
+ *  the diorama; in first person they read as distant specks. */
+function drawBirds(ctx: Ctx, time: number, W: number, drift: number, scaleF = 1) {
+  const cyc = time % 29
+  if (cyc >= 10) return
+  const p = cyc / 10
+  const bx = -24 + p * (W + 48) + drift
+  const flap = Math.round(Math.sin(time * 9) * 1.4 * scaleF)
+  ctx.fillStyle = 'rgba(18,24,34,0.75)'
+  const bird = (ox: number, oy: number, s: number) => {
+    ctx.fillRect(Math.round(bx + ox - 3 * s), Math.round(oy - flap * s), Math.round(2.4 * s), Math.max(1, Math.round(s)))
+    ctx.fillRect(Math.round(bx + ox + 1 * s), Math.round(oy - flap * s), Math.round(2.4 * s), Math.max(1, Math.round(s)))
+    ctx.fillRect(Math.round(bx + ox - 1), Math.round(oy), Math.max(1, Math.round(2 * s)), Math.max(1, Math.round(s)))
+  }
+  bird(0, 36 + Math.sin(p * 8) * 4, scaleF)
+  bird(16 * scaleF, 44 + Math.sin(p * 8 + 1) * 4, 0.75 * scaleF)
+  bird(-14 * scaleF, 47 + Math.sin(p * 8 + 2) * 4, 0.65 * scaleF)
+}
+
+/** Drifting motes / blown leaves — a light wind made visible. */
+function drawMotes(ctx: Ctx, time: number, W: number, H: number, horizon: number, warm: boolean) {
+  const rnd = seeded(4242)
+  ctx.fillStyle = warm ? 'rgba(255,214,150,0.5)' : 'rgba(240,238,220,0.42)'
+  for (let i = 0; i < 12; i++) {
+    const bx = rnd() * W, by = rnd() * (H - horizon - 24), sp = 3.5 + rnd() * 5, ph = rnd() * 9
+    const x = ((bx + time * sp) % (W + 16) + W + 16) % (W + 16) - 8
+    const y = horizon + 8 + ((by + time * (1.1 + (i % 3) * 0.35) + Math.sin(time * 0.8 + ph) * 5) % (H - horizon - 16) + H - horizon - 16) % (H - horizon - 16)
+    ctx.fillRect(Math.round(x), Math.round(y), i % 4 === 0 ? 2 : 1, 1)
+  }
+}
+
+/** Eyes in the dark treeline — a pair of faint points that fade in, hold,
+ *  blink, and are gone. Environmental menace only; there is no actor here. */
+function nightEyesAlpha(time: number): number {
+  const cyc = time % 23
+  if (cyc < 1.2) return cyc / 1.2
+  if (cyc < 5.4) return (Math.abs(cyc - 3.1) < 0.14 || Math.abs(cyc - 4.4) < 0.12) ? 0.08 : 1
+  if (cyc < 6.6) return 1 - (cyc - 5.4) / 1.2
+  return 0
+}
+
+/** A far shape crosses the ridge line every minute or so — too distant to
+ *  be anything the player could reach, gone before it can be studied. */
+function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number) {
+  const cyc = time % 67
+  if (cyc >= 24) return
+  const p = cyc / 24
+  const sx = -30 + p * (W + 60) + camOff
+  const sy = 88 + Math.sin(p * Math.PI) * 5
+  const lp = Math.round(Math.sin(time * 5.2) * 1)
+  ctx.fillStyle = 'rgba(10,14,22,0.8)'
+  ctx.fillRect(Math.round(sx - 8), Math.round(sy - 6), 15, 5)            // body
+  ctx.fillRect(Math.round(sx + 6), Math.round(sy - 9), 5, 5)             // head/neck
+  ctx.fillRect(Math.round(sx - 11), Math.round(sy - 8), 3, 3)            // tail
+  ctx.fillRect(Math.round(sx - 6 + lp), Math.round(sy - 1), 2, 5)        // legs
+  ctx.fillRect(Math.round(sx + 3 - lp), Math.round(sy - 1), 2, 5)
+}
+
+/* =========================================================================
+ * Cinematic camera — the player is the focal point, 24/7.
+ * The camera state is a single world-x that lerps onto the player's
+ * RENDERED position every frame; the orbit never enters the camera state
+ * at all — it is applied to the parallax layers and the breathing zoom,
+ * so the world sweeps around a player who never leaves the follow point.
+ * ========================================================================= */
+export const CINE_FOLLOW_RATE = 0.09
+export function cineCamStep(camX: number, playerX: number): number {
+  return camX + (playerX - camX) * CINE_FOLLOW_RATE
+}
+/** Where the player lands on screen for a given camera state. With the
+ *  cinematic follow this converges to exactly viewW / 2 and stays there. */
+export function playerScreenX(viewW: number, playerX: number, camX: number): number {
+  return viewW / 2 + (playerX - camX) * 27
+}
+
+/** The quarry dog prowls: it paces a short patrol around its engine post,
+ *  turning at each end. Presentation only — the engine still owns the
+ *  dog's location, health and temper; this is the animal shifting its
+ *  weight through the ground it already guards. */
+export function dogProwl(time: number): { dx: number; dz: number; moving: boolean; walk: number; flip: boolean } {
+  const leg = 8 // seconds per pass
+  const ph = (time % (leg * 2)) / leg // 0..2
+  const tri = ph < 1 ? ph : 2 - ph
+  const ease = tri * tri * (3 - 2 * tri)
+  const dx = (ease - 0.5) * 1.8
+  const eps = 0.05
+  const ph2 = ((time + eps) % (leg * 2)) / leg
+  const tri2 = ph2 < 1 ? ph2 : 2 - ph2
+  const dx2 = ((tri2 * tri2 * (3 - 2 * tri2)) - 0.5) * 1.8
+  const vel = (dx2 - dx) / eps
+  return { dx, dz: Math.sin(time * 0.45) * 0.22, moving: Math.abs(vel) > 0.05, walk: time * 6.5, flip: vel < -0.02 }
 }
 
 type Actor = {
@@ -280,6 +392,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
   const sceneRef = useRef(world.scene)
   const camRef = useRef({ x: world.player.x })
   const cineRef = useRef({ phase: 0, vel: 0 })
+  const lastTRef = useRef(0)
 
   useIntegerFit(wrapRef, canvasRef, W, H)
 
@@ -306,27 +419,62 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const night = phase === 'night'
       const pal = palette(w.scene, hour)
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
-      if (sceneRef.current !== w.scene) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear() }
+      const sceneChanged = sceneRef.current !== w.scene
+      if (sceneChanged) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear() }
       fadeRef.current = Math.max(0, fadeRef.current - 0.018)
+      const time = t / 1000
+      const horizon = 118
+      const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
+      lastTRef.current = t
 
-      /* cinematic orbit: phase advances only while unpaused, easing in/out */
+      /* -- actors, interpolated toward their engine positions (delta-timed,
+            so movement glides at the same speed on any display rate and an
+            actor in transit visibly walks the whole way) -- */
+      const actors = collectActors(w)
+      const rendered = new Map<string, RenderActor>()
+      for (const a of actors) {
+        const prev = actorsRef.current.get(a.id)
+        if (!prev) { rendered.set(a.id, { x: a.x, z: a.z, walk: 0, moving: false }); continue }
+        const dx = a.x - prev.x, dz = a.z - prev.z
+        const dist = Math.hypot(dx, dz)
+        const moving = dist > 0.004
+        const step = Math.min(dist, dt * 2.4)
+        const nx = moving ? prev.x + (dx / dist) * step : a.x
+        const nz = moving ? prev.z + (dz / dist) * step : a.z
+        rendered.set(a.id, { x: nx, z: nz, walk: moving ? prev.walk + dt * 16 : 0, moving })
+      }
+      actorsRef.current = rendered
+      const playerR = rendered.get('player') ?? { x: w.player.x, z: w.player.z, walk: 0, moving: false }
+
+      /* cinematic orbit: phase advances only while unpaused, easing in/out.
+         The orbit is NOT part of the camera position — it is applied to the
+         parallax layers and the breathing zoom, below. */
       const cine = cineRef.current
       if (variant === 'cine') {
         cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03
         cine.phase += cine.vel * 0.0021
       } else { cine.vel = 0; cine.phase = 0 }
-      const orbit = variant === 'cine' ? Math.sin(cine.phase) * 2.3 : 0
+      const orbitSway = variant === 'cine' ? Math.sin(cine.phase) : 0
       const zoom = variant === 'cine' ? 1 + 0.045 * Math.sin(cine.phase * 0.63 + 1.3) : 1
 
-      camRef.current.x += (w.player.x * 0.45 - camRef.current.x) * 0.06
-      const camX = camRef.current.x + orbit
-      const time = t / 1000
-      const horizon = 118
+      /* camera: the cinematic view is glued to the player — its state lerps
+         onto the player's rendered position every frame, so the player sits
+         at the follow point (screen centre) 24/7 while the world sweeps
+         around them. On a scene change the camera snaps behind the fade.
+         The main view keeps its resting, loosely-tethered camera. */
+      if (sceneChanged) camRef.current.x = variant === 'cine' ? playerR.x : w.player.x * 0.45
+      else if (variant === 'cine') camRef.current.x = cineCamStep(camRef.current.x, playerR.x)
+      else camRef.current.x += (w.player.x * 0.45 - camRef.current.x) * 0.06
+      const camX = camRef.current.x
 
       ctx.save()
-      if (zoom !== 1) { ctx.translate(W / 2, H * 0.55); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H * 0.55) }
+      if (zoom !== 1) {
+        const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
+        ctx.translate(px, py); ctx.scale(zoom, zoom); ctx.translate(-px, -py)
+      }
 
       /* -- backdrop (parallax 0.25) -- */
+      let cloudPts: Array<[number, number]> = []
       const grad = ctx.createLinearGradient(0, 0, 0, H)
       grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.55, pal.skyLow); grad.addColorStop(0.56, pal.groundDark); grad.addColorStop(1, pal.groundDark)
       ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
@@ -338,17 +486,24 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         } else if (phase === 'day') {
           rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
           const rnd = seeded(11)
-          for (let i = 0; i < 5; i++) { const cx = rnd() * (W - 60) + 20, cy = 16 + rnd() * 42; rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)') }
+          for (let i = 0; i < 5; i++) {
+            const bx = rnd() * (W + 60) - 30, cy = 16 + rnd() * 42
+            const cx = ((bx + time * 2.4) % (W + 90) + W + 90) % (W + 90) - 45
+            cloudPts.push([cx, cy])
+            rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)')
+          }
         } else {
           rect(ctx, phase === 'dawn' ? 60 : W - 94, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, 71, 7, 5, '#ffc79a')
         }
-        const off = -camX * 27 * 0.25
+        const off = -camX * 27 * 0.25 + orbitSway * 11
         poly(ctx, [[0, horizon], [X(60) + off, 66], [X(128) + off, 92], [X(196) + off, 58], [X(268) + off, 90], [X(338) + off, 64], [X(408) + off, 94], [W, 72], [W, horizon]], pal.far)
         poly(ctx, [[0, horizon], [X(44) + off, 88], [X(110) + off, 102], [X(188) + off, 82], [X(262) + off, 104], [X(330) + off, 86], [X(404) + off, 100], [W, 88], [W, horizon]], pal.farSoft)
         if (w.scene === 'quarry') {
           poly(ctx, [[0, horizon], [0, 40], [X(52), 58], [X(66), horizon]], '#6b6359')
           poly(ctx, [[W, horizon], [W, 34], [W - X(56), 54], [W - X(72), horizon]], '#655d54')
         }
+        if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 6)
+        if (!night) drawRidgeSilhouette(ctx, time, W, off)
       } else {
         rect(ctx, 0, 0, W, horizon + 30, '#202839')
         const rnd = seeded(sceneSeed(w.scene))
@@ -357,8 +512,32 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#171e2c')
       }
 
+      /* -- eyes in the dark treeline (ambience only — nothing lives there
+            that the engine knows about; it is the night looking back) -- */
+      if (night && !interior && (w.scene === 'clearing' || w.scene === 'road')) {
+        const ea = nightEyesAlpha(time)
+        if (ea > 0.01) {
+          const ernd = seeded(900 + Math.floor(time / 23) * 17)
+          const ex = -11 + ernd() * 22, ey = horizon - 5 - ernd() * 3, second = ernd() > 0.55
+          const ex2 = -11 + ernd() * 22
+          ctx.fillStyle = `rgba(255,214,140,${(ea * 0.85).toFixed(3)})`
+          const esx = projX(ex, camX, 1)
+          ctx.fillRect(Math.round(esx - 3), Math.round(ey), 2, 2)
+          ctx.fillRect(Math.round(esx + 2), Math.round(ey), 2, 2)
+          if (second) {
+            const esx2 = projX(ex2, camX, 1)
+            ctx.fillRect(Math.round(esx2 - 3), Math.round(ey + 2), 2, 2)
+            ctx.fillRect(Math.round(esx2 + 2), Math.round(ey + 2), 2, 2)
+          }
+        }
+      }
+
       /* -- midground ground -- */
       rect(ctx, 0, horizon, W, H - horizon, pal.ground)
+      for (const [ccx] of cloudPts) {
+        ctx.fillStyle = 'rgba(20,26,20,0.07)'
+        ctx.beginPath(); ctx.ellipse(ccx + 30, 216, 54, 10, 0, 0, Math.PI * 2); ctx.fill()
+      }
       {
         const rnd = seeded(sceneSeed(w.scene) + 3)
         for (let i = 0; i < 240; i++) {
@@ -377,22 +556,6 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
 
-      /* -- actors, interpolated toward their engine positions -- */
-      const actors = collectActors(w)
-      const rendered = new Map<string, RenderActor>()
-      for (const a of actors) {
-        const prev = actorsRef.current.get(a.id)
-        if (!prev) { rendered.set(a.id, { x: a.x, z: a.z, walk: 0, moving: false }); continue }
-        const dx = a.x - prev.x, dz = a.z - prev.z
-        const dist = Math.hypot(dx, dz)
-        const moving = dist > 0.004
-        const step = Math.min(dist, 0.045)
-        const nx = moving ? prev.x + (dx / dist) * step : a.x
-        const nz = moving ? prev.z + (dz / dist) * step : a.z
-        rendered.set(a.id, { x: nx, z: nz, walk: moving ? prev.walk + 0.55 : 0, moving })
-      }
-      actorsRef.current = rendered
-
       /* -- props + actors in one y-sorted pass -- */
       type Drawable = { z: number; draw: () => void }
       const layers: Drawable[] = []
@@ -401,7 +564,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); drawShack(ctx, sx, fy, night) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
         for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); drawTree(ctx, sx, fy, ts, night) } })
-        for (let i = 0; i < 8; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); rect(ctx, sx, fy - 3, 1, 3, pal.groundLight); rect(ctx, sx + 2, fy - 2, 1, 2, pal.groundLight) } }) }
+        for (let i = 0; i < 8; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight) } }) }
       }
       if (w.scene === 'quarry') {
         for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); drawPillar(ctx, sx, fy, ph, pb) } })
@@ -412,10 +575,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
           const ly = 128 + Math.cos(time * 0.31 + i * 1.7) * 12 + i * 9
-          const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, night ? 26 : 15)
-          g.addColorStop(0, night ? 'rgba(150,200,255,0.85)' : 'rgba(150,200,255,0.4)')
+          const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
+          const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
+          const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr)
+          g.addColorStop(0, night ? `rgba(150,200,255,${(0.85 * pulse).toFixed(3)})` : `rgba(150,200,255,${(0.4 * pulse).toFixed(3)})`)
           g.addColorStop(1, 'rgba(150,200,255,0)')
-          ctx.fillStyle = g; ctx.fillRect(lx - 28, ly - 28, 56, 56)
+          ctx.fillStyle = g; ctx.fillRect(lx - rr, ly - rr, rr * 2, rr * 2)
           rect(ctx, lx - 1, ly - 1, 2, 2, '#cfe8ff')
         }
       }
@@ -429,14 +594,24 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       for (const a of actors) {
         if (!a.alive && a.kind !== 'player') continue
         const r = rendered.get(a.id)!
+        const pw = a.kind === 'dog' ? dogProwl(time) : null
+        const az = pw ? r.z + pw.dz : r.z
         layers.push({
-          z: r.z, draw: () => {
-            const sx = projX(r.x, camX, 1), fy = footY(r.z)
-            const bob = r.moving ? Math.abs(Math.sin(r.walk)) * -1.4 : Math.sin(time * 1.7 + r.x) * 0.6
+          z: az, draw: () => {
+            const ax = pw ? r.x + pw.dx : r.x
+            const sx = projX(ax, camX, 1), fy = footY(az)
+            const ph = hashStr(a.id)
+            /* breathing with variation, not a metronome */
+            const bob = r.moving ? Math.abs(Math.sin(r.walk)) * -1.4 : Math.sin(time * 1.7 + ph) * 0.55 + Math.sin(time * 0.43 + ph * 1.7) * 0.3
+            /* business idles: heads turn to scan, Mara's lantern sways and
+               its flame gutters — sprite-level life only, no new facts */
+            const look = (a.kind === 'mara' || a.kind === 'derren') ? [-1, 0, 1, 0][Math.floor(time / 2.6 + ph) % 4] : 0
+            const flick = 0.5 + 0.32 * Math.sin(time * 12.7 + ph) + 0.18 * Math.sin(time * 23.3 + ph * 2)
+            const sway = Math.round(Math.sin(time * 1.4 + ph) * 0.8)
             if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
-            else if (a.kind === 'dog') drawDog(ctx, sx, fy, bob, !!w.combat)
-            else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: r.walk, lantern: true })
-            else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: r.walk, cap: true })
+            else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
+            else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: r.walk, lantern: true, look, flicker: flick, sway })
+            else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: r.walk, cap: true, look })
             else drawPerson(ctx, sx, fy, { tunic: '#355c78', trim: '#b18a56', skin: '#c99b7b', hair: '#514238', bob, walk: r.walk })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
@@ -448,6 +623,9 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       }
       layers.sort((a, b) => a.z - b.z).forEach(l => l.draw())
       ctx.restore()
+
+      /* -- wind-borne motes / leaves over the ground -- */
+      drawMotes(ctx, time, W, H, horizon, phase !== 'day')
 
       /* -- lighting grade (full frame, unzoomed) -- */
       if (pal.dark > 0) { ctx.fillStyle = `rgba(10,16,38,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
@@ -466,7 +644,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const pr = rendered.get('player')
         if (pr) pool(projX(pr.x, camX, 1), footY(pr.z), 52, 0.20)
         const mr = rendered.get('mara-venn')
-        if (mr) pool(projX(mr.x, camX, 1), footY(mr.z), 44, 0.26)
+        if (mr) pool(projX(mr.x, camX, 1), footY(mr.z), 44, 0.26 * (0.86 + 0.14 * Math.sin(time * 12.7) + 0.06 * Math.sin(time * 23.3)))
       }
       const v = ctx.createRadialGradient(W / 2, H / 2 - 12, 120, W / 2, H / 2, 300)
       v.addColorStop(0, 'rgba(8,8,14,0)'); v.addColorStop(1, 'rgba(8,8,14,0.34)')
@@ -484,7 +662,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           else { fgCtx.beginPath(); fgCtx.moveTo(gx, H); fgCtx.lineTo(gx + 3, H - gh); fgCtx.lineTo(gx + 6, H); fgCtx.fill() }
         }
         try { ctx.filter = 'blur(2px)' } catch { /* older engines: unblurred band is acceptable */ }
-        ctx.drawImage(fg, 0, 6)
+        ctx.drawImage(fg, variant === 'cine' ? Math.round(orbitSway * -9) : 0, 6)
         try { ctx.filter = 'none' } catch { /* noop */ }
       }
 
@@ -607,11 +785,36 @@ export function FirstPersonView({ world }: { world: GameState }) {
           rect(ctx, W / 2 - a * 60 - 7, 20, 13, 13, '#e8dfc2')
         } else if (phase === 'day') {
           rect(ctx, W / 2 - a * 60 - 8, 16, 15, 15, '#ffedb5')
+          const rnd = seeded(13)
+          for (let i = 0; i < 4; i++) {
+            const bx = rnd() * (W + 60) - 30, cy = 12 + rnd() * 34
+            const cx = ((bx + time * 2.2 + drift) % (W + 80) + W + 80) % (W + 80) - 40
+            rect(ctx, cx, cy, 24, 3, 'rgba(250,248,238,0.8)'); rect(ctx, cx + 6, cy - 3, 13, 3, 'rgba(250,248,238,0.8)')
+          }
         } else {
           rect(ctx, W / 2 - a * 60 - 7, 66, 13, 13, '#ffb37a')
         }
         poly(ctx, [[0, horizon], [36 + drift, 74], [88 + drift, 94], [140 + drift, 68], [196 + drift, 92], [238 + drift, 76], [W, 96], [W, horizon]], pal.far)
         poly(ctx, [[0, horizon], [30 + drift, 92], [84 + drift, 100], [150 + drift, 86], [210 + drift, 102], [W, 90], [W, horizon]], pal.farSoft)
+        if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, drift, 0.55)
+        if (night && (w.scene === 'clearing' || w.scene === 'road')) {
+          /* the treeline eyes, placed by bearing — visible only when the
+             character is actually looking their way */
+          const ea = nightEyesAlpha(time)
+          if (ea > 0.01) {
+            const ernd = seeded(900 + Math.floor(time / 23) * 17)
+            const ang = ernd() * Math.PI * 2
+            let rel = ang - a
+            while (rel > Math.PI) rel -= Math.PI * 2
+            while (rel < -Math.PI) rel += Math.PI * 2
+            if (Math.abs(rel) < 1.05) {
+              const esx = W / 2 + rel * 118, ey = horizon - 4
+              ctx.fillStyle = `rgba(255,214,140,${(ea * 0.85).toFixed(3)})`
+              ctx.fillRect(Math.round(esx - 3), Math.round(ey), 2, 2)
+              ctx.fillRect(Math.round(esx + 2), Math.round(ey), 2, 2)
+            }
+          }
+        }
       } else {
         rect(ctx, 0, 0, W, horizon + 26, '#202839')
         const rnd = seeded(sceneSeed(w.scene))
@@ -684,7 +887,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
         if (act.kind === 'player' || !act.alive) continue
         const bob = Math.sin(time * 1.7 + act.x) * 0.6
         if (act.kind === 'bramble') stampAt(stamp('bramble', 30, 32, c => drawBramble(c, 15, 28, bob)), act.x, act.z, act.name)
-        else if (act.kind === 'dog') stampAt(stamp(`dog-${!!w.combat}`, 30, 22, c => drawDog(c, 14, 18, bob, !!w.combat)), act.x, act.z, act.name)
+        else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 30, 22, c => drawDog(c, 14, 18, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
         else if (act.kind === 'mara') stampAt(stamp('mara', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
         else if (act.kind === 'derren') stampAt(stamp('derren', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: 0, cap: true })), act.x, act.z, act.name)
       }
