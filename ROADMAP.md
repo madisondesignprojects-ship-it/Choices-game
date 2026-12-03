@@ -130,3 +130,11 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Let the player return the scarf to Mara and persist the relationship/quest outcome.
 - [x] Track discovery, return, and related world events in saves and the journal.
 - [x] Keep world time advancing while the game is open and catch up elapsed time on return (capped at seven in-game days per load).
+
+
+## Character identity slice (2026-12-02)
+
+- [x] Add a personal motivation during character creation.
+- [x] Persist the motivation in world saves and display it in the player status strip.
+- [x] Preserve compatibility with older saves that do not contain a motivation.
+- [x] Add an engine test for motivation persistence.
