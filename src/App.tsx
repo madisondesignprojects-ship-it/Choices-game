@@ -150,14 +150,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       for(let i=0;i<210;i++){const x=(i*47+13)%W,y=underground?108+(i*31)%70:84+(i*31)%96;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%3===0?'#b4c66b':i%2?'#88b85c':'#547f43'))}
       // Keep the player centered and move the world around them. The old offset
       // pushed the player to the left edge and made every landmark drift off-screen.
-      const worldToX=(wx:number)=>Math.round((wx-pos.x)*6+160)
+      // A slow camera yaw shifts near and far scenery at different rates, creating a continuous orbit-like sweep.
+      const cameraYaw=Math.sin(frame*0.003)*1.15
+      const worldToX=(wx:number,wz=pos.z)=>Math.round((wx-pos.x)*6+160+(wz-pos.z)*cameraYaw)
       // A shallow top-down projection gives north/south movement real screen depth.
       // Objects farther north sit higher; foreground objects overlap the player naturally.
       const worldToY=(wz:number)=>Math.round(138+(wz-pos.z)*4.6)
       const drawRoad=(points:[number,number][],color:string)=>poly(points.map(([x,z])=>[worldToX(x),worldToY(z)]),color)
       const depthLayers:{z:number;draw:()=>void}[]=[]
-      // Slow, continuous camera orbit gives the right-hand view a cinematic sweep.
-      ctx.save();ctx.translate(160,138);ctx.rotate(Math.sin(frame*0.003)*0.035);ctx.translate(-160,-138)
       if(!underground){
         if(!quarry){
           // A continuous dirt lane winds through the clearing rather than floating over it.
@@ -172,9 +172,9 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
           // The painter's order below lets trees and buildings naturally overlap actors.
           const grove:[number,number,number][]=[[-12,-8,1.05],[-9,-5,.9],[-11,0,1.15],[-8,4,1.2],[-5,-10,.82],[8,-10,.9],[11,-7,1.05],[9,-2,.95],[12,3,1.2],[7,5,1.05],[-12,7,1.25],[12,9,1.3]]
           const props=depthLayers
-          grove.forEach(([gx,gz,scale])=>props.push({z:gz,draw:()=>drawTree(worldToX(gx),worldToY(gz),scale)}))
+          grove.forEach(([gx,gz,scale])=>props.push({z:gz,draw:()=>drawTree(worldToX(gx,gz),worldToY(gz),scale)}))
           // The broken roadside shack is at the same position used by the world simulation.
-          const hx=worldToX(-4.1),hy=worldToY(-1.8)
+          const hx=worldToX(-4.1,-1.8),hy=worldToY(-1.8)
           props.push({z:-1.8,draw:()=>{
             // Cast shadow, stone footing, timber walls, overhanging red-brown roof.
             poly([[hx-22,hy+2],[hx+20,hy+2],[hx+27,hy+7],[hx-17,hy+7]],'#4e493b')
@@ -187,7 +187,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
             rect(hx+15,hy-31,3,17,'#654632');rect(hx+19,hy-18,10,3,'#9b7650')
           }})
           // The old winch stands beside the shack, not as an unexplained floating post.
-          const wx=worldToX(-2.8),wy=worldToY(-2.5)
+          const wx=worldToX(-2.8,-2.5),wy=worldToY(-2.5)
           props.push({z:-2.5,draw:()=>{
             rect(wx-2,wy-24,4,25,'#65452f');rect(wx-13,wy-23,26,4,'#a77b52')
             rect(wx-8,wy-30,16,3,'#76513e');rect(wx-1,wy-32,3,8,'#c39b66')
@@ -196,7 +196,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
           }})
           // A worn fence marks the clearing edge and gives the road a readable boundary.
           props.push({z:1,draw:()=>{
-            const fx=worldToX(7),fy=worldToY(1)
+            const fx=worldToX(7,1),fy=worldToY(1)
             for(let i=0;i<5;i++){rect(fx+i*7,fy-17,3,19,'#684c35');rect(fx+i*7-1,fy-14,5,3,'#b08a5b')}
             rect(fx-2,fy-12,34,3,'#8e704b')
           }})
@@ -218,12 +218,11 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       // The same north-to-south ordering controls which object appears in front.
       for(const actor of actors){
         depthLayers.push({z:actor.z,draw:()=>{
-          const x=worldToX(actor.x),y=quarry||underground?132:worldToY(actor.z)
+          const x=worldToX(actor.x,actor.z),y=quarry||underground?132:worldToY(actor.z)
           if(x>-20&&x<W+20){drawPerson(x,y,actor.kind);if(actor.id!=='player')text(actor.name.toUpperCase(),x,y-18,'#f4e4c8')}
         }})
       }
       depthLayers.sort((a,b)=>a.z-b.z).forEach(layer=>layer.draw())
-      ctx.restore()
       // Pixelated foreground grass and vignette frame.
       if(!underground&&!quarry){for(let i=0;i<75;i++){const x=(i*43+7)%W,y=154+(i*17)%24;rect(x,y,2,2,i%2?'#506345':'#71804c')}}
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
