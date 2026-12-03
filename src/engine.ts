@@ -35,6 +35,19 @@ export type GameState = {
   day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[]; factions: FactionState[];
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
+type IntentWorldEntity = { id: string; name: string; aliases: string[]; x: number; z: number }
+const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
+ ...s.npcs.map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,npc.id.replace(/-/g," ")],x:npc.x,z:npc.z})),
+ {id:"shack",name:"the shack",aliases:["shack","door","house"],x:-4.1,z:-1.8},
+ {id:"quarry",name:"the old quarry",aliases:["quarry","stone pit"],x:0,z:-9},
+ {id:"winch",name:"the winch",aliases:["winch","gear","mechanism"],x:-2.8,z:-2.5},
+ {id:"blue-scarf",name:"the blue scarf",aliases:["scarf","blue cloth","tomas's scarf"],x:1.4,z:-3.5},
+ {id:"strange-light",name:"the strange light",aliases:["light","glow","glimmer","orb","pillar"],x:-1.5,z:-5.5},
+ {id:"lower-passage",name:"the lower passage",aliases:["lower passage","passage below","underground passage"],x:0,z:-9},
+ {id:"rune-door",name:"the rune door",aliases:["rune door","stone door","sealed door","stone gate"],x:0,z:-10},
+ {id:"altar",name:"the altar",aliases:["altar","tablet","inscription"],x:0,z:-5},
+];
+
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
 const changeFactionStanding=(s:GameState,id:string,amount:number)=>{const faction=s.factions.find(f=>f.id===id);if(faction){const previous=faction.standing;faction.standing=Math.max(-5,Math.min(5,faction.standing+amount));if(faction.standing!==previous)recordWorldEvent(s,`Your standing with ${faction.name} is now ${faction.standing>0?"+":""}${faction.standing}.`)}};
 const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
@@ -60,7 +73,7 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
- const intent=interpretPlayerIntent(input);
+ const intent=interpretPlayerIntent(input,getIntentWorldEntities(s));
  if(/destroy the world|kill everyone|become god|instantly teleport|rewrite reality|summon an army|i win|skip to the end/.test(t))return reject(s,"That outcome is far beyond your character's current abilities and the world's established rules.");
  if(/regenerat|regrow|restore.*arm|limb.*spell/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You don't know a regeneration spell. Your current training gives you no way to regrow a lost limb.");return reject(s,"Minor magic can close small wounds, not regrow a limb. You would need rare, advanced healing magic.");}
  if(/cast|spell|magic|enchant/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You have no magical training or known spells.");if(/heal|mend|close.*wound/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+2);s.time="LATE DUSK";add(s,"used_minor_healing");return {accepted:true,message:"You press a trembling hand to the scrape and whisper the small mending phrase from your lessons. A faint warmth closes the shallow wound. The magic leaves you tired, but steadier.",prompt:"The clearing is quiet again. The bush watches you carefully. What do you do next?",state:s};}return reject(s,"You know only basic mending magic. No other spell is established in your spellbook.");}
@@ -71,7 +84,8 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(/notebook|scratched wall|footprints|door|rune|stone gate/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/altar|inscription|tablet/.test(t)&&s.scene!=="deep-chamber")return reject(s,"The altar is beyond the sealed door. Reach the deep chamber first.")
   if(/quarry|stone pit/.test(t)&&s.scene!=="quarry"){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"You follow the faint trail through the pines until it opens onto the abandoned quarry. Strange lights drift between broken stone pillars. Something blue lies near the edge of the pit.",prompt:"What do you investigate first?",state:s};}
-  const target=/derren|keeper|guard|quarryman/.test(t)?s.npcs.find(n=>n.id==="derren-holt"):/mara|traveler|stranger/.test(t)?s.npcs.find(n=>n.id==="mara-venn"):/bush|bramble/.test(t)?s.npcs.find(n=>n.id==="old-bramble"):/shack|door|house/.test(t)?{x:-4.1,z:-1.8,name:"the shack"}:/scarf|blue cloth/.test(t)?{x:1.4,z:-3.5,name:"the blue scarf"}:/light|glow|glimmer/.test(t)?{x:-1.5,z:-5.5,name:"the strange light"}:/winch/.test(t)?{x:-2.8,z:-2.5,name:"the winch"}:/notebook|scratched wall|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:/door|rune|stone gate/.test(t)?{x:0,z:-10,name:"the sealed stone door"}:/altar|inscription|tablet/.test(t)?{x:0,z:-5,name:"the altar"}:null
+  const registeredTarget=getIntentWorldEntities(s).find(entity=>entity.id===intent.entityId)
+  const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched wall|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
   if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
