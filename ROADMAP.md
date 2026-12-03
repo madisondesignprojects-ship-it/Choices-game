@@ -203,3 +203,11 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Persist reputation and migrate older saves with default factions.
 - [x] Display faction standings in the game interface.
 - [x] Add automated tests for reputation changes and save migration.
+
+
+## Relationship consequences (2026-12-02)
+
+- [x] Make NPC trust affect whether they share information.
+- [x] Threats damage individual trust and faction reputation.
+- [x] Allow apologies to repair trust after hostile actions.
+- [x] Add automated tests for trust-gated dialogue.
