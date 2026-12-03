@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as ThreeTypes from 'three'
-import { advanceWorldTime, createWorld, resolveScenario, type GameState, type NPCState } from './engine'
+import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState, type NPCState } from './engine'
 
 const SAVE_KEY = 'wayward-world-save-v3'
 const LEGACY_SAVE_KEY = 'wayward-world-save-v2'
@@ -331,17 +331,7 @@ export default function App() {
       const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)
       if (raw) {
         const d = JSON.parse(raw)
-        const saved = d.world ?? {}
-        const base = createWorld(saved.player?.name ?? 'Wanderer', saved.player?.background ?? 'Wanderer', saved.player?.motivation ?? 'Find my own path')
-        const migrated: GameState = {
-          ...base,
-          ...saved,
-          player: { ...base.player, ...saved.player, x: saved.player?.x ?? 0, z: saved.player?.z ?? 3 },
-          minutesElapsed: saved.minutesElapsed ?? 1080,
-          history: Array.isArray(saved.history) ? saved.history : [],
-          npcs: Array.isArray(saved.npcs) ? saved.npcs : base.npcs,
-          events: Array.isArray(saved.events) ? saved.events : [],
-        }
+        const migrated = migrateWorldState(d.world ?? {})
         const offlineMinutes = d.savedAt ? Math.max(0, Math.floor((Date.now() - d.savedAt) / 10000)) : 0
         setWorld(advanceWorldTime(migrated, Math.min(10080, offlineMinutes)))
         setMessage(d.message ?? 'The world settles around you.')
