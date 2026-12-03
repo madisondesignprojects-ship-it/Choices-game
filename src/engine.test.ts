@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceWorldTime, createWorld, resolveScenario } from './engine'
+import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario } from './engine'
 
 describe('Wayward World engine', () => {
   it('creates a wanderer with a valid starting kit and position', () => {
@@ -9,6 +9,17 @@ describe('Wayward World engine', () => {
     expect(world.player.x).toBe(0)
     expect(world.player.z).toBe(3)
     expect(world.day).toBe(1)
+  })
+
+  it('migrates older saves that lack position, NPC, event, and motivation fields', () => {
+    const migrated = migrateWorldState({ player: { name: 'Ada', background: 'Soldier' } })
+    expect(migrated.player.name).toBe('Ada')
+    expect(migrated.player.motivation).toBe('Find my own path')
+    expect(migrated.player.x).toBe(0)
+    expect(migrated.player.z).toBe(3)
+    expect(migrated.npcs).toHaveLength(2)
+    expect(migrated.events).toEqual([])
+    expect(migrated.history).toEqual([])
   })
 
   it('stores the character motivation as part of the world state', () => {
