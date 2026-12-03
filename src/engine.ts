@@ -95,7 +95,7 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  if(personalItem)inventory.push(personalItem);
  return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
-export function resolveScenario(raw:string,current:GameState):Resolution{
+function resolveScenarioCore(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
@@ -105,6 +105,15 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  if(/cast|spell|magic|enchant/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You have no magical training or known spells.");if(/heal|mend|close.*wound/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+2);s.time="LATE DUSK";add(s,"used_minor_healing");return {accepted:true,message:"You press a trembling hand to the scrape and whisper the small mending phrase from your lessons. A faint warmth closes the shallow wound. The magic leaves you tired, but steadier.",prompt:"The clearing is quiet again. The bush watches you carefully. What do you do next?",state:s};}return reject(s,"You know only basic mending magic. No other spell is established in your spellbook.");}
  if(/shield|block|parry|deflect/.test(t)){if(!s.player.inventory.includes("wooden shield"))return reject(s,"You don't have a shield. You can still dodge, retreat, or use something you are carrying.");s.time="LATE DUSK";return {accepted:true,message:"You bring the wooden shield up. Its worn rim catches the light as you settle your footing. There is no attacker here yet, but the stance is solid and ready.",prompt:"The bush tilts toward the tree line. Something rustles beyond the broken fence. How do you respond?",state:s};}
  if(/attack|stab|slash|strike|fight|swing/.test(t)){if(!s.player.inventory.some(x=>/knife|dagger|sword/.test(x)))return reject(s,"You don't have a weapon equipped. You could improvise, but describe what you're using.");s.time="LATE DUSK";return {accepted:true,message:"You draw your small blade and test its balance. There is no clear target in the clearing, so you hold your strike rather than cutting blindly into the dark.",prompt:"The movement in the trees stops. You have a moment to choose your next move.",state:s};}
+ if((/lantern/.test(t)||(/\bglow\b/.test(t)&&!/strange/.test(t)))&&/head|walk|go|move|approach|follow|descend|make my way/.test(t)&&!["quarry","lower-passage","deep-chamber"].includes(s.scene)){
+  const mara=s.npcs.find(person=>person.id==="mara-venn")
+  if(mara){
+   if(s.scene==="clearing"){s.player.location="The Eastbound Track";s.scene="road";add(s,"left_clearing")}
+   if(Math.hypot(mara.x-s.player.x,mara.z-s.player.z)<=2.5)return {accepted:true,message:"You are already standing in the lantern glow. Mara Venn waits by her lantern, watching the road \u2014 close enough to speak with.",prompt:"What do you say to Mara?",state:s}
+   movePlayerToward(s,mara.x,mara.z,1.4)
+   return {accepted:true,message:"You take the branch that descends toward the faint lantern glow. The light steadies as you near, until it resolves into a lantern held by a traveler on the track \u2014 Mara Venn, watching the road. You stop within speaking distance of her.",prompt:"Mara looks up as you approach. What do you say or ask?",state:s}
+  }
+ }
  if(/approach|move toward|move closer to|walk toward|walk up to|walk over to|come closer to|sneak toward|sneak over to|sneak to|creep toward|creep closer to|head toward|head over to/.test(t)||(/walk to|walk over to|move to|go to|go over to|run to/.test(t)&&/mara|bush|bramble|shack|door|scarf|derren|winch|light|glow/.test(t))){
   if(/derren|keeper|guard|quarryman|scarf|blue cloth|winch|light|glow/.test(t)&&s.scene!=="quarry")return reject(s,"That target is at the Old Quarry, beyond the pine ridge. Travel there first (try \"travel to the quarry\") before approaching it.")
   if(/notebook|scratched wall|footprints|door|rune|stone gate/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
@@ -115,10 +124,18 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
-  const step=Math.min(1.15,distance-0.55)
-  s.player.x=Number((s.player.x+dx/distance*step).toFixed(2))
-  s.player.z=Number((s.player.z+dz/distance*step).toFixed(2))
-  return {accepted:true,message:`You move carefully toward ${target.name}, keeping your attention on the surroundings.`,prompt:"You have closed some of the distance. Continue approaching or describe another action.",state:s};
+  movePlayerToward(s,target.x,target.z,0.55)
+  const arrival=`You make your way to ${target.name}, keeping your attention on the surroundings.`
+  if(registeredTarget&&["mara-venn","derren-holt","old-bramble"].includes(registeredTarget.id)){
+   const clause=input.split(/\s+and\s+/i).slice(1).find(part=>/talk|speak|ask|say|greet|hello|hail|question|tell|chat|call/.test(part.toLowerCase()))
+   if(clause){
+    const firstName=registeredTarget.name.split(" ")[0].toLowerCase()
+    const named=clause.toLowerCase().includes(firstName)||(registeredTarget.id==="old-bramble"&&/bush|bramble/.test(clause.toLowerCase()))
+    const inner=resolveScenarioCore(named?clause:`${clause.trim()} to ${registeredTarget.name}`,s)
+    return {...inner,message:`${arrival} ${inner.message}`}
+   }
+  }
+  return {accepted:true,message:arrival,prompt:"You are within reach now. What do you do?",state:s};
  }
  if(/move|walk|run|sneak|step/.test(t)&&/north|south|east|west|forward|backward|back/.test(t)){
   const step=/run/.test(t)?2.0:1.1
@@ -129,8 +146,8 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   return {accepted:true,message:"You change position, choosing your footing carefully. The clearing shifts around you as you move.",prompt:"What do you do from here?",state:s};
  }
  if(s.scene==="quarry"&&s.flags.includes("winch_repaired")&&/descend|lower passage|go below|enter the passage/.test(t)){s.player.location="The Lower Passage";s.scene="lower-passage";s.player.x=0;s.player.z=3;add(s,"entered_lower_passage");recordWorldEvent(s,"You descended into the lower passage beneath the quarry.");return {accepted:true,message:"You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Blue veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.",prompt:"The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?",state:s};}
- if(/travel|head|walk|go|follow|take/.test(t)&&/quarry|stone pit/.test(t)){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;s.time="NIGHT";add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"The track climbs through the pines and opens onto a wide, abandoned quarry. Strange lights drift between the broken stone pillars. Something blue lies near the edge of the pit.",prompt:"The quarry is quiet except for a faint ringing beneath the stones. What do you investigate?",state:s};}
- if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
+ if(/travel|head|walk|go|follow|take/.test(t)&&/quarry|stone pit/.test(t)){if(s.scene==="quarry")return {accepted:true,message:"You are already at the Old Quarry. Broken pillars ring the pit, gravel shifts under your boots, and the strange lights drift where they will.",prompt:"What do you investigate here?",state:s};s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;s.time="NIGHT";add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"The track climbs through the pines and opens onto a wide, abandoned quarry. Strange lights drift between the broken stone pillars. Something blue lies near the edge of the pit.",prompt:"The quarry is quiet except for a faint ringing beneath the stones. What do you investigate?",state:s};}
+ if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
   if(/inspect|examine|look|study/.test(t))return {accepted:true,message:"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
@@ -195,10 +212,15 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   return {accepted:true,message:"You lift a thin stone tablet from the altar. Its markings shift in the blue light: a map of underground passages stretching far beyond this quarry. One symbol matches the mark in your field notebook.",prompt:"You have found evidence of a much larger network beneath the region. What do you do next?",state:s};
  }
  if(/notebook|scratched wall|writing|footprints/.test(t)&&s.scene==="lower-passage"){
-  if(Math.hypot(s.player.x+3.8,s.player.z+4)>1.8)return reject(s,tooFarMessage(s,"The scratched writing",-3.8,-4,"read it","It is cut into the wall beside the footprints, farther down the passage."))
-  if(s.flags.includes("found_tomas_note"))return {accepted:true,message:"The scratched message is still there: “The lights are leading me below. If Mara comes looking, tell her I kept going.”",prompt:"The footprints continue beyond the bend. What do you do?",state:s}
+  const writingDistance=Math.hypot(s.player.x+3.8,s.player.z+4)
+  let writingNote=""
+  if(writingDistance>1.8){
+   if(writingDistance>AUTO_APPROACH_RANGE)return reject(s,tooFarMessage(s,"The scratched writing",-3.8,-4,"read it","It is cut into the wall beside the footprints, farther down the passage."))
+   movePlayerToward(s,-3.8,-4,1.2);writingNote="You pick your way down the passage to the scratched writing. "
+  }
+  if(s.flags.includes("found_tomas_note"))return {accepted:true,message:`${writingNote}The scratched message is still there: “The lights are leading me below. If Mara comes looking, tell her I kept going.”`,prompt:"The footprints continue beyond the bend. What do you do?",state:s}
   add(s,"found_tomas_note");addJournal(s,{id:"discovery-tomass-note",category:"discovery",title:"TOMAS'S NOTE",text:"Tomas left a message. He went deeper, following the strange lights. He may still be alive.",status:"open"});setJournalStatus(s,"lead-lower-passage","resolved");s.player.inventory.push("Tomas's field note");recordWorldEvent(s,"You found a message from Tomas scratched into the lower-passage wall.")
-  return {accepted:true,message:"The writing is fresh, cut into the stone with a sharp edge: “The lights are leading me below. If Mara comes looking, tell her I kept going.” The footprints continue beyond the bend. Tomas was here—and he may still be alive.",prompt:"You found proof that Tomas survived the first passage. What do you do now?",state:s};
+  return {accepted:true,message:`${writingNote}The writing is fresh, cut into the stone with a sharp edge: “The lights are leading me below. If Mara comes looking, tell her I kept going.” The footprints continue beyond the bend. Tomas was here—and he may still be alive.`,prompt:"You found proof that Tomas survived the first passage. What do you do now?",state:s};
  }
  if(/scarf|blue cloth/.test(t)&&s.scene==="quarry"){
   const distance=Math.hypot(s.player.x-1.4,s.player.z+3.5)
@@ -207,8 +229,26 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   s.player.inventory.push("blue scarf");add(s,"found_blue_scarf");addJournal(s,{id:"lead-tomass-scarf",category:"lead",title:"TOMAS'S SCARF",text:"Return the blue scarf to Mara near the eastbound track.",status:"open"});recordWorldEvent(s,"You found Tomas's blue scarf beside the quarry stones.")
   return {accepted:true,message:"You lift the blue scarf from the gravel. The fabric is torn, and pale dust is ground into its folds. A faint warmth lingers in the cloth, though the night air is cold.",prompt:"You have found Tomas's scarf. Mara is waiting near the eastbound track. What do you do?",state:s};
  }
- if(/investigate|check out|look into/.test(t)&&/twig|snap|sound|noise|rustl|something/.test(t)){s.time="NIGHT";return {accepted:true,message:"You rise slowly and move toward the sound, eyes on the tree line. The rustling fades as you near — whatever made it has slipped deeper into the dark — but the drag marks by the trees look fresh, and they lead away from the clearing.",prompt:"The clearing settles again. The drag marks are a real lead. What do you do?",state:s};}
- if(/stay quiet|keep quiet|remain silent|stay silent|hold still|freeze|lie low/.test(t)){s.time="NIGHT";return {accepted:true,message:"You stay quiet and perfectly still, listening. Leaves shift, an owl calls once, and then the night closes over the sound. Nothing comes into the clearing — but you are sure something was out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s};}
+ if(/investigate|check out|look into/.test(t)&&(/twig|snap|sound|noise|rustl|something|tick/.test(t)||(s.flags.includes("twig_snap_heard")&&!/drag|marks|shack|road|trees?|grass|lantern|pillars?|pit|scarf|lights?|door|altar|winch|writing|footprints?|mara|derren|bush|bramble|stones?|crystal/.test(t)))){
+  s.flags=s.flags.filter(flag=>flag!=="twig_snap_heard");s.time="NIGHT"
+  if(s.scene==="quarry")return {accepted:true,message:"You rise slowly and move toward the sound, eyes on the pillars. A loose stone ticks down the pit wall and settles \u2014 but as you near, the nearest strange light drifts a little farther off, as if making room for you. Nothing else shows itself.",prompt:"The quarry settles again. The lights are a real lead. What do you do?",state:s}
+  if(s.scene==="lower-passage"||s.scene==="deep-chamber")return {accepted:true,message:"You move toward the sound with one hand on the wall. Your fingers find only cold crystal and loose grit. Whatever shifted in the dark has stopped \u2014 the passage ahead is silent again.",prompt:"The dark settles around you. What do you do?",state:s}
+  return {accepted:true,message:"You rise slowly and move toward the sound, eyes on the tree line. The rustling fades as you near \u2014 whatever made it has slipped deeper into the dark \u2014 but the drag marks by the trees look fresh, and they lead away from the clearing.",prompt:"The clearing settles again. The drag marks are a real lead. What do you do?",state:s}
+ }
+ if(/stay quiet|keep quiet|remain silent|stay silent|hold still|freeze|lie low/.test(t)){
+  s.flags=s.flags.filter(flag=>flag!=="twig_snap_heard");s.time="NIGHT"
+  if(s.scene==="quarry")return {accepted:true,message:"You stay quiet and perfectly still among the pillars, listening. Gravel shifts once, somewhere above the pit, then stops. Nothing comes closer \u2014 but you are sure something was moving out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
+  if(s.scene==="lower-passage"||s.scene==="deep-chamber")return {accepted:true,message:"You hold still in the dark, barely breathing. The passage ticks and settles around you, crystal humming faintly, and then the silence is complete. Nothing comes.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
+  return {accepted:true,message:"You stay quiet and perfectly still, listening. Leaves shift, an owl calls once, and then the night closes over the sound. Nothing comes into the clearing \u2014 but you are sure something was out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
+ }
+ if(/look|inspect|examine|study|observe|peer|search/.test(t)){
+  if(/drag marks|drag mark/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You crouch by the drag marks and study them properly. Two deep, parallel grooves run from the road toward the tree line, close enough together for a stretcher or a sledge, with the grass pressed flat and smooth between them. The cut edges are still crumbling \u2014 whatever was dragged this way passed recently, and it was heavy.",prompt:"The marks end at the tree line. What do you do?",state:s}
+  if(/lantern/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You shade your eyes and study the lantern glow. It burns far down the descending branch of the track, bobbing gently now and then \u2014 someone is holding it, or has hung it where the road forks. It does not come any closer while you watch.",prompt:"The lantern is a long walk down the track. What do you do?",state:s}
+  if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides \u2014 one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}
+  if(/trees?|pines?|tree line|forest/.test(t)&&["clearing","road","quarry"].includes(s.scene))return {accepted:true,message:"The pines stand close and dark, their trunks scarred where carts once scraped past. Nothing moves among them that you can see, but the birds have gone quiet in that direction, and the shadows under the lowest branches are very deep.",prompt:"What do you do?",state:s}
+  if(/grass/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The long grass moves in a low wind, silvering where it bends. Near the drag marks it lies pressed flat in a long, smooth sweep, as if something heavy slid over it. Everywhere else it springs back, hiding whatever passed.",prompt:"What do you do?",state:s}
+  if(/\bpit\b/.test(t)&&s.scene==="quarry")return {accepted:true,message:"You look over the quarry pit. Benches of cut stone step down into shadow, and loose gravel slopes toward a floor littered with broken pillars. Near the edge, the gravel is scuffed where something blue once lay.",prompt:"What do you investigate in the quarry?",state:s}
+ }
  if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));return {accepted:true,message:"You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.",prompt:"The drag marks lead toward the tree line. What do you inspect or investigate first?",state:s};}
  if(/mara|traveler|stranger|woman|person|brother/.test(t)){
   const npc=s.npcs.find(n=>n.id==="mara-venn")
@@ -231,11 +271,148 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(!s.flags.includes("met_bramble")){add(s,"met_bramble");bush.trust+=1;bush.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The bush rustles, its little eyes narrowing. “Old Bramble. Since you're asking, yes, I can talk. No, I don't know why I'm a bush. And please stop staring at my leaves.”",prompt:"What do you ask Old Bramble?",state:s};}
   return {accepted:true,message:"Old Bramble shifts its branches. “If you're going to stand there, at least ask something useful.”",prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
  }
- if(/rest|sleep|sit down|catch my breath/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+1);s.time="NIGHT";return {accepted:true,message:"You settle against the shack's least-rotten wall and catch your breath. The cold creeps in, but the brief rest helps.",prompt:"A twig snaps somewhere beyond the clearing. Do you investigate, stay quiet, or do something else?",state:s};}
+ if(/rest|sleep|sit down|catch my breath/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+1);s.time="NIGHT";add(s,"twig_snap_heard");const restSpot=s.scene==="quarry"?"a flat stone at the quarry's edge, clear of the pillars":s.scene==="lower-passage"||s.scene==="deep-chamber"?"a dry stretch of stone, your back to the passage wall":"the shack's least-rotten wall";const restPrompt=s.scene==="quarry"?"A twig snaps somewhere among the pillars. Do you investigate, stay quiet, or do something else?":s.scene==="lower-passage"||s.scene==="deep-chamber"?"A small stone ticks down somewhere in the dark. Do you investigate, stay quiet, or do something else?":"A twig snaps somewhere beyond the clearing. Do you investigate, stay quiet, or do something else?";return {accepted:true,message:`You settle against ${restSpot} and catch your breath. The cold creeps in, but the brief rest helps.`,prompt:restPrompt,state:s};}
  if(/inventory|check my|what do i have|look at my gear/.test(t))return {accepted:true,message:"You check what you're carrying: "+s.player.inventory.join(", ")+".",prompt:"With your gear in mind, what do you do?",state:s};
- if(/eat|drink|waterskin|food/.test(t)){if(!s.player.inventory.includes("waterskin")&&!/food/.test(t))return reject(s,"You don't have water in your inventory.");return {accepted:true,message:"You take a measured drink from your waterskin. It tastes faintly of leather, but it is clean.",prompt:"The bush waits, apparently unimpressed. What next?",state:s};}
+ if(/eat|drink|waterskin|food/.test(t)){
+  const foodItem=s.player.inventory.find(item=>/bread|cheese|apple|meat|ration|berries|food/.test(item))
+  if(/eat/.test(t)&&foodItem)return {accepted:true,message:`You eat the ${foodItem} slowly, watching the road. It helps more than you expected.`,prompt:"What do you do?",state:s}
+  if(/eat|food|meal|hungry|snack|breakfast|dinner|supper/.test(t)&&!foodItem){
+   if(s.player.inventory.includes("waterskin"))return {accepted:true,message:"You have no food \u2014 nothing in your pack would make a meal. You drink from your waterskin instead. It tastes faintly of leather, but it is clean.",prompt:"Hunger will keep. What do you do?",state:s}
+   return reject(s,"You have no food with you, and no water either.")
+  }
+  if(!s.player.inventory.includes("waterskin"))return reject(s,"You don't have water in your inventory.")
+  return {accepted:true,message:"You take a measured drink from your waterskin. It tastes faintly of leather, but it is clean.",prompt:"The bush waits, apparently unimpressed. What next?",state:s};
+ }
+ const generic=resolveGenericAction(s,t)
+ if(generic)return generic
  if(intent.needsClarification&&intent.action!=="unknown")return reject(s,`I understand that you want to ${intent.action}, but I need a clearer target or detail before the world can resolve it. Describe what you are acting on and how.`);
  return reject(s,"I couldn't work out a concrete action from that. Try one clear attempt — look around, approach someone by name, question the bush, check your gear, rest, or head down the road. If someone is too far away or an item is missing, the world will tell you exactly what is in the way.");
+}
+
+/** How close (world units) a target can be before an interaction attempt
+ * simply walks the player over: inside this range the target is clearly in
+ * sight and earshot, so the game closes the gap and resolves the interaction
+ * instead of demanding a separate approach command. Beyond it, the too-far
+ * rejections (which name the distance, direction, and fix) still apply —
+ * and a single approach command now covers that whole distance. */
+const AUTO_APPROACH_RANGE = 4.0
+const INTERACTION_RADIUS: Record<string, number> = {
+  'old-bramble': 2.1, 'mara-venn': 2.5, 'derren-holt': 2.5, 'shack': 2.8,
+  'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5,
+  'rune-door': 2.0, 'altar': 2.0,
+}
+const ENTITY_SCENES: Record<string, string[]> = {
+  'old-bramble': ['clearing', 'road'], 'mara-venn': ['clearing', 'road'], 'shack': ['clearing', 'road'],
+  'derren-holt': ['quarry'], 'winch': ['quarry'], 'strange-light': ['quarry'], 'blue-scarf': ['quarry'],
+  'rune-door': ['lower-passage'], 'altar': ['deep-chamber'],
+}
+const NPC_SCENES: Record<string, string[]> = {
+  'mara-venn': ['clearing', 'road'], 'old-bramble': ['clearing', 'road'], 'derren-holt': ['quarry'],
+}
+const npcsInScene = (s: GameState): NPCState[] => s.npcs.filter(npc => (NPC_SCENES[npc.id] ?? []).includes(s.scene))
+/** Moves the player in a straight line toward a point, stopping the given
+ * distance short of it. Returns false when already that close. */
+const movePlayerToward = (s: GameState, x: number, z: number, stopDistance: number): boolean => {
+  const dx = x - s.player.x, dz = z - s.player.z, distance = Math.hypot(dx, dz)
+  if (distance <= stopDistance) return false
+  const ratio = (distance - stopDistance) / distance
+  s.player.x = Number((s.player.x + dx * ratio).toFixed(2))
+  s.player.z = Number((s.player.z + dz * ratio).toFixed(2))
+  return true
+}
+/** Advances the world clock when the state carries a numeric clock,
+ * returning descriptions of anything the world did meanwhile. When an
+ * earlier branch replaced the clock with a label like "NIGHT", the clock
+ * is left alone and nothing is reported. */
+const passWorldTime = (s: GameState, minutes: number): string[] => {
+  if (!/^\d{2}:\d{2}$/.test(s.time)) return []
+  const before = new Set(s.events.map(event => event.id))
+  const advanced = advanceWorldTime(s, minutes)
+  const fresh = advanced.events.filter(event => !before.has(event.id)).map(event => event.description)
+  Object.assign(s, advanced)
+  return fresh
+}
+
+/** General-action fallback: common-sense actions the scripted story
+ * branches don't cover. Runs after every story branch and before the
+ * final rejection. It resolves flavor and honest physics from world
+ * state only — it never creates story items, moves the player between
+ * scenes, or reveals gated information. */
+function resolveGenericAction(s: GameState, t: string): Resolution | null {
+  const accept = (message: string, prompt: string): Resolution => ({ accepted: true, message, prompt, state: s })
+  if (/\bwait\b|listen|keep watch|stand watch|keep an eye/.test(t)) {
+    const fresh = passWorldTime(s, 12)
+    const report = fresh.length ? ` While you wait, ${fresh[0].charAt(0).toLowerCase() + fresh[0].slice(1)}` : ' The wind moves in the grass, and nothing else does.'
+    return accept(`You settle in and ${/listen/.test(t) ? 'listen' : 'wait'}, letting the place reveal itself at its own pace.${report}`, 'The wait is over. What do you do?')
+  }
+  if (/\bshout|yell|scream|holler|call out|cry out|call for help/.test(t)) {
+    passWorldTime(s, 3)
+    const near = npcsInScene(s).sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0]
+    if (near) {
+      const line = near.id === 'old-bramble' ? 'Old Bramble\u2019s branches rattle in alarm. \u201cMust you? Some of us are rooted here.\u201d'
+        : near.id === 'mara-venn' ? 'Down the track, Mara Venn snaps upright, her lantern swinging toward your voice. \u201cWho\u2019s there? Keep your distance until I can see you.\u201d'
+        : 'Derren Holt\u2019s voice barks back across the stones. \u201cKeep it down! The pillars ring when there\u2019s noise \u2014 unless you want them awake.\u201d'
+      return accept(`You shout ${/help/.test(t) ? 'for help' : 'into the open air'}. Your voice carries farther than you expected. ${line}`, `${near.name} has noticed you. What do you do?`)
+    }
+    return accept('You shout, and your voice rolls out over the empty ground until the hills give it back as a thin echo. Nothing answers. Whoever is out there is too far to hear \u2014 or chooses not to.', 'The quiet feels larger than before. What do you do?')
+  }
+  if (/\bclimb|scramble up|clamber/.test(t)) {
+    if (s.scene === 'lower-passage' || s.scene === 'deep-chamber') return reject(s, 'There is nothing here you can climb safely \u2014 the passage walls are sheer, slick crystal and stone. You would need gear you don\u2019t have.')
+    passWorldTime(s, 5)
+    const subject = /rock|boulder|ridge|stone/.test(t) ? 'a shoulder of broken rock' : 'the lowest strong branch of a pine'
+    const vantage = npcsInScene(s).map(npc => `${npc.name} is ${directionName(npc.x - s.player.x, npc.z - s.player.z)} of you, about ${pacesFrom(s, npc.x, npc.z)} paces off`).join('; ')
+    return accept(`You climb ${subject} and brace yourself, breathing hard. From up here the land opens out: ${s.scene === 'quarry' ? 'the pit below, the broken pillars, and the winch by the north wall' : 'the road unspooling east and west, the shack below, and the tree line pressing close'}.${vantage ? ` You can place everyone: ${vantage}.` : ' No one else is in sight.'} You climb back down before the cold gets into your fingers.`, 'Your feet are back on the ground. What do you do?')
+  }
+  if (/\bthrow|toss|hurl|fling/.test(t)) {
+    const storyTerms: Array<[RegExp, string]> = [[/scarf/, 'the blue scarf'], [/portrait/, 'the creased family portrait'], [/debt marker/, 'the debt marker'], [/notebook/, 'the field notebook'], [/sealed letter|\bletter\b/, 'the sealed letter'], [/fragment/, 'the blue glass fragment'], [/tablet/, 'the ancient stone tablet'], [/field note/, "Tomas's field note"]]
+    const story = storyTerms.find(([pattern]) => pattern.test(t))
+    if (story) return reject(s, `You heft ${story[1]}, then think better of it. It matters too much to throw away on a whim \u2014 you would not get it back.`)
+    if (/rock|stone|pebble|stick|pinecone/.test(t)) {
+      passWorldTime(s, 3)
+      const near = npcsInScene(s).find(npc => Math.hypot(npc.x - s.player.x, npc.z - s.player.z) < 8)
+      const reaction = !near ? '' : near.id === 'old-bramble' ? ' Old Bramble flinches as it lands, branches shivering. \u201cMind where you throw things.\u201d' : near.id === 'mara-venn' ? ' Down the track, Mara\u2019s lantern jerks as she turns toward the sound.' : ' Derren looks up sharply at the clatter, then goes back to his watch.'
+      return accept(`You throw the ${/stick/.test(t) ? 'stick' : /pinecone/.test(t) ? 'pinecone' : 'stone'} ${/road/.test(t) ? 'into the road' : /tree|pine/.test(t) ? 'into the trees' : 'out across the open ground'}. It clatters once, twice, and is still.${reaction}`, 'What do you do?')
+    }
+    if (/knife|dagger/.test(t) && s.player.inventory.some(item => /knife|dagger/.test(item))) {
+      passWorldTime(s, 3)
+      return accept('You throw your blade underhand at a dead pine. It sticks, quivering, in the bark. You walk over, work it free, and wipe the sap on your sleeve before sheathing it.', 'What do you do?')
+    }
+    return null
+  }
+  if (/pick up|\btake\b|grab|collect|pocket/.test(t) && /rock|stone|pebble|stick|pinecone/.test(t)) {
+    const item = /stick/.test(t) ? 'sturdy stick' : /pinecone/.test(t) ? 'pinecone' : 'smooth stone'
+    if (s.player.inventory.includes(item)) return accept(`You turn the ${item} you already pocketed over in your hand and put it back. One is enough.`, 'What do you do?')
+    s.player.inventory.push(item)
+    passWorldTime(s, 2)
+    return accept(`You pick up a ${item} from the ground ${s.scene === 'quarry' ? 'among the gravel' : 'by the roadside'} and pocket it. It has a satisfying weight.`, 'What do you do?')
+  }
+  if (/\bsit\b|\bsitting\b/.test(t)) {
+    passWorldTime(s, 4)
+    return accept('You sit down where you are, resting your arms on your knees, and take a minute to simply be in this place. The world does not object.', 'What do you do?')
+  }
+  return null
+}
+
+export function resolveScenario(raw: string, current: GameState): Resolution {
+  const intent = interpretPlayerIntent(raw.trim(), getIntentWorldEntities(current))
+  const entityId = intent.entityId
+  const radius = entityId ? INTERACTION_RADIUS[entityId] : undefined
+  const scenes = entityId ? ENTITY_SCENES[entityId] : undefined
+  if (entityId && radius !== undefined && scenes?.includes(current.scene) &&
+      ['interact', 'inspect', 'give', 'take', 'use'].includes(intent.action)) {
+    const entity = getIntentWorldEntities(current).find(candidate => candidate.id === entityId)
+    if (entity) {
+      const distance = Math.hypot(entity.x - current.player.x, entity.z - current.player.z)
+      if (distance > radius && distance <= AUTO_APPROACH_RANGE) {
+        const moved = structuredClone(current)
+        if (movePlayerToward(moved, entity.x, entity.z, Math.max(0.5, radius - 0.5))) {
+          const result = resolveScenarioCore(raw, moved)
+          return { ...result, message: `You make your way over to ${entity.name}. ${result.message}` }
+        }
+      }
+    }
+  }
+  return resolveScenarioCore(raw, current)
 }
 
 

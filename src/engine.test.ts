@@ -557,3 +557,194 @@ describe('field journal categories and rumors', () => {
     expect(restored.rumors).toEqual(lead.state.rumors)
   })
 })
+
+describe('approach, auto-approach, and the lantern glow (playtest fix round)', () => {
+  const distTo = (state: ReturnType<typeof createWorld>, x: number, z: number) => Math.hypot(state.player.x - x, state.player.z - z)
+
+  it('moves the player all the way into interaction range with a single approach', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const approached = resolveScenario('I approach Old Bramble', world)
+    expect(approached.accepted).toBe(true)
+    expect(distTo(approached.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+    const asked = resolveScenario('I ask Old Bramble about the quarry', approached.state)
+    expect(asked.accepted).toBe(true)
+  })
+
+  it('resolves a walk-up-and-greet compound action in one submission', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I walk up to the bush and say hello', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('met_bramble')
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('auto-approaches a target that is in the same scene but out of interaction range', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 0
+    world.player.z = 0
+    const result = resolveScenario('I ask the bush what it is', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/make your way over/i)
+    expect(result.state.flags).toContain('met_bramble')
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('closes the last stretch on its own after a partial approach (the 19-paces case)', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = 2.59
+    const result = resolveScenario('I ask Old Bramble about the quarry', world)
+    expect(result.accepted).toBe(true)
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('auto-approaches the winch, then explains the real blocker after arriving', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -2.8
+    world.player.z = 0.5
+    const result = resolveScenario('I repair the winch', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/make your way over/i)
+    expect(result.message).toMatch(/don't know enough about the winch/i)
+    expect(distTo(result.state, -2.8, -2.5)).toBeLessThanOrEqual(2.0)
+  })
+
+  it('heads toward the lantern glow on the track without mapping it to the quarry lights', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.player.location = 'The Eastbound Track'
+    world.player.x = 0
+    world.player.z = -2
+    const result = resolveScenario('I head toward the lantern glow', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).not.toMatch(/Travel there first/i)
+    expect(result.message).toMatch(/lantern/i)
+    expect(distTo(result.state, 1.5, -7.2)).toBeLessThanOrEqual(2.5)
+  })
+
+  it('takes the lantern branch out of the clearing as well', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I follow the lantern glow', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.scene).toBe('road')
+    expect(distTo(result.state, 1.5, -7.2)).toBeLessThanOrEqual(2.5)
+  })
+})
+
+describe('general-action fallback layer', () => {
+  it('resolves waiting and listening with a real outcome and a passing clock', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I wait and listen', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).not.toMatch(/couldn't work out/i)
+    expect(result.message.length).toBeGreaterThan(20)
+    expect(result.state.minutesElapsed).toBe(world.minutesElapsed + 12)
+  })
+
+  it('makes a shout carry to whoever shares the scene', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I shout for help', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/Bramble/)
+  })
+
+  it('lets the player climb for a vantage that names who is where', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I climb a tree', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/climb/i)
+    expect(result.message).toMatch(/Old Bramble/)
+  })
+
+  it('throws a loose stone with a scene-appropriate outcome', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I throw a rock into the road', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/throw the stone into the road/i)
+  })
+
+  it('refuses to throw away a unique story item', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I throw the blue scarf', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/think better of it/i)
+    expect(result.state.player.inventory).toContain('blue scarf')
+  })
+
+  it('lets the player pocket a generic loose object', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I pick up a rock', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).toContain('smooth stone')
+  })
+
+  it('resolves a plain sit without turning it into a full rest', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I sit on the ground', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/sit/i)
+    expect(result.state.flags).not.toContain('twig_snap_heard')
+  })
+
+  it('is honest that eating means drinking when there is no food', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I eat something', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/no food/i)
+    expect(result.message).toMatch(/drink/i)
+  })
+
+  it('describes scenery the scene text mentions instead of the generic look', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const marks = resolveScenario('I examine the drag marks', world)
+    expect(marks.accepted).toBe(true)
+    expect(marks.message).toMatch(/parallel grooves/i)
+    const lantern = resolveScenario('I examine the lantern', world)
+    expect(lantern.accepted).toBe(true)
+    expect(lantern.message).toMatch(/lantern glow/i)
+    const trees = resolveScenario('I look at the trees', world)
+    expect(trees.accepted).toBe(true)
+    expect(trees.message).toMatch(/pines/i)
+  })
+})
+
+describe('accepted actions always produce fresh outcome text', () => {
+  it('examining the drag marks gives their own description, not the repeated look-around text', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const looked = resolveScenario('I look around', world)
+    const examined = resolveScenario('I examine the drag marks', looked.state)
+    expect(examined.accepted).toBe(true)
+    expect(examined.message).toMatch(/parallel grooves/i)
+    expect(examined.message).not.toBe(looked.message)
+  })
+
+  it('traveling to the quarry while already there says so and costs no time', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    const result = resolveScenario('I travel to the quarry', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/already at the Old Quarry/i)
+    expect(result.state.time).toBe(world.time)
+    expect(result.state.minutesElapsed).toBe(world.minutesElapsed)
+  })
+
+  it('makes the twig-snap outcomes scene-aware at the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    const rested = resolveScenario('I rest', world)
+    expect(rested.accepted).toBe(true)
+    expect(rested.prompt).toMatch(/investigate, stay quiet/i)
+    const investigated = resolveScenario('I investigate', rested.state)
+    expect(investigated.accepted).toBe(true)
+    expect(investigated.message).toMatch(/pillars/i)
+    expect(investigated.message).not.toMatch(/shack/i)
+    const quiet = resolveScenario('I stay quiet', rested.state)
+    expect(quiet.accepted).toBe(true)
+    expect(quiet.message).toMatch(/pillars/i)
+  })
+})
