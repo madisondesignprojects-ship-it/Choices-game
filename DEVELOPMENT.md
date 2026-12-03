@@ -50,12 +50,16 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Third-person, first-person, and cinematic orbit camera modes cycle every 15 seconds.
 - [x] Start / character setup flow and free-text scenario input exist.
 - [x] Basic rule-based scenario resolver exists.
-- [x] Browser-local save/continue exists.
+- [x] Browser-local save/continue exists, including migration for older saves.
+- [x] Player movement persists in the save.
+- [x] Field journal records accepted actions.
+- [x] Action-based world clock advances time and days.
+- [x] Bush/shack interactions enforce proximity.
 - [x] Production deployment for commit `1e1dc370c7b886cd6ba0c1f6c1e8ac72dd64ed2a` reached Vercel `READY`.
 - [ ] Verify the deployed experience in desktop and mobile browsers.
-- [ ] Add automated tests for world-state transitions and scenario resolution.
-- [ ] Add player movement and world interaction.
-- [ ] Replace the prototype's loose state shape with a versioned, serializable world model.
+- [x] Add automated tests for world-state transitions and scenario resolution.
+- [x] Add player movement, touch controls, and proximity-gated interactions.
+- [ ] Replace the prototype's loose state shape with a fully versioned, serializable world model (legacy-save migration now exists).
 
 ## Definition of done
 
