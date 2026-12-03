@@ -23,8 +23,8 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>(null)
-  const [audioEnabled, setAudioEnabledState] = useState(true)
-  const [audioVolume, setAudioVolumeState] = useState(0.72)
+  const [audioEnabled, setAudioEnabledState] = useState(() => { try { return localStorage.getItem('wayward-audio-enabled') !== 'false' } catch { return true } })
+  const [audioVolume, setAudioVolumeState] = useState(() => { try { const saved = Number(localStorage.getItem('wayward-audio-volume')); return Number.isFinite(saved) && localStorage.getItem('wayward-audio-volume') !== null ? Math.max(0, Math.min(1, saved)) : 0.72 } catch { return 0.72 } })
   const lastWorldTickRef = useRef(Date.now())
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
