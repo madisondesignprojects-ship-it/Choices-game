@@ -19,3 +19,6 @@
 .journal-frame ol{margin:9px 0 0;padding-left:22px;display:grid;gap:5px;color:#d6cabb;font-size:19px}
 .journal-frame li{padding-left:3px}
 .journal-frame p{margin:9px 0 2px;color:#8e8499;font-size:19px}
+
+.journal-lead{display:grid;gap:4px;margin-top:9px;padding:8px 10px;border-left:3px solid #9fbd89;background:rgba(159,189,137,.08);color:#d6cabb;font-size:18px}
+.journal-lead b{font:8px 'Press Start 2P';color:#a9bd93}
