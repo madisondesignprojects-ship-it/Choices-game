@@ -1,8 +1,9 @@
 # Design notes: faction standing & offscreen resolution
 
-Status: **notes only — no behavior changed.** Both topics overlap ChatGPT's
-stated workstreams (NPC intelligence and world simulation), so this file is
-for Jacob/Chat to coordinate from, not an implementation.
+Status: **section 1 (faction standing) IMPLEMENTED on this branch** — see
+"Implemented" at the end of section 1. Section 2 remains notes only: it
+overlaps ChatGPT's world-simulation workstream, so it stays a coordination
+document, not an implementation.
 
 ## 1. Faction standing
 
@@ -43,6 +44,27 @@ for Jacob/Chat to coordinate from, not an implementation.
    echo it in the resolution message so the player connects action → effect).
 3. Do not add new factions or a decay system until one consequence per
    faction is playable end to end.
+
+### Implemented (this branch)
+
+- `changeFactionStanding` returns a feedback sentence (faction, direction,
+  new standing, reason) that every standing-moving action appends to its
+  outcome message — no more silent number changes. Standing-moving actions
+  that were repeatable (offering help to Mara/Derren, Bramble's road clue)
+  now grant standing only the first time, so standing can't be ground.
+- Tiers derive from saved standing at resolution time (`standingOf` /
+  `standingTier`: hostile ≤−2, wary −1, neutral 0, friendly +1, trusted
+  ≥+2). Derren's and Mara's introductions and idle remarks vary by tier.
+- Positive gate: Roadfolk ≥ +2 → Mara volunteers the lower-passage lead
+  (sets `mara_lower_passage_lead`, which the winch accepts as knowledge).
+  Old Road ≥ +1 → Bramble volunteers the extra `bramble-keepers-cache`
+  rumor.
+- Negative gate: Quarry Keepers ≤ −2 → Derren refuses all conversation
+  except an apology; the refusal names the repair.
+- Repair: threatening an NPC sets a "wronged" flag (`derren_wronged` /
+  `mara_wronged`); apologizing to that NPC while their faction's standing
+  is negative clears the flag and restores +1 standing — once per wrong,
+  so apologies can't be farmed. A fresh threat opens a fresh debt.
 
 ## 2. Offscreen resolution ("what happened while you were away")
 

@@ -797,4 +797,179 @@ describe('accepted actions always produce fresh outcome text', () => {
     expect(quiet.accepted).toBe(true)
     expect(quiet.message).toMatch(/pillars/i)
   })
+
+  it('announces standing changes in the outcome text with faction and direction', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const helped = resolveScenario('I offer to help Mara find her brother', world)
+    expect(helped.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(1)
+    expect(helped.message).toMatch(/standing with The Roadfolk improves to \+1/)
+    const threatened = resolveScenario('I threaten Mara', helped.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+    expect(threatened.message).toMatch(/standing with The Roadfolk worsens to -1/)
+  })
+
+  it('announces the scarf return as a Roadfolk standing gain', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I give Mara the blue scarf', world)
+    expect(result.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(2)
+    expect(result.message).toMatch(/standing with The Roadfolk improves to \+2/)
+    expect(result.message).toMatch(/returned Tomas's blue scarf/)
+  })
+
+  it('does not grant standing twice for repeating the same offer of help', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const first = resolveScenario('I offer to help Mara find her brother', world)
+    const second = resolveScenario('I offer to help Mara find her brother', first.state)
+    expect(second.accepted).toBe(true)
+    expect(second.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(1)
+    expect(second.message).not.toMatch(/standing with The Roadfolk/)
+  })
+
+  it('varies Derren’s greeting by Quarry Keepers standing tier', () => {
+    const meetAt = (standing: number) => {
+      const world = createWorld('Rowan', 'Wanderer')
+      world.scene = 'quarry'
+      world.player.x = -4
+      world.player.z = -3.2
+      const faction = world.factions.find(item => item.id === 'quarry-keepers')
+      if (faction) faction.standing = standing
+      return resolveScenario('I talk to Derren', world)
+    }
+    const neutral = meetAt(0)
+    const friendly = meetAt(2)
+    const hostile = meetAt(-1)
+    expect(friendly.message).toMatch(/Word travels the ridge/)
+    expect(hostile.message).toMatch(/I've heard about you/)
+    expect(friendly.message).not.toBe(neutral.message)
+    expect(hostile.message).not.toBe(neutral.message)
+  })
+
+  it('varies Mara’s greeting by Roadfolk standing tier', () => {
+    const meetAt = (standing: number) => {
+      const world = createWorld('Rowan', 'Wanderer')
+      world.player.x = 1.5
+      world.player.z = -7.2
+      const faction = world.factions.find(item => item.id === 'roadfolk')
+      if (faction) faction.standing = standing
+      return resolveScenario('I talk to Mara', world)
+    }
+    const neutral = meetAt(0)
+    const friendly = meetAt(1)
+    const hostile = meetAt(-1)
+    expect(friendly.message).toMatch(/Word on the road says you help people/)
+    expect(hostile.message).toMatch(/I've heard how you treat people/)
+    expect(friendly.message).not.toBe(neutral.message)
+    expect(hostile.message).not.toBe(neutral.message)
+  })
+
+  it('opens the lower-passage lead when Mara trusts the road’s opinion of you', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const faction = met.state.factions.find(item => item.id === 'roadfolk')
+    if (faction) faction.standing = 2
+    const volunteered = resolveScenario('I talk to Mara', met.state)
+    expect(volunteered.accepted).toBe(true)
+    expect(volunteered.state.flags).toContain('mara_lower_passage_lead')
+    expect(volunteered.state.journal.some(entry => entry.id === 'lead-lower-passage')).toBe(true)
+    // The volunteered lead counts as winch knowledge at the quarry.
+    volunteered.state.scene = 'quarry'
+    volunteered.state.player.location = 'The Old Quarry'
+    volunteered.state.player.x = -2.8
+    volunteered.state.player.z = -2.5
+    const repaired = resolveScenario('I repair the winch', volunteered.state)
+    expect(repaired.accepted).toBe(true)
+    expect(repaired.state.flags).toContain('winch_repaired')
+  })
+
+  it('does not volunteer the lower-passage lead below the Roadfolk threshold', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const faction = met.state.factions.find(item => item.id === 'roadfolk')
+    if (faction) faction.standing = 1
+    const result = resolveScenario('I talk to Mara', met.state)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).not.toContain('mara_lower_passage_lead')
+  })
+
+  it('makes Derren refuse conversation at hostile Quarry Keepers standing until an apology repairs it', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const threatened = resolveScenario('I threaten Derren', met.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-2)
+    expect(threatened.message).toMatch(/standing with Quarry Keepers worsens to -2/)
+    const refused = resolveScenario('I ask Derren about Tomas', threatened.state)
+    expect(refused.accepted).toBe(false)
+    expect(refused.message).toMatch(/will not speak with you/)
+    expect(refused.message).toMatch(/apologize to Derren/i)
+    const apology = resolveScenario('I apologize to Derren', threatened.state)
+    expect(apology.accepted).toBe(true)
+    expect(apology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    expect(apology.message).toMatch(/standing with Quarry Keepers improves to -1/)
+    const clue = resolveScenario('I ask Derren about Tomas', apology.state)
+    expect(clue.accepted).toBe(true)
+    expect(clue.state.flags).toContain('derren_tomas_clue')
+  })
+
+  it('lets an apology repair standing only once per wrong', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const threatened = resolveScenario('I threaten Derren', met.state)
+    const firstApology = resolveScenario('I apologize to Derren', threatened.state)
+    expect(firstApology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    const secondApology = resolveScenario('I apologize to Derren', firstApology.state)
+    expect(secondApology.accepted).toBe(true)
+    expect(secondApology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    expect(secondApology.message).not.toMatch(/standing with Quarry Keepers/)
+    // A fresh threat opens a fresh debt that a new apology can repair.
+    const threatenedAgain = resolveScenario('I threaten Derren', secondApology.state)
+    expect(threatenedAgain.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-3)
+    const repairedAgain = resolveScenario('I apologize to Derren', threatenedAgain.state)
+    expect(repairedAgain.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-2)
+  })
+
+  it('lets an apology repair Roadfolk standing once after threatening Mara', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const threatened = resolveScenario('I threaten Mara', met.state)
+    const apology = resolveScenario('I apologize to Mara', threatened.state)
+    expect(apology.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+    expect(apology.message).toMatch(/standing with The Roadfolk improves to -1/)
+    const secondApology = resolveScenario('I apologize to Mara', apology.state)
+    expect(secondApology.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+  })
+
+  it('has Bramble volunteer an extra rumor once the old road favors you', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const introduction = resolveScenario('I talk to the bush', world)
+    const clue = resolveScenario('I ask Old Bramble about the road', introduction.state)
+    expect(clue.state.factions.find(faction => faction.id === 'old-road')?.standing).toBe(1)
+    expect(clue.message).toMatch(/standing with Keepers of the Old Road improves to \+1/)
+    const rumor = resolveScenario('I talk to the bush', clue.state)
+    expect(rumor.accepted).toBe(true)
+    expect(rumor.message).toMatch(/supply cache/)
+    expect(rumor.state.rumors.some(item => item.id === 'bramble-keepers-cache')).toBe(true)
+    const again = resolveScenario('I talk to the bush', rumor.state)
+    expect(again.message).not.toMatch(/supply cache/)
+  })
 })
