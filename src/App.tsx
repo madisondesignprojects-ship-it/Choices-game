@@ -431,7 +431,7 @@ export default function App() {
   }
   const continueGame = () => {
     try {
-      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)
+      const raw = localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)
       if (raw) {
         const d = JSON.parse(raw)
         const migrated = migrateWorldState(d.world ?? {})
