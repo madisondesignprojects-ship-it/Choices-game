@@ -55,30 +55,28 @@ const manners = [
   'cautiously', 'secretly', 'silently', 'angrily', 'politely', 'patiently',
 ]
 
+const normalizeWords = (value: string) =>
+  value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
+
 /**
  * Converts free-form player language into a constrained intent description.
- * This function never changes world state or decides whether an action succeeds.
+ * Entity references can come from the live world registry. This function
+ * never changes world state or decides whether an action succeeds.
  */
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\export function interpretPlayerIntent(raw: string): PlayerIntent {
-  const text = raw.trim()
-  const actionMatch = patterns.find(([, pattern]) => pattern.test(text))
-  const targetMatches = targets.filter(([, pattern]) => pattern.test(text))
-  const action = actionMatch?.[0] ?? 'unknown'
-  const target = targetMatches[0]?.[0] ?? 'unknown'')
-
 export function interpretPlayerIntent(raw: string, entities: IntentEntity[] = []): PlayerIntent {
   const text = raw.trim()
+  const normalizedText = ' ' + normalizeWords(text) + ' '
   const actionMatch = patterns.find(([, pattern]) => pattern.test(text))
   const dynamicEntity = [...entities]
     .sort((a, b) => Math.max(b.name.length, ...(b.aliases ?? []).map(alias => alias.length)) - Math.max(a.name.length, ...(a.aliases ?? []).map(alias => alias.length)))
     .find(entity => [entity.name, ...(entity.aliases ?? [])].some(alias =>
-      new RegExp('\\\\b' + escapeRegExp(alias) + '\\\\b', 'i').test(text)
+      normalizedText.includes(' ' + normalizeWords(alias) + ' ')
     ))
   const targetMatches = targets.filter(([, pattern]) => pattern.test(text))
   const action = actionMatch?.[0] ?? 'unknown'
   const target = targetMatches[0]?.[0] ?? 'unknown'
   const entityId = dynamicEntity?.id ?? null
-  const manner = manners.filter(word => new RegExp(`\\b${word}\\b`, 'i').test(text))
+  const manner = manners.filter(word => normalizedText.includes(' ' + word + ' '))
   const methodMatch = text.match(/\b(?:with|using|by)\s+([^,.!?]{2,48})/i)
   const constraints: string[] = []
   if (/\bwithout\s+(?:being seen|making noise|hurting)/i.test(text)) constraints.push('avoid-detection-or-harm')
