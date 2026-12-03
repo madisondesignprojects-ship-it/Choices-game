@@ -41,7 +41,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       if (cancelled) return
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
     renderer.setPixelRatio(1)
-    renderer.setSize(480, 270, false)
+    renderer.setSize(320, 180, false)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.BasicShadowMap
@@ -50,7 +50,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       if (!previewCanvas) throw new Error('Camera preview canvas is unavailable')
       const previewRenderer = new THREE.WebGLRenderer({ canvas: previewCanvas, antialias: false, alpha: false, powerPreference: 'low-power' })
       previewRenderer.setPixelRatio(1)
-      previewRenderer.setSize(240, 135, false)
+      previewRenderer.setSize(160, 90, false)
       previewRenderer.outputColorSpace = THREE.SRGBColorSpace
       previewRenderer.shadowMap.enabled = false
       return previewRenderer
@@ -72,7 +72,42 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     sun.castShadow = true
     world.add(sun)
 
-    const mat = (color: string, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness, flatShading: true })
+    const pixelTextures = new Map<string, ThreeTypes.CanvasTexture>()
+    const mat = (color: string, _roughness = 1) => {
+      let texture = pixelTextures.get(color)
+      if (!texture) {
+        const tile = document.createElement('canvas')
+        tile.width = 16
+        tile.height = 16
+        const ctx = tile.getContext('2d')
+        if (ctx) {
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 16, 16)
+          const raw = Number.parseInt(color.replace('#', ''), 16)
+          let seed = (raw ^ 0x9e3779b9) >>> 0
+          const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 }
+          const channel = (shift: number) => (raw >> shift) & 255
+          const shade = (amount: number) => '#' + [16, 8, 0].map(shift => Math.max(0, Math.min(255, channel(shift) + amount)).toString(16).padStart(2, '0')).join('')
+          for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+            const n = next()
+            if (n > 0.76) { ctx.fillStyle = shade(n > 0.94 ? 34 : 17); ctx.fillRect(x, y, 1, 1) }
+            else if (n < 0.12) { ctx.fillStyle = shade(-24); ctx.fillRect(x, y, 1, 1) }
+          }
+          // Deliberate clustered pixels give surfaces a hand-dithered SNES texture.
+          for (let i = 0; i < 5; i++) {
+            const x = Math.floor(next() * 15), y = Math.floor(next() * 15)
+            ctx.fillStyle = shade(-30)
+            ctx.fillRect(x, y, 2, 1)
+          }
+        }
+        texture = new THREE.CanvasTexture(tile)
+        texture.magFilter = THREE.NearestFilter
+        texture.minFilter = THREE.NearestFilter
+        texture.generateMipmaps = false
+        pixelTextures.set(color, texture)
+      }
+      return new THREE.MeshLambertMaterial({ map: texture, color: '#ffffff', flatShading: true })
+    }
     const groundMat = mat(sceneName === 'deep-chamber' ? '#29243c' : sceneName === 'lower-passage' ? '#242631' : sceneName === 'quarry' ? '#55535a' : '#53634a')
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat)
     ground.rotation.x = -Math.PI / 2
@@ -431,7 +466,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
 
   const previewModes = [0, 1, 2].filter(mode => mode !== activeMode)
   return <div className="viewport">
-    <canvas className="main-world-canvas" ref={canvasRef} aria-label="Low-poly 3D fantasy world with pixelated rendering" />
+    <canvas className="main-world-canvas" ref={canvasRef} aria-label="Low-resolution 3D pixel-art fantasy world" />
     <div className="camera-hud"><span>{CAMERA_MODES[activeMode]}</span><span>PLAYER CONTROL</span></div>
     <div className="camera-pips" aria-label="Other camera perspectives">
       {previewModes.map((mode, index) => <button type="button" key={mode} className="camera-pip" onClick={() => setActiveMode(mode)} aria-label={`Switch main view to ${CAMERA_MODES[mode]}`}>
