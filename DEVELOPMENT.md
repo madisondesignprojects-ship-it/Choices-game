@@ -51,7 +51,7 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Third-person, first-person, and cinematic orbit camera modes cycle every 15 seconds.
 - [x] Start / character setup flow and free-text scenario input exist.
 - [x] Basic rule-based scenario resolver exists.
-- [x] Browser-local save/continue exists, including version-2 migration, version-3 saves, autosave, and character motivation.
+- [x] Browser-local save/continue exists, including version-2/version-3 migration, version-4 saves, autosave, and character motivation.
 - [x] Player movement persists in the save.
 - [x] Field journal records accepted actions, optional leads, and player commitments.
 - [x] Recent world events are stored and shown separately from player journal entries.
