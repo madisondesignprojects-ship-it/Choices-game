@@ -51,6 +51,19 @@ describe('Wayward World engine', () => {
     expect(next.minutesElapsed).toBe(1440)
   })
 
+  it('gives Old Bramble a persistent identity and remembered clue', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const introduction = resolveScenario('I talk to the bush', world)
+    expect(introduction.accepted).toBe(true)
+    expect(introduction.state.flags).toContain('met_bramble')
+    const clue = resolveScenario('I ask Old Bramble about the road', introduction.state)
+    expect(clue.accepted).toBe(true)
+    expect(clue.state.flags).toContain('bramble_drag_marks_clue')
+    expect(clue.state.npcs.find(npc => npc.id === 'old-bramble')?.memories.length).toBe(2)
+  })
+
   it('requires physical proximity before speaking with Mara', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const tooFar = resolveScenario('I talk to Mara', world)
