@@ -63,19 +63,31 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const W = 320, H = 180
+    const PIXEL_SCALE = 3
+    ctx.imageSmoothingEnabled = false
     let frame = 0
     let raf = 0
     let lastMove = 0
     let disposed = false
     const clamp = (v:number,min:number,max:number) => Math.max(min,Math.min(max,v))
-    const rect = (x:number,y:number,w:number,h:number,c:string) => { ctx.fillStyle=c; ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h))) }
-    const poly = (points:number[][],c:string) => { ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);points.slice(1).forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill() }
-    const text = (value:string,x:number,y:number,color='#eee2c9') => { ctx.font='6px monospace';ctx.textAlign='center';ctx.fillStyle='#151827';ctx.fillText(value,x+1,y+1);ctx.fillStyle=color;ctx.fillText(value,x,y) }
+    const rect = (x:number,y:number,w:number,h:number,c:string) => { ctx.fillStyle=c; ctx.fillRect(Math.round(x*PIXEL_SCALE),Math.round(y*PIXEL_SCALE),Math.max(1,Math.round(w*PIXEL_SCALE)),Math.max(1,Math.round(h*PIXEL_SCALE))) }
+    const poly = (points:number[][],c:string) => { ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(points[0][0]*PIXEL_SCALE,points[0][1]*PIXEL_SCALE);points.slice(1).forEach(([x,y])=>ctx.lineTo(x*PIXEL_SCALE,y*PIXEL_SCALE));ctx.closePath();ctx.fill() }
+    const text = (value:string,x:number,y:number,color='#eee2c9') => { ctx.font=`${6*PIXEL_SCALE}px monospace`;ctx.textAlign='center';ctx.fillStyle='#151827';ctx.fillText(value,(x+1)*PIXEL_SCALE,(y+1)*PIXEL_SCALE);ctx.fillStyle=color;ctx.fillText(value,x*PIXEL_SCALE,y*PIXEL_SCALE) }
     const drawTree = (x:number,y:number,s=1) => {
-      rect(x-2*s,y-2*s,5*s,15*s,'#49362f');rect(x-4*s,y+7*s,4*s,5*s,'#73503a')
-      rect(x-10*s,y-16*s,20*s,15*s,'#173b35');rect(x-13*s,y-10*s,26*s,12*s,'#214c3c')
-      rect(x-8*s,y-22*s,17*s,11*s,'#2d6044');rect(x-5*s,y-27*s,11*s,8*s,'#47784c')
-      rect(x-8*s,y-19*s,5*s,3*s,'#8baa5c');rect(x+4*s,y-13*s,5*s,3*s,'#779952')
+      // Layered leaf masses, tiny highlights, and deep undersides create a faceted canopy.
+      poly([[x-3*s,y-1*s],[x-4*s,y+13*s],[x+3*s,y+13*s],[x+2*s,y-2*s]],'#49372b')
+      rect(x-2*s,y+3*s,2*s,9*s,'#8a603b');rect(x+1*s,y+6*s,2*s,6*s,'#67452f')
+      const clusters:[number,number,number,number,string][]=[
+        [-12,-13,12,10,'#174638'],[-5,-22,13,12,'#20553d'],[4,-17,12,12,'#1c4938'],
+        [-15,-7,13,9,'#245b3c'],[-3,-9,14,10,'#2d6842'],[8,-7,9,9,'#23563b'],
+        [-8,-28,10,8,'#2c6744'],[1,-26,10,8,'#39774a'],[-1,-15,9,7,'#3a7948']
+      ]
+      for(const [ox,oy,w,h,c] of clusters)rect(x+ox*s,y+oy*s,w*s,h*s,c)
+      for(const [ox,oy] of [[-10,-17],[-4,-24],[3,-22],[8,-14],[-13,-8],[-2,-12],[7,-8]] as number[][]){
+        rect(x+ox*s,y+oy*s,3*s,2*s,'#78a957');rect(x+(ox+2)*s,y+(oy+2)*s,2*s,2*s,'#4b8b50')
+      }
+      rect(x-6*s,y-27*s,3*s,2*s,'#a0bf68');rect(x+3*s,y-25*s,2*s,2*s,'#91b65e')
+      rect(x-13*s,y-5*s,3*s,2*s,'#102f2d');rect(x+8*s,y-4*s,3*s,2*s,'#14372e')
     }
     const drawPerson = (x:number,y:number,kind:'player'|'mara'|'keeper'|'bramble') => {
       if(kind==='bramble'){
@@ -149,6 +161,19 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       } else rect(0,104,W,76,ground)
       // Pixel clusters: meadow flowers, stones and grass tufts follow the same ground plane.
       for(let i=0;i<210;i++){const x=(i*47+13)%W,y=underground?108+(i*31)%70:84+(i*31)%96;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%3===0?'#b4c66b':i%2?'#88b85c':'#547f43'))}
+      // Fine-grain pixel material pass: individual grass blades, petals, and sunlit flecks.
+      if(!underground){
+        for(let i=0;i<360;i++){
+          const x=(i*67+23)%W,y=88+(i*37)%91
+          const shade=i%7===0?'#d5d18a':i%5===0?'#c4bd72':i%3===0?'#527c42':'#8fb65b'
+          rect(x,y,1+(i%2),1,shade)
+          if(i%11===0){rect(x+1,y-1,1,2,'#dce39a');rect(x+2,y,1,1,'#f2dfa0')}
+        }
+        for(let i=0;i<22;i++){
+          const x=(i*53+17)%W,y=118+(i*29)%57
+          rect(x,y,3,1,'#e4d5a0');rect(x+1,y-1,1,1,'#fff0c3');rect(x+1,y+1,2,1,'#d0b76f')
+        }
+      }
       // Keep the player centered and move the world around them. The old offset
       // pushed the player to the left edge and made every landmark drift off-screen.
       // A slow camera yaw shifts near and far scenery at different rates, creating a continuous orbit-like sweep.
@@ -226,6 +251,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       depthLayers.sort((a,b)=>a.z-b.z).forEach(layer=>layer.draw())
       // Pixelated foreground grass and vignette frame.
       if(!underground&&!quarry){for(let i=0;i<75;i++){const x=(i*43+7)%W,y=154+(i*17)%24;rect(x,y,2,2,i%2?'#506345':'#71804c')}}
+      // Warm directional light and cool ambient shade give the scene a subtle HD-2D finish.
+      if(!underground){
+        ctx.save()
+        const glow=ctx.createRadialGradient(244*PIXEL_SCALE,30*PIXEL_SCALE,4*PIXEL_SCALE,160*PIXEL_SCALE,88*PIXEL_SCALE,230*PIXEL_SCALE)
+        glow.addColorStop(0,'rgba(255,235,174,.15)');glow.addColorStop(.55,'rgba(255,221,155,.035)');glow.addColorStop(1,'rgba(31,48,54,.13)')
+        ctx.fillStyle=glow;ctx.fillRect(0,0,W*PIXEL_SCALE,H*PIXEL_SCALE)
+        ctx.restore()
+      }
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
       if(underground)text(sceneName==='lower-passage'?'THE LOWER PASSAGE':'THE DEEP CHAMBER',160,16,'#a9c8e6')
       else text(quarry?'THE OLD QUARRY':road?'THE NORTH ROAD':'THE WOODLAND CLEARING',160,16,'#ead6b6')
@@ -261,7 +294,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
   return <div className="viewport camera-composite">
     <FirstPersonView sceneName={sceneName} worldTime={worldTime} inventory={playerInventory} rightArm={rightArm} playerPosition={initialPosition} facing={facing} npcs={npcRef.current}/>
     <div className="cinematic-panel">
-      <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Rotating cinematic 2D pixel-art world view" />
+      <canvas className="main-world-canvas" ref={canvasRef} width={960} height={540} aria-label="Rotating cinematic 2D pixel-art world view" />
       <div className="camera-hud"><span>CINEMATIC WORLD VIEW</span><span>{interactive?'LIVE CAMERA':'SCENE VIEW'}</span></div>
     </div>
   </div>
@@ -272,8 +305,10 @@ function FirstPersonView({ sceneName, worldTime, inventory, rightArm, playerPosi
     const canvas=ref.current,ctx=canvas?.getContext('2d')
     if(!canvas||!ctx)return
     const W=64,H=180
-    const r=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))}
-    const p=(pts:number[][],color:string)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill()}
+    const PIXEL_SCALE=3
+    ctx.imageSmoothingEnabled=false
+    const r=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(Math.round(x*PIXEL_SCALE),Math.round(y*PIXEL_SCALE),Math.max(1,Math.round(w*PIXEL_SCALE)),Math.max(1,Math.round(h*PIXEL_SCALE)))}
+    const p=(pts:number[][],color:string)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0]*PIXEL_SCALE,pts[0][1]*PIXEL_SCALE);pts.slice(1).forEach(([x,y])=>ctx.lineTo(x*PIXEL_SCALE,y*PIXEL_SCALE));ctx.closePath();ctx.fill()}
     const underground=sceneName==='lower-passage'||sceneName==='deep-chamber'
     const quarry=sceneName==='quarry'
     const road=sceneName==='road'
@@ -373,7 +408,7 @@ function FirstPersonView({ sceneName, worldTime, inventory, rightArm, playerPosi
       p([[5,180],[16,180],[15,165],[10,160],[6,164]],'#c49370')
     }
   },[sceneName,worldTime,inventory.join('|'),rightArm,playerPosition.x,playerPosition.z,facing.x,facing.z,npcs])
-  return <div className="first-person-panel"><canvas ref={ref} width={64} height={180} aria-label="First-person view of the current location with the player's hands and equipped weapon visible"/></div>
+  return <div className="first-person-panel"><canvas ref={ref} width={192} height={540} aria-label="First-person view of the current location with the player's hands and equipped weapon visible"/></div>
 }
 
 function Portrait() { return <div className="portrait"><i/><i/><i/></div> }
