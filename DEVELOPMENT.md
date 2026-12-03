@@ -77,6 +77,8 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Add automated tests for world-state transitions and scenario resolution.
 - [x] Add player movement, touch controls, and proximity-gated interactions.
 - [ ] Replace the prototype's loose state shape with a fully versioned, serializable world model (legacy-save migration now exists).
+- [x] Add a typed natural-language intent layer that remains separate from deterministic outcome validation.
+- [ ] Add a server-side AI interpreter and separate post-validation narration stage.
 
 ## Definition of done
 
@@ -95,3 +97,12 @@ A feature is done when:
 - Latest verified GitHub Actions build: commit `acfaff7a8e256f4713a69401da49aeb4962313c9`; 32 engine tests passed and the production build completed.
 - Latest ready Vercel production deployment: commit `2259fe9e7a8eeca63de23b79ba43f0a3a862a2df`, alias `https://choices-game-mdp-solo.vercel.app`.
 - Newer commits are committed to `main) and CI-verified, but the Vercel deployment API temporarily rejected additional manual deployments due to its daily deployment limit. Recheck deployment availability after the limit window resets; do not roll back source to match the older live deployment.
+
+
+## Natural-language intent foundation (2026-12-03)
+
+- Source version: `0.7.0`.
+- Added `src/intent.ts` with a typed intent contract: action, target, method, manner, constraints, confidence, and clarification requirement.
+- Added a deterministic baseline interpreter and focused tests in `src/intent.test.ts`.
+- Integrated clarification for recognized but underspecified actions. Existing world-state rules remain authoritative.
+- This is not yet an LLM-powered interpreter. The next implementation step is a server-side, schema-constrained interpretation endpoint; model output must never directly mutate world state or narrate unvalidated success.
