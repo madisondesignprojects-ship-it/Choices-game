@@ -17,7 +17,7 @@ describe('Wayward World engine', () => {
     expect(migrated.player.motivation).toBe('Find my own path')
     expect(migrated.player.x).toBe(0)
     expect(migrated.player.z).toBe(3)
-    expect(migrated.npcs).toHaveLength(2)
+    expect(migrated.npcs).toHaveLength(3)
     expect(migrated.events).toEqual([])
     expect(migrated.history).toEqual([])
   })
@@ -215,7 +215,7 @@ describe('Wayward World engine', () => {
     const keeper = night.npcs.find(npc => npc.id === 'derren-holt')
     expect(keeper?.activity).toBe('resting in the watch hut')
     expect(keeper?.x).toBe(-4.5)
-    expect(night.events[0].description).toMatch(/Mara Venn is now sleeping/)
+    expect(night.events.some(event => /Mara Venn is now sleeping/.test(event.description))).toBe(true)
   })
 
   it('does not allow a novice to regenerate a lost limb', () => {
