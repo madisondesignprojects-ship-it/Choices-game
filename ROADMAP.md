@@ -162,3 +162,13 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Make keepsakes inspectable through free-text actions.
 - [x] Record keepsake discoveries in the world-event log.
 - [x] Cover all motivation-to-keepsake combinations with automated tests.
+
+
+## Second independent resident (2026-12-02)
+
+- [x] Add Derren Holt, the quarry keeper, with his own goal, mood, trust, memories, and daily schedule.
+- [x] Move Derren between the quarry entrance, stone checks, and watch hut as time advances.
+- [x] Render Derren as a distinct 3D character in the quarry.
+- [x] Add proximity-gated dialogue with clues about Tomas, the lights, and the lower passage.
+- [x] Add an optional commitment to help repair the quarry winch.
+- [x] Update save migration and tests for three persistent NPCs.
