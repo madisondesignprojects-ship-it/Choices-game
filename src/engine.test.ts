@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createWorld, resolveScenario } from './engine'
+import { advanceWorldTime, createWorld, resolveScenario } from './engine'
 
 describe('Wayward World engine', () => {
   it('creates a wanderer with a valid starting kit and position', () => {
@@ -41,6 +41,14 @@ describe('Wayward World engine', () => {
     expect(result.state.scene).toBe('road')
     expect(result.state.player.location).toBe('The Eastbound Track')
     expect(result.state.player.z).toBe(-2)
+  })
+
+  it('advances the world clock and rolls over to the next day', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const next = advanceWorldTime(world, 360)
+    expect(next.time).toBe('00:00')
+    expect(next.day).toBe(2)
+    expect(next.minutesElapsed).toBe(1440)
   })
 
   it('does not allow a novice to regenerate a lost limb', () => {
