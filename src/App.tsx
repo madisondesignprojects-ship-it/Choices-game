@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type * as ThreeTypes from 'three'
 import { advanceWorldTime, createWorld, resolveScenario, type GameState, type NPCState } from './engine'
 
 const SAVE_KEY = 'wayward-world-save-v3'
@@ -66,7 +67,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     path.visible = sceneName !== 'quarry'
     world.add(path)
 
-    const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, material: THREE.Material, rotation = 0) => {
+    const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, material: ThreeTypes.Material, rotation = 0) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material)
       mesh.position.set(x, y, z)
       mesh.rotation.y = rotation
@@ -186,7 +187,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
     window.addEventListener('keydown', onKeyDown)
 
-    const strangeOrbs: THREE.Mesh[] = []
+    const strangeOrbs: ThreeTypes.Mesh[] = []
     if (sceneName === 'quarry') {
       const quarryRock = mat('#66616a')
       const darkRock = mat('#3c3c4a')
@@ -238,7 +239,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       sun.intensity = night ? 0.28 : twilight ? 0.8 : 1.65
       hemi.intensity = night ? 0.42 : twilight ? 0.9 : 1.55
       sun.color.set(night ? '#91a8d8' : twilight ? '#f0b58c' : '#fff0d0')
-      world.background && (world.background as THREE.Color).set(night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
+      world.background && (world.background as ThreeTypes.Color).set(night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
       if (world.fog) world.fog.color.set(night ? '#1b2538' : twilight ? '#4b445b' : sceneName === 'quarry' ? '#77747c' : '#a1a5a0')
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
       strangeOrbs.forEach((orb, index) => { orb.position.y = (index === 0 ? 1.8 : 1.2) + Math.sin(frame * 1.8 + index) * 0.16 })
