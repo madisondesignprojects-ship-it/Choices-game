@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { advanceWorldTime, createWorld, directionName, migrateWorldState, pacesFrom, resolveScenario, type GameState } from './engine'
-import SceneView, { FirstPersonView, sceneName } from './scene'
+import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState } from './engine'
+import SceneView, { CharacterModel, FirstPersonView, sceneName } from './scene'
 import { modeForWorld, playSfx, setAudioEnabled, setAudioMode, setAudioVolume } from './audio'
 
 const SAVE_KEY = 'wayward-world-save-v4'
@@ -23,6 +23,8 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>(null)
+  const [selectedItem, setSelectedItem] = useState<string | null>(null)
+  const [inventoryTab, setInventoryTab] = useState<'all' | 'weapons' | 'tools' | 'supplies' | 'keepsakes'>('all')
   const [audioEnabled, setAudioEnabledState] = useState(() => { try { return localStorage.getItem('wayward-audio-enabled') !== 'false' } catch { return true } })
   const [audioVolume, setAudioVolumeState] = useState(() => { try { const saved = Number(localStorage.getItem('wayward-audio-volume')); return Number.isFinite(saved) && localStorage.getItem('wayward-audio-volume') !== null ? Math.max(0, Math.min(1, saved)) : 0.72 } catch { return 0.72 } })
   const lastWorldTickRef = useRef(Date.now())
@@ -197,7 +199,7 @@ export default function App() {
           {world.combat && <span className="combat-chip">⚔ ROUND {world.combat.round}</span>}
           <span className="strip-actions">
             <button onClick={() => { playSfx('ui'); setOverlay('journal') }}>JOURNAL</button>
-            <button onClick={() => { playSfx('ui'); setOverlay('pack') }}>PACK</button>
+            <button onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}>PACK</button>
             <button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE'}</button>
             <button onClick={() => { playSfx('ui'); setScreen('title') }}>MENU</button>
           </span>
@@ -269,26 +271,78 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                <div className="overlay-body">
-                  <div className="journal-group">
-                    <h4>{world.player.name.toUpperCase()} · {world.player.background.toUpperCase()}</h4>
-                    <div className="standing-row"><span>Personal motive</span><b className="wrap">{world.player.motivation}</b></div>
-                    <div className="standing-row"><span>Right arm</span><b>{world.player.rightArm ? 'Intact' : 'Missing'}</b></div>
-                    <div className="standing-row"><span>Skills</span><b className="wrap">{world.player.skills.join(' · ')}</b></div>
-                  </div>
-                  <div className="journal-group">
-                    <h4>CARRYING · {world.player.inventory.length}</h4>
-                    {world.player.inventory.length ? world.player.inventory.map(item => <div key={item} className="standing-row"><span>{item}</span></div>) : <p className="quiet">Empty-handed.</p>}
-                  </div>
-                  <div className="journal-group">
-                    <h4>NEARBY</h4>
-                    {world.npcs.map(npc => (
-                      <div key={npc.id} className="standing-row">
-                        <span>{npc.name} — {npc.activity}</span>
-                        <b className="wrap">~{pacesFrom(world, npc.x, npc.z)} paces {directionName(npc.x - world.player.x, npc.z - world.player.z)}</b>
+                <div className="inventory-layout">
+                  <aside className="character-pane">
+                    <div className="character-identity">
+                      <span className="section-kicker">YOUR CHARACTER</span>
+                      <h4>{world.player.name}</h4>
+                      <p>{world.player.background} · DAY {world.day}</p>
+                    </div>
+                    <div className="character-stage">
+                      <div className="character-halo" />
+                      <div className="character-ground" />
+                      <CharacterModel background={world.player.background} />
+                    </div>
+                    <div className="character-vitals">
+                      <div><span>VITALITY</span><b>{world.player.health} / {world.player.maxHealth}</b></div>
+                      <i><em style={{ width: `${Math.max(0, Math.min(100, world.player.health / world.player.maxHealth * 100))}%` }} /></i>
+                      <div className="character-traits"><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'INJURED'}</b></div>
+                      <div className="character-traits"><span>SKILLS</span><b>{world.player.skills.join(' · ') || 'NONE'}</b></div>
+                    </div>
+                  </aside>
+                  <section className="inventory-main">
+                    <div className="equipment-section">
+                      <div className="inventory-section-heading"><span>EQUIPMENT</span><small>WORN & READIED</small></div>
+                      <div className="equipment-grid">
+                        {['HEAD', 'BODY', 'MAIN HAND', 'OFF HAND', 'ACCESSORY'].map(slot => (
+                          <div className="equipment-slot" key={slot}>
+                            <span className="slot-mark">{slot === 'MAIN HAND' ? '⚔' : slot === 'OFF HAND' ? '◈' : slot === 'HEAD' ? '⌑' : slot === 'BODY' ? '▣' : '✧'}</span>
+                            <span>{slot}</span>
+                            <b>EMPTY</b>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                    <div className="storage-section">
+                      <div className="inventory-section-heading"><span>PACK CONTENTS <b>{world.player.inventory.length}</b></span><small>SELECT AN ITEM TO INSPECT</small></div>
+                      <nav className="inventory-tabs" aria-label="Inventory filters">
+                        {(['all', 'weapons', 'tools', 'supplies', 'keepsakes'] as const).map(tab => (
+                          <button key={tab} className={inventoryTab === tab ? 'active' : ''} onClick={() => setInventoryTab(tab)}>{tab.toUpperCase()}</button>
+                        ))}
+                      </nav>
+                      <div className="item-grid">
+                        {world.player.inventory.map((item, index) => {
+                          const lower = item.toLowerCase()
+                          const kind = /knife|dagger|sword|blade|shield|weapon|branch/.test(lower) ? 'weapons'
+                            : /flint|rope|tool|key|torch|lantern|kit/.test(lower) ? 'tools'
+                            : /water|food|herb|potion|bandage|bread|meat/.test(lower) ? 'supplies' : 'keepsakes'
+                          if (inventoryTab !== 'all' && inventoryTab !== kind) return null
+                          const glyph = kind === 'weapons' ? '⚔' : kind === 'tools' ? '⌁' : kind === 'supplies' ? '✚' : '◇'
+                          return (
+                            <button key={`${item}-${index}`} className={`inventory-item ${selectedItem === item ? 'selected' : ''}`} onClick={() => { playSfx('ui'); setSelectedItem(item) }}>
+                              <span className="item-glyph">{glyph}</span>
+                              <span>{item}</span>
+                            </button>
+                          )
+                        })}
+                        {!world.player.inventory.length && <p className="empty-pack">Your pack is empty. The road has not given you much yet.</p>}
+                        {world.player.inventory.length > 0 && !world.player.inventory.some(item => {
+                          const lower = item.toLowerCase()
+                          const kind = /knife|dagger|sword|blade|shield|weapon|branch/.test(lower) ? 'weapons' : /flint|rope|tool|key|torch|lantern|kit/.test(lower) ? 'tools' : /water|food|herb|potion|bandage|bread|meat/.test(lower) ? 'supplies' : 'keepsakes'
+                          return inventoryTab === 'all' || inventoryTab === kind
+                        }) && <p className="empty-pack">Nothing in this category.</p>}
+                      </div>
+                    </div>
+                    <div className="item-inspector">
+                      <div className="inspector-icon">{selectedItem ? '◇' : '—'}</div>
+                      <div className="inspector-copy">
+                        <span className="section-kicker">ITEM DETAILS</span>
+                        <b>{selectedItem ?? 'SELECT AN ITEM'}</b>
+                        <p>{selectedItem ? 'Carried in your pack. Its use depends on the situation and the choices you make.' : 'Choose an item from your pack to inspect it.'}</p>
+                      </div>
+                      <span className="pack-weight">{world.player.inventory.length} ITEMS</span>
+                    </div>
+                  </section>
                 </div>
               )}
             </section>
