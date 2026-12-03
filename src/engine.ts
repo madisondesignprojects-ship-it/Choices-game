@@ -21,7 +21,7 @@ export type GameState = {
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
-const changeFactionStanding=(s:GameState,id:string,amount:number)=>{const faction=s.factions.find(f=>f.id===id);if(faction)faction.standing=Math.max(-5,Math.min(5,faction.standing+amount))};
+const changeFactionStanding=(s:GameState,id:string,amount:number)=>{const faction=s.factions.find(f=>f.id===id);if(faction){const previous=faction.standing;faction.standing=Math.max(-5,Math.min(5,faction.standing+amount));if(faction.standing!==previous)recordWorldEvent(s,`Your standing with ${faction.name} is now ${faction.standing>0?"+":""}${faction.standing}.`)}};
 const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
 const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
