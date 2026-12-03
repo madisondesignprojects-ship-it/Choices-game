@@ -108,3 +108,14 @@ Next simulation work: multiple NPCs, causal events, relationships between NPCs, 
 - [x] Automated tests cover the NPC conversation and lead flow.
 
 The next narrative milestone is generalizing this from one hand-authored NPC to reusable data-driven NPCs and world events.
+
+
+## World events and persistence slice (2026-12-02)
+
+- [x] Add a bounded, persistent world-event log.
+- [x] Record schedule changes as NPCs move through their day.
+- [x] Record meaningful discoveries and commitments as world events.
+- [x] Show recent world activity separately from the player's field journal.
+- [x] Add natural-language movement attempts such as sneaking toward a named NPC.
+- [x] Upgrade saves to version 3 while preserving version 2 saves.
+- [x] Autosave after world-state changes and movement.
