@@ -119,3 +119,14 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Add natural-language movement attempts such as sneaking toward a named NPC.
 - [x] Upgrade saves to version 3 while preserving version 2 saves.
 - [x] Autosave after world-state changes and movement.
+
+
+## First playable story loop (2026-12-02)
+
+- [x] Give the player a real destination: the Old Quarry.
+- [x] Build a distinct 3D quarry scene with broken pillars, quarry walls, drifting lights, and a blue scarf clue.
+- [x] Let the player travel there after hearing Mara's lead.
+- [x] Require the player to approach the scarf before inspecting and collecting it.
+- [x] Let the player return the scarf to Mara and persist the relationship/quest outcome.
+- [x] Track discovery, return, and related world events in saves and the journal.
+- [x] Keep world time advancing while the game is open and catch up elapsed time on return (capped at seven in-game days per load).
