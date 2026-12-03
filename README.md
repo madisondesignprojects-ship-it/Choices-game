@@ -1,52 +1,42 @@
 # Wayward World
 
-A persistent, player-directed 3D fantasy RPG prototype. The intended experience combines low-poly 3D environments, a pixelated retro presentation, and free-form player-authored scenarios inside a world governed by consistent rules.
+A persistent, player-directed fantasy RPG prototype built around a **2.5D / HD-2D presentation**: illustrated pixel-art planes, layered depth, selective 3D geometry and lighting, and a world simulation that remains spatial.
 
-## Play / preview
+## Play
 
-- Production preview: https://choices-game-mdp-solo.vercel.app
+- GitHub Pages: https://madisondesignprojects-ship-it.github.io/Choices-game/
+- Vercel preview: https://choices-game-mdp-solo.vercel.app
 - GitHub repository: https://github.com/madisondesignprojects-ship-it/Choices-game
 
-## Current build
+## Current prototype
 
-The current prototype has a Three.js 3D world with a clearing, an eastbound track, and the Old Quarry; a controllable player; a sentient shrub; a scheduled traveler; a persistent story lead; a collectible clue; and three automatically rotating camera perspectives:
+The current build includes:
 
-1. Third-person follow
-2. First-person
-3. Cinematic orbit
+- A low-resolution orthographic world view with pixel-art character and environment sprites, layered scenery, and selective 3D elements for depth and light.
+- A desktop-first game layout with a start flow, character backgrounds, motivations, and personal keepsakes.
+- Player movement, proximity-based conversations, and free-text scenario input.
+- A deterministic rules engine that validates actions against skills, inventory, distance, flags, and world state.
+- NPC schedules, goals, needs, memories, relationships, and faction standing.
+- A connected story thread involving Mara, Derren, Tomas, the Old Quarry, the lower passage, and the hidden chamber.
+- A field journal, world-event log, autosave, offline time catch-up, and day/night lighting.
+- Three live camera perspectives: third-person, first-person, and cinematic orbit. The player chooses which perspective occupies the main view; the other two remain selectable picture-in-picture previews. The preferred main camera is saved.
 
-The interface includes a start flow with character motivations and inspectable keepsakes, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, faction reputation, world-event log, autosave, offline time catch-up, and a live day/night lighting cycle. The first optional story arc follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara. Derren can explain how to open the lower passage, where a message from Tomas reveals that he continued deeper. The blue glass fragment can unlock a rune door to a hidden chamber and an ancient map.
+This is an early prototype, not a finished HD-2D art production or a fully simulated open world. The scenario resolver is a deterministic ruleset, not an AI narrator. The simulation—not a language model—remains authoritative over outcomes.
 
-This is an early prototype. The world is not yet a fully simulated persistent sandbox, and the current scenario resolver is a small deterministic ruleset rather than an AI narrator.
+## Art direction
 
-## Continuous integration
+The intended look is closer to a hand-authored SNES/HD-2D RPG diorama than a conventional low-poly game with a pixel filter. Pixel clusters, limited palettes, readable silhouettes, layered backgrounds, and selective 3D depth are the target. The current sprites are procedural prototype art and still need a substantial dedicated art pass.
 
-GitHub Actions runs `npm run build` on pushes to `main` and pull requests. This runs the engine tests, TypeScript checks, and Vite production build.
+## Controls and platform
 
-## Run locally
-
-```bash
-npm install
-npm run dev
-```
-
-Create a production build:
-
-```bash
-npm run build
-```
-
-## Project direction
-
-Wayward World is built around one principle: **the player creates the story, but the world decides what is actually possible.**
-
-- The world continues to exist beyond the player's immediate actions.
-- NPCs have identities, memories, needs, relationships, and independent goals.
-- Time, travel, resources, injuries, factions, and events follow consistent rules.
-- Players describe intentions in natural language instead of choosing from a fixed menu.
-- The game resolves actions against world state before narrating their outcomes.
-- Story direction emerges from personal motivations, local problems, and larger world events—not a mandatory quest chain.
+The game is designed for desktop play. Use WASD or the arrow keys to move. Interact through the scenario prompt and the available in-world conversation controls. Mobile browsers are not a supported play target yet.
 
 ## Development
 
-See [DEVELOPMENT.md](./DEVELOPMENT.md) for the working agreements and [ROADMAP.md](./ROADMAP.md) for the current sequence of milestones.
+- Install dependencies: `npm install`
+- Start locally: `npm run dev`
+- Run tests and production build: `npm run build`
+
+GitHub Actions runs the test/type-check/build pipeline on pushes to `main`, and publishes the production build to GitHub Pages.
+
+See [DEVELOPMENT.md](./DEVELOPMENT.md) for working agreements and [ROADMAP.md](./ROADMAP.md) for the current development sequence.
