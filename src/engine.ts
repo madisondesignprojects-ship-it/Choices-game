@@ -37,7 +37,7 @@ export type GameState = {
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 type IntentWorldEntity = { id: string; name: string; aliases: string[]; x: number; z: number }
 const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
- ...s.npcs.map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,npc.id.replace(/-/g," ")],x:npc.x,z:npc.z})),
+ ...s.npcs.map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,npc.id.replace(/-/g," "),npc.name.split(" ")[0],npc.name.split(" ").slice(-1)[0]],x:npc.x,z:npc.z})),
  {id:"shack",name:"the shack",aliases:["shack","door","house"],x:-4.1,z:-1.8},
  {id:"quarry",name:"the old quarry",aliases:["quarry","stone pit"],x:0,z:-9},
  {id:"winch",name:"the winch",aliases:["winch","gear","mechanism"],x:-2.8,z:-2.5},
