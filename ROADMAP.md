@@ -172,3 +172,14 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Add proximity-gated dialogue with clues about Tomas, the lights, and the lower passage.
 - [x] Add an optional commitment to help repair the quarry winch.
 - [x] Update save migration and tests for three persistent NPCs.
+
+
+## Lower-passage story continuation (2026-12-02)
+
+- [x] Derren explains how the quarry winch opens the lower passage.
+- [x] Require knowledge and proximity before repairing the winch.
+- [x] Add a physical 3D winch to the quarry.
+- [x] Open a distinct, crystal-lit lower-passage 3D environment.
+- [x] Add a proximity-gated message from Tomas that confirms he survived the first passage.
+- [x] Track the winch objective, passage access, and Tomas's message in the journal.
+- [x] Add automated tests for the repair, descent, and discovery sequence.
