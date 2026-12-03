@@ -59,7 +59,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const world = new THREE.Scene()
     world.background = new THREE.Color(sceneName === 'lower-passage' || sceneName === 'deep-chamber' ? '#0d111d' : sceneName === 'road' ? '#171d2b' : sceneName === 'quarry' ? '#171a2a' : '#252b3b')
     world.fog = new THREE.Fog(sceneName === 'lower-passage' || sceneName === 'deep-chamber' ? '#111827' : sceneName === 'road' ? '#252b3b' : sceneName === 'quarry' ? '#292c3c' : '#34384a', 13, 34)
-    const cameras = [0, 1, 2].map(() => new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 80))
+    const cameras = [0, 1, 2].map(() => new THREE.OrthographicCamera(-10, 10, 5.625, -5.625, 0.1, 100))
     const cameraScratch = cameras.map(() => ({
       target: new THREE.Vector3(),
       desired: new THREE.Vector3(),
@@ -168,7 +168,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     // Hand-authored low-resolution sprites: the simulation stays 3D, while its
     // visible world uses illustrated pixel-art silhouettes instead of primitive meshes.
     const spriteTextures: ThreeTypes.CanvasTexture[] = []
-    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains') => {
+    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal') => {
       const canvas = document.createElement('canvas')
       canvas.width = 64
       canvas.height = 64
@@ -206,6 +206,42 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         px(36, 23, 8, 7, '#8db563'); px(22, 39, 5, 4, '#a0b96a')
         px(19, 35, 6, 7, '#f4e6c7'); px(39, 35, 6, 7, '#f4e6c7')
         px(21, 36, 3, 5, '#17202c'); px(41, 36, 3, 5, '#17202c')
+      } else if (kind === 'quarry-rock') {
+        px(4, 43, 56, 17, '#292b38'); px(8, 30, 48, 18, '#55515c')
+        px(15, 20, 34, 18, '#77717a'); px(25, 11, 20, 15, '#89818a')
+        px(13, 31, 9, 6, '#a39aa0'); px(39, 22, 9, 5, '#aaa0a2')
+        px(20, 42, 12, 5, '#3d3c49'); px(45, 37, 9, 7, '#41404b')
+      } else if (kind === 'pillar') {
+        px(19, 5, 27, 55, '#343644'); px(14, 10, 37, 12, '#66616d')
+        px(17, 19, 31, 8, '#817985'); px(20, 28, 25, 23, '#55515f')
+        px(13, 53, 39, 8, '#292c3b'); px(23, 14, 6, 31, '#aaa0a4')
+        px(39, 26, 4, 21, '#77717d')
+      } else if (kind === 'winch') {
+        px(8, 17, 7, 45, '#523b31'); px(49, 17, 7, 45, '#523b31')
+        px(6, 13, 53, 7, '#9b704b'); px(12, 22, 40, 5, '#77523c')
+        px(28, 24, 8, 27, '#777d83'); px(17, 29, 30, 5, '#a17b55')
+        px(13, 31, 8, 20, '#b48a5d'); px(43, 31, 8, 20, '#b48a5d')
+        px(20, 39, 25, 5, '#d0a46b'); px(30, 34, 5, 20, '#55443a')
+      } else if (kind === 'cave-wall') {
+        px(0, 0, 64, 64, '#171e2d'); px(0, 0, 64, 14, '#30394b')
+        px(0, 14, 18, 17, '#252d3e'); px(20, 10, 18, 19, '#222b3b')
+        px(40, 18, 24, 18, '#30384a'); px(7, 34, 22, 18, '#202839')
+        px(34, 39, 30, 25, '#171f2f'); px(13, 18, 5, 20, '#596074')
+        px(45, 29, 7, 18, '#596074')
+      } else if (kind === 'door') {
+        px(8, 5, 48, 57, '#252b3b'); px(13, 10, 38, 52, '#555968')
+        px(18, 15, 28, 47, '#777783'); px(22, 20, 20, 42, '#424657')
+        px(28, 31, 8, 9, '#5e9bd1'); px(30, 33, 4, 5, '#b2d8f4')
+        px(10, 5, 44, 6, '#a39ca1'); px(10, 56, 44, 6, '#302f3e')
+      } else if (kind === 'altar') {
+        px(6, 39, 52, 18, '#383749'); px(11, 32, 42, 10, '#6c6678')
+        px(16, 26, 32, 8, '#9690a0'); px(23, 21, 18, 8, '#5a596e')
+        px(28, 9, 8, 13, '#72a5e5'); px(25, 7, 14, 4, '#b5d4f5')
+        px(29, 3, 6, 5, '#e0edff')
+      } else if (kind === 'crystal') {
+        px(26, 4, 12, 12, '#c7e4ff'); px(17, 15, 30, 35, '#4d8fd1')
+        px(23, 21, 17, 25, '#8fc4f0'); px(27, 16, 8, 27, '#d0eaff')
+        px(20, 48, 25, 9, '#315c9d'); px(12, 55, 40, 4, '#243b68')
       } else {
         const traveler = kind === 'traveler'
         const coatColor = traveler ? '#65536c' : '#354d63'
@@ -226,12 +262,30 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       spriteTextures.push(texture)
       return texture
     }
-    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
+    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makePixelSprite(kind), transparent: true, alphaTest: 0.08, depthWrite: false }))
       sprite.position.set(x, y, z)
       sprite.scale.set(width, height, 1)
       ;(parent ?? world).add(sprite)
       return sprite
+    }
+    // The world is now staged as a layered 2.5D diorama: painted sprite planes carry the art,
+    // while the simulation retains its real X/Z positions and depth ordering.
+    if (sceneName === 'quarry') {
+      for (let i = 0; i < 9; i++) {
+        const side = i % 2 ? 1 : -1
+        addPixelSprite('quarry-rock', side * (4.8 + (i % 3) * 0.55), 1.45 + (i % 2) * 0.25, -1.5 - Math.floor(i / 2) * 2.2, 3.2, 3.5)
+      }
+      for (let i = 0; i < 4; i++) addPixelSprite('pillar', -2.8 + i * 1.8, 1.9, -7.5 - (i % 2) * 0.8, 1.8, 4.2)
+      addPixelSprite('winch', -2.8, 1.15, -2.5, 2.8, 2.8)
+    }
+    if (sceneName === 'lower-passage' || sceneName === 'deep-chamber') {
+      addPixelSprite('cave-wall', -4.2, 2.4, -3.5, 3.2, 8.5)
+      addPixelSprite('cave-wall', 4.2, 2.4, -3.5, 3.2, 8.5)
+      addPixelSprite('cave-wall', 0, 3.2, -11.5, 10.5, 5.2)
+      if (sceneName === 'lower-passage') addPixelSprite('door', 0, 1.55, -10.4, 3.2, 4.2)
+      else addPixelSprite('altar', 0, 0.8, -5, 3.2, 3.2)
+      for (let i = 0; i < 6; i++) addPixelSprite('crystal', i % 2 ? 3.7 : -3.7, 0.9, -1.5 - Math.floor(i / 2) * 3.2, 0.9, 1.8)
     }
     const trunk = mat('#594535')
     const leaves = [mat('#263e37'), mat('#345044'), mat('#405c45')]
@@ -551,6 +605,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       stone.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     }
 
+    // Keep only the ground plane as geometry. All visible architecture and actors are
+    // hand-painted, camera-facing pixel layers; this is deliberately not a 3D mesh scene.
+    world.traverse(object => {
+      if ((object as ThreeTypes.Mesh).isMesh) {
+        object.visible = object === ground || object === path
+      }
+    })
     let frame = 0
     let previewCounter = 0
     let raf = 0
@@ -590,20 +651,20 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         const camera = cameras[mode]
         const scratch = cameraScratch[mode]
         if (mode === 0) {
-          scratch.desired.set(player.position.x - Math.sin(player.rotation.y) * 6.4, 3.0, player.position.z - Math.cos(player.rotation.y) * 6.4)
-          scratch.target.set(player.position.x + Math.sin(player.rotation.y) * 1.8, 1.0, player.position.z + Math.cos(player.rotation.y) * 1.8)
-          camera.position.lerp(scratch.desired, 0.045)
+          scratch.desired.set(player.position.x - 6.5, 8.5, player.position.z + 8.5)
+          scratch.target.set(player.position.x, 0.7, player.position.z - 1.2)
+          camera.position.lerp(scratch.desired, 0.055)
           camera.lookAt(scratch.target)
         } else if (mode === 1) {
-          scratch.desired.set(player.position.x, 1.65, player.position.z - 0.05)
-          scratch.look.set(player.position.x + Math.sin(player.rotation.y) * 9, 1.45, player.position.z + Math.cos(player.rotation.y) * 9)
+          scratch.desired.set(player.position.x - 0.2, 5.8, player.position.z + 0.4)
+          scratch.look.set(player.position.x + Math.sin(player.rotation.y) * 8, 0.8, player.position.z + Math.cos(player.rotation.y) * 8)
           camera.position.lerp(scratch.desired, 0.08)
           camera.lookAt(scratch.look)
         } else {
-          const angle = frame * 0.32
-          scratch.desired.set(player.position.x + Math.cos(angle) * 7, 3.4, player.position.z + Math.sin(angle) * 7)
+          const angle = frame * 0.22
+          scratch.desired.set(player.position.x + Math.cos(angle) * 9, 9.5, player.position.z + Math.sin(angle) * 9)
           camera.position.lerp(scratch.desired, 0.035)
-          camera.lookAt(player.position.x, 0.9, player.position.z)
+          camera.lookAt(player.position.x, 0.7, player.position.z)
         }
       }
       const mainMode = activeModeRef.current
