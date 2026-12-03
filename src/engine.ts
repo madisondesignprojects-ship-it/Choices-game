@@ -39,11 +39,11 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   const target=/mara|traveler|stranger/.test(t)?s.npcs.find(n=>n.id==="mara-venn"):/bush|bramble/.test(t)?s.npcs.find(n=>n.id==="old-bramble"):/shack|door|house/.test(t)?{x:-4.1,z:-1.8,name:"the shack"}:null
   if(!target)return reject(s,"Describe what you are approaching: the bush, Mara, or the shack.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
-  if(distance<0.8)return {accepted:true,message:`You are already close to ${"name" in target?target.name:target.name}.`,prompt:"What do you do now?",state:s}
+  if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
   const step=Math.min(1.15,distance-0.55)
   s.player.x=Number((s.player.x+dx/distance*step).toFixed(2))
   s.player.z=Number((s.player.z+dz/distance*step).toFixed(2))
-  return {accepted:true,message:`You move carefully toward ${"name" in target?target.name:"your destination"}, keeping your attention on the surroundings.`,prompt:"You have closed some of the distance. Continue approaching or describe another action.",state:s};
+  return {accepted:true,message:`You move carefully toward ${target.name}, keeping your attention on the surroundings.`,prompt:"You have closed some of the distance. Continue approaching or describe another action.",state:s};
  }
  if(/move|walk|run|sneak|step/.test(t)&&/north|south|east|west|forward|backward|back/.test(t)){
   const step=/run/.test(t)?2.0:1.1
