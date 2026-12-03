@@ -135,7 +135,8 @@ const TYPO_NAMES = ['derren', 'bramble', 'mara', 'tomas', 'winch', 'quarry']
 const TYPO_VERBS = ['approach', 'investigate', 'examine', 'inspect', 'question', 'greet', 'travel', 'repair', 'descend', 'search', 'study', 'observe', 'follow', 'listen', 'shout', 'climb', 'throw', 'talk', 'tell', 'rest', 'sleep', 'wait', 'attack', 'threaten', 'apologize', 'offer', 'return', 'insert', 'unlock', 'enter', 'help', 'walk', 'move', 'head', 'leave', 'take', 'give', 'open', 'look', 'check', 'read', 'push', 'pull', 'turn', 'stay', 'heal', 'mend', 'cast', 'strike', 'defend', 'brace', 'dodge', 'flee', 'retreat', 'surrender', 'negotiate', 'parley', 'stab', 'swing', 'punch', 'kick', 'charge', 'block', 'parry', 'distract', 'feint', 'yield', 'truce', 'pick']
 const TYPO_KNOWN = new Set([...TYPO_NAMES, ...TYPO_VERBS,
   'the', 'and', 'with', 'into', 'from', 'your', 'yours', 'what', 'where', 'when', 'about', 'over', 'under', 'down', 'back', 'here', 'there', 'this', 'that', 'have', 'been', 'will', 'would', 'could', 'should', 'again', 'still', 'quite', 'something', 'someone', 'anything', 'nothing', 'myself', 'them', 'then', 'than', 'just', 'very', 'some',
-  'road', 'track', 'grass', 'tree', 'trees', 'pine', 'pines', 'light', 'lights', 'glow', 'lantern', 'shack', 'door', 'stone', 'stones', 'rock', 'rocks', 'scarf', 'blue', 'glass', 'altar', 'rune', 'drag', 'mark', 'marks', 'twig', 'snap', 'sound', 'noise', 'quiet', 'around', 'behind', 'toward', 'towards', 'before', 'after', 'while', 'their', 'they', 'bush', 'keeper', 'guard', 'woman', 'person', 'brother', 'stranger', 'traveler', 'forest', 'night', 'water', 'food', 'knife', 'dagger', 'sword', 'shield', 'spell', 'magic', 'using', 'used', 'make', 'made'])
+  'road', 'track', 'grass', 'tree', 'trees', 'pine', 'pines', 'light', 'lights', 'glow', 'lantern', 'shack', 'door', 'stone', 'stones', 'rock', 'rocks', 'scarf', 'blue', 'glass', 'altar', 'rune', 'drag', 'mark', 'marks', 'twig', 'snap', 'sound', 'noise', 'quiet', 'around', 'behind', 'toward', 'towards', 'before', 'after', 'while', 'their', 'they', 'bush', 'keeper', 'guard', 'woman', 'person', 'brother', 'stranger', 'traveler', 'forest', 'night', 'water', 'food', 'knife', 'dagger', 'sword', 'shield', 'spell', 'magic', 'using', 'used', 'make', 'made',
+  'sing', 'cook', 'wake', 'lead', 'wave', 'hide', 'knock', 'whistle', 'pray', 'dance', 'laugh', 'whisper', 'smell', 'taste', 'jump', 'crawl', 'peek', 'build', 'swim', 'point', 'follow', 'descend', 'enter', 'sign', 'song', 'tune', 'fire', 'knot', 'rope', 'dirt', 'across', 'spellbook', 'sit', 'throw'])
 const correctCommonTypos = (text: string): string => text.replace(/[a-z]+/g, token => {
   if (token.length < 4 || TYPO_KNOWN.has(token)) return token
   const candidates = token.length >= 5 ? [...TYPO_NAMES, ...TYPO_VERBS] : TYPO_VERBS
@@ -149,6 +150,47 @@ const correctCommonTypos = (text: string): string => text.replace(/[a-z]+/g, tok
   return best && bestDist <= limit && bestDist < secondDist ? best : token
 })
 
+/** Every word the engine can honestly respond to: the typo-correction
+ * vocabulary, the verb/name lists, the live entity registry, and the
+ * general-action layer's verbs and scenery nouns. When the intent
+ * parser finds no action AND the input carries a word outside this
+ * vocabulary, the input is gibberish to the engine — it gets one clean
+ * "I don't understand" rejection instead of leaking into whichever
+ * story branch happens to match a noun it contains (the "xyzzy the
+ * bush" bug, where a nonsense verb produced an NPC's deflection). */
+const GIBBERISH_EXTRA = new Set([
+  'descend', 'lower', 'passage', 'below', 'eat', 'drink', 'sit', 'throw', 'toss', 'hurl', 'fling',
+  'sing', 'cook', 'wake', 'lead', 'wave', 'hide', 'dig', 'knock', 'whistle', 'pray', 'dance', 'laugh',
+  'whisper', 'smell', 'sniff', 'taste', 'jump', 'leap', 'crawl', 'peek', 'peer', 'build', 'swim',
+  'point', 'tie', 'cut', 'break', 'snap', 'sign', 'song', 'tune', 'verse', 'fire', 'knot', 'rope',
+  'dirt', 'earth', 'soil', 'air', 'log', 'branch', 'wood', 'across', 'spellbook', 'book', 'page',
+  'meal', 'guard', 'watch', 'cover', 'duty', 'post', 'stand', 'standing', 'keep', 'keeping',
+  'on', 'a', 'an', 'to', 'of', 'at', 'in', 'my', 'me', 'you', 'it', 'its', 'this', 'that', 'am', 'is',
+  'are', 'was', 'were', 'be', 'been', 'do', 'does', 'did', 'let', 'own', 'other', 'another', 'each',
+  'every', 'both', 'few', 'more', 'most', 'much', 'many', 'please', 'thanks', 'yes', 'ok', 'okay',
+  'hi', 'hey', 'well', 'now', 'here', 'there', 'again', 'still', 'just', 'very', 'quite', 'off',
+  'out', 'onto', 'upon', 'between', 'through', 'during', 'until', 'near', 'nearby', 'beside',
+  'front', 'loudly', 'softly', 'quietly', 'slowly', 'quickly', 'hard', 'fast', 'forth', 'away',
+  'ground', 'floor', 'wall', 'walls', 'corner', 'edge', 'sky', 'sun', 'moon', 'star', 'stars',
+  'cloud', 'clouds', 'rain', 'snow', 'wind', 'hill', 'hills', 'mountain', 'valley', 'bridge',
+  'river', 'lake', 'pond', 'field', 'fields', 'meadow', 'garden', 'yard', 'fence', 'gate',
+  'top', 'bottom', 'side', 'end', 'way', 'thing', 'things', 'something', 'anything', 'nothing',
+  'someone', 'anyone', 'everyone', 'nobody', 'one', 'two', 'three', 'first', 'last', 'next',
+  'close', 'closed', 'shut', 'stick', 'sticks', 'waterskin', 'flask', 'bottle', 'clearing',
+  'fallen', 'cry', 'weep', 'hunger', 'hungry', 'thirst', 'thirsty', 'tired', 'wound', 'wounds',
+  'blood', 'hand', 'hands', 'foot', 'feet', 'head', 'eye', 'eyes', 'ear', 'ears', 'mouth',
+  'arm', 'arms', 'leg', 'legs', 'back', 'chest', 'shoulder', 'shoulders', 'knee', 'knees',
+])
+const gibberishVocab = (s: GameState): Set<string> => {
+  const vocab = new Set<string>([...TYPO_KNOWN, ...TYPO_VERBS, ...TYPO_NAMES, ...GIBBERISH_EXTRA])
+  for (const entity of getIntentWorldEntities(s)) {
+    for (const word of [entity.name, ...entity.aliases].flatMap(part => part.toLowerCase().split(/[^a-z0-9]+/))) {
+      if (word) vocab.add(word)
+    }
+  }
+  return vocab
+}
+
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
@@ -156,6 +198,34 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  if(personalItem)inventory.push(personalItem);
  return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,creatures:[{id:"quarry-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
+/** Examinable scenery and the scenes it actually exists in. Examining
+ * something that belongs to another scene gets a truthful "not here"
+ * answer naming where it is — never another scene's description text
+ * (the stale-output bug: examining the drag marks at the quarry used to
+ * print the clearing's look-around text). `carried` exempts items the
+ * player is holding, which are legitimately examinable anywhere. */
+const SCENERY_INDEX: Array<{ pattern: RegExp; scenes: string[]; carried?: string; absent: string }> = [
+  { pattern: /drag marks?/, scenes: ['clearing', 'road'], absent: "There are no drag marks here. The ones you saw score the ground back in the clearing, where the old road passes the shack." },
+  { pattern: /\bpit\b/, scenes: ['quarry'], absent: "There is no pit here. The quarry pit, with its benches of cut stone, is at the Old Quarry beyond the pine ridge." },
+  { pattern: /pillars?/, scenes: ['quarry'], absent: "There are no broken pillars here. The pillars stand at the Old Quarry, where the strange lights drift between them." },
+  { pattern: /winch/, scenes: ['quarry'], absent: "There is no winch here. The old winch stands beside the quarry's north wall." },
+  { pattern: /scarf|blue cloth/, scenes: ['quarry'], carried: 'blue scarf', absent: "There is no blue scarf here. The one you heard about lies near the edge of the quarry pit." },
+  { pattern: /scratched|writing|footprints/, scenes: ['lower-passage'], absent: "There is no scratched writing or trail of footprints here. The ones you mean are in the lower passage beneath the quarry." },
+  { pattern: /altar/, scenes: ['deep-chamber'], carried: 'ancient stone tablet', absent: "There is no altar here. The stone altar stands in the chamber beyond the sealed door, deep beneath the quarry." },
+  { pattern: /rune door|stone door|sealed door/, scenes: ['lower-passage', 'deep-chamber'], absent: "The sealed stone door is not here — it stands at the far end of the lower passage, beneath the quarry." },
+  { pattern: /shack|house/, scenes: ['clearing', 'road'], absent: "The shack is not here. It stands back in the clearing, its crooked door hanging beside the old road." },
+  { pattern: /lantern/, scenes: ['clearing', 'road'], absent: "No lantern burns here. The lantern glow you saw belongs to the Eastbound Track, where Mara keeps her watch." },
+  { pattern: /\bgrass\b/, scenes: ['clearing', 'road'], absent: "No long grass grows here — only gravel and stone underfoot. The grass you mean waves along the old road, back toward the clearing." },
+  { pattern: /trees?|pines?|forest|tree line/, scenes: ['clearing', 'road', 'quarry'], absent: "No trees grow down here. The pines crowd the surface — the clearing, the track, and the rim of the quarry above you." },
+]
+/** Speech requires a speech verb; a bare gesture at an NPC (wave,
+ * point, whisper) is not a conversation opener and must not route into
+ * the dialogue branches, which would answer a wave with an
+ * introduction. The general-action layer handles gestures instead. */
+const gestureOnly = (t: string): boolean =>
+  /\bwave\b|\bpoint\b|\bwhisper\b/.test(t) &&
+  !/talk|speak|ask|tell|question|greet|hello|hail|chat|converse|\bsay\b|apologize|threaten|offer/.test(t)
+
 function resolveScenarioCore(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(input.toLowerCase());
  if(!input)return reject(s,"Write what your character attempts before submitting.");
@@ -168,6 +238,18 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   return reject(s,`${intentNpc.name} is dead. The dead can't answer, trade, or fight — that ended when they fell.`);
  }
  if(s.combat)return resolveCombatTurn(s,t);
+ if(intent.action==="unknown"){
+  const vocab=gibberishVocab(s)
+  const unknownToken=t.split(/[^a-z0-9]+/).filter(token=>token.length>=3).find(token=>!vocab.has(token))
+  if(unknownToken)return reject(s,`I don't understand that — I couldn't work out a concrete action from it, and "${unknownToken}" isn't something your character can do here. Try one clear attempt — look around, approach someone by name, question the bush, check your gear, rest, or head down the road.`)
+ }
+ if(/\bread\b/.test(t)&&!/notebook|letter|writing|inscription|tablet|scratched|altar|field note|rune|door/.test(t)){
+  if(/spellbook|spell book/.test(t)){
+   if(!s.player.inventory.includes("spellbook"))return reject(s,"You don't carry a spellbook — your training never put one in your hands.")
+   return {accepted:true,message:"You open your spellbook and page through it in the fading light. One spell is marked as truly learned — the small mending phrase. The rest is still a master's notes you can't yet work: wards, sparks, a weather charm, all beyond you for now.",prompt:"The book holds no more than you already knew. What do you do?",state:s}
+  }
+  return reject(s,"There's nothing here for you to read — no sign, no posted notice, no loose page. The only writing this place holds is cut into stone, deeper in.")
+ }
  if(/regenerat|regrow|restore.*arm|limb.*spell/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You don't know a regeneration spell. Your current training gives you no way to regrow a lost limb.");return reject(s,"Minor magic can close small wounds, not regrow a limb. You would need rare, advanced healing magic.");}
  if(/cast|spell|magic|enchant/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You have no magical training or known spells.");if(/heal|mend|close.*wound/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+2);s.time="LATE DUSK";add(s,"used_minor_healing");return {accepted:true,message:"You press a trembling hand to the scrape and whisper the small mending phrase from your lessons. A faint warmth closes the shallow wound. The magic leaves you tired, but steadier.",prompt:"The clearing is quiet again. The bush watches you carefully. What do you do next?",state:s};}return reject(s,"You know only basic mending magic. No other spell is established in your spellbook.");}
  if(/shield|block|parry|deflect/.test(t)){if(!s.player.inventory.includes("wooden shield"))return reject(s,"You don't have a shield. You can still dodge, retreat, or use something you are carrying.");s.time="LATE DUSK";return {accepted:true,message:"You bring the wooden shield up. Its worn rim catches the light as you settle your footing. There is no attacker here yet, but the stance is solid and ready.",prompt:"The bush tilts toward the tree line. Something rustles beyond the broken fence. How do you respond?",state:s};}
@@ -230,6 +312,14 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  }
  if(s.scene==="quarry"&&s.flags.includes("winch_repaired")&&/descend|lower passage|go below|enter the passage/.test(t)){s.player.location="The Lower Passage";s.scene="lower-passage";s.player.x=0;s.player.z=3;add(s,"entered_lower_passage");recordWorldEvent(s,"You descended into the lower passage beneath the quarry.");return {accepted:true,message:"You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Blue veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.",prompt:"The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?",state:s};}
  if(/travel|head|walk|go|follow|take/.test(t)&&/quarry|stone pit/.test(t)){if(s.scene==="quarry")return {accepted:true,message:"You are already at the Old Quarry. Broken pillars ring the pit, gravel shifts under your boots, and the strange lights drift where they will.",prompt:"What do you investigate here?",state:s};s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;s.time="NIGHT";add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"The track climbs through the pines and opens onto a wide, abandoned quarry. Strange lights drift between the broken stone pillars. Something blue lies near the edge of the pit.",prompt:"The quarry is quiet except for a faint ringing beneath the stones. What do you investigate?",state:s};}
+ if(/\bfollow\b/.test(t)&&/mara|derren|bramble|traveler|keeper|bush|quarryman/.test(t)){
+  const targetId=/derren|keeper|quarryman/.test(t)?"derren-holt":/bramble|bush/.test(t)?"old-bramble":"mara-venn"
+  const npc=s.npcs.find(person=>person.id===targetId)
+  if(!npc||!(NPC_SCENES[npc.id]??[]).includes(s.scene))return reject(s,`${npc?.name??"That person"} isn't here to follow — nobody by that description shares this place with you right now.`)
+  if(targetId==="old-bramble")return {accepted:true,message:"You fall in behind Old Bramble and wait. Nothing happens. Bramble is a bush; its whole journey is the yard of earth its roots can reach. “Were you expecting a procession?” it asks.",prompt:"What do you do?",state:s}
+  passWorldTime(s,4)
+  return {accepted:true,message:`You fall in a few paces behind ${npc.name}, matching step without crowding. ${targetId==="mara-venn"?"She glances back once — checking whether you're following her or just sharing the road — and, deciding it's the road, lets you be.":"He checks over his shoulder once, weighs you, and goes back to his rounds without a word."} For now, the way you're both walking is the same way.`,prompt:"What do you do?",state:s}
+ }
  if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
@@ -249,7 +339,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   changeNpcRelationship(s,"mara-venn","derren-holt",1,"Learned that Derren confirmed Tomas entered the lower passage.")
   return {accepted:true,message:"Mara looks toward the quarry ridge. “Derren told you what he saw? He can be difficult, but he watches that place more closely than anyone. If he says Tomas went below, I believe him.”",prompt:"Mara's opinion of Derren has warmed. What do you do next?",state:s}
  }
- if(/derren|keeper|guard|quarryman/.test(t)){
+ if((/derren|keeper|quarryman/.test(t)||(/\bguard\b/.test(t)&&/talk|speak|ask|tell|greet|hello|question|approach|threaten|apologize|help|offer|follow|meet/.test(t)))&&!gestureOnly(t)){
   if(s.scene!=="quarry")return reject(s,"Derren Holt is too far away to talk to — he keeps the Old Quarry, beyond the pine ridge, and you haven't reached his post yet. Travel there first (try \"travel to the quarry\"), then approach Derren at the quarry entrance.")
   const npc=s.npcs.find(n=>n.id==="derren-holt")
   if(!npc)return reject(s,"The quarry keeper is nowhere to be found.")
@@ -326,15 +416,28 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   return {accepted:true,message:"You stay quiet and perfectly still, listening. Leaves shift, an owl calls once, and then the night closes over the sound. Nothing comes into the clearing \u2014 but you are sure something was out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
  }
  if(/look|inspect|examine|investigate|study|observe|peer|search/.test(t)){
+  for(const entry of SCENERY_INDEX){
+   if(entry.pattern.test(t)&&!entry.scenes.includes(s.scene)&&!(entry.carried&&s.player.inventory.includes(entry.carried)))return {accepted:true,message:entry.absent,prompt:"What do you do?",state:s}
+  }
   if(/drag marks|drag mark/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You crouch by the drag marks and study them properly. Two deep, parallel grooves run from the road toward the tree line, close enough together for a stretcher or a sledge, with the grass pressed flat and smooth between them. The cut edges are still crumbling \u2014 whatever was dragged this way passed recently, and it was heavy.",prompt:"The marks end at the tree line. What do you do?",state:s}
   if(/lantern/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You shade your eyes and study the lantern glow. It burns far down the descending branch of the track, bobbing gently now and then \u2014 someone is holding it, or has hung it where the road forks. It does not come any closer while you watch.",prompt:"The lantern is a long walk down the track. What do you do?",state:s}
   if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides \u2014 one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}
   if(/trees?|pines?|tree line|forest/.test(t)&&["clearing","road","quarry"].includes(s.scene))return {accepted:true,message:"The pines stand close and dark, their trunks scarred where carts once scraped past. Nothing moves among them that you can see, but the birds have gone quiet in that direction, and the shadows under the lowest branches are very deep.",prompt:"What do you do?",state:s}
   if(/grass/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The long grass moves in a low wind, silvering where it bends. Near the drag marks it lies pressed flat in a long, smooth sweep, as if something heavy slid over it. Everywhere else it springs back, hiding whatever passed.",prompt:"What do you do?",state:s}
   if(/\bpit\b/.test(t)&&s.scene==="quarry")return {accepted:true,message:"You look over the quarry pit. Benches of cut stone step down into shadow, and loose gravel slopes toward a floor littered with broken pillars. Near the edge, the gravel is scuffed where something blue once lay.",prompt:"What do you investigate in the quarry?",state:s}
+  if(/\bsearch\b/.test(t)){
+   if(/shack|door|house/.test(t)){
+    if(Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"search it"))
+    return {accepted:true,message:"You search the shack properly, board by board: bare floorboards, leaf litter drifted against the walls, a cold hearth full of old ash, mouse sign in the corners. Whoever sheltered here left nothing behind — no pack, no tools, no sign of Tomas.",prompt:"The shack is empty. What do you do?",state:s}
+   }
+   if(s.scene==="quarry")return {accepted:true,message:`You search the quarry bench by bench, sifting gravel and checking the lee of every pillar. Loose stone, pillar dust, old tool-scored rock — nothing hidden and nothing buried.${s.flags.includes("found_blue_scarf")?"":" Near the pit's edge, the gravel is scuffed where something blue lies."}`,prompt:"What do you do?",state:s}
+   if(s.scene==="lower-passage")return {accepted:true,message:"You search the passage floor and walls by touch and by what light there is. Fresh footprints in the dust, the scratched writing beside them — and nothing else the passage is keeping. Whatever passed here traveled light.",prompt:"What do you do?",state:s}
+   if(s.scene==="deep-chamber")return {accepted:true,message:"You search the chamber slowly, circling the altar. Crystal veins, fallen grit, the altar itself — the room holds nothing it hasn't already shown you.",prompt:"What do you do?",state:s}
+   return {accepted:true,message:"You search the ground around you in a slow spiral, parting the grass and turning the leaf litter. Drag marks, old wagon ruts, your own footprints — and nothing dropped, buried, or hidden that this place hasn't already shown you.",prompt:"What do you do?",state:s}
+  }
  }
  if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));return {accepted:true,message:"You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.",prompt:"The drag marks lead toward the tree line. What do you inspect or investigate first?",state:s};}
- if(/mara|traveler|stranger|woman|person|brother/.test(t)){
+ if(/mara|traveler|stranger|woman|person|brother/.test(t)&&!gestureOnly(t)){
   const npc=s.npcs.find(n=>n.id==="mara-venn")
   if(!npc)return reject(s,"There is no traveler here.")
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,tooFarMessage(s,"Mara Venn",npc.x,npc.z,"hear you","Look for her lantern beside the eastbound track."))
@@ -348,12 +451,16 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);const tier=standingTier(standingOf(s,"roadfolk"));const intro=tier==="friendly"||tier==="trusted"?"The traveler glances up from the lantern and her expression eases. “Mara Venn. Word on the road says you help people — I hope it's true. I'm looking for my brother. He was last seen somewhere beyond the pines.”":tier==="hostile"||tier==="wary"?"The traveler glances up from the lantern and angles it between you like a shield. “Mara Venn. I've heard how you treat people on this road. I'm looking for my brother — and no, I don't expect help from the likes of you.”":"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines.” She studies you for a moment, weighing whether to trust you.";return {accepted:true,message:intro,prompt:"What do you say or ask Mara?",state:s};}
   const maraTier=standingTier(standingOf(s,"roadfolk"));const maraClosing=maraTier==="friendly"||maraTier==="trusted"?"Mara turns the lantern toward you, glad of the company. “I'm still looking for Tomas. If you've found something, say it — I trust your word.”":maraTier==="hostile"||maraTier==="wary"?"Mara keeps the lantern between you and her. “I'm still looking for Tomas. Say what you came to say, and keep your distance.”":"Mara turns the lantern slightly, studying you. “I'm still looking for Tomas. If you have something useful, say it plainly.”";return {accepted:true,message:maraClosing,prompt:"Ask about her brother, offer help, or leave her to her search.",state:s};
  }
- if(/talk|ask|say|tell|question|greet|hello|hail|bush/.test(t)){
+ if(/talk|ask|say|tell|question|greet|hello|hail|bush/.test(t)&&!gestureOnly(t)){
   const bush=s.npcs.find(n=>n.id==="old-bramble")
   if(!bush)return reject(s,"There is no one here to answer.")
   if(Math.hypot(s.player.x-bush.x,s.player.z-bush.z)>2.1)return reject(s,tooFarMessage(s,"Old Bramble",bush.x,bush.z,"speak with","It watches from beside the old road."))
   if(/drag|tracks|shack|what happened|road|people/.test(t)){const firstClue=!s.flags.includes("bramble_drag_marks_clue");add(s,"bramble_drag_marks_clue");hearRumor(s,RUMOR_CATALOG["bramble-three-figures"]);if(firstClue)bush.memories.push("Shared what it heard near the old road.");const note=firstClue?changeFactionStanding(s,"old-road",1,"you stopped to listen to what the old road remembers"):null;recordWorldEvent(s,"Old Bramble described three figures near the quarry before the rain.");return {accepted:true,message:withStandingNote("The bush's branches creak. “Three people came through before the rain. Two carried a stretcher. The third kept looking back toward the quarry. None of them had the decency to say hello.”",note),prompt:"The quarry has come up twice now. What do you want to investigate?",state:s};}
   if(!s.flags.includes("met_bramble")){add(s,"met_bramble");bush.trust+=1;bush.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The bush rustles, its little eyes narrowing. “Old Bramble. Since you're asking, yes, I can talk. No, I don't know why I'm a bush. And please stop staring at my leaves.”",prompt:"What do you ask Old Bramble?",state:s};}
+  if(/quarry|figures|stretcher|carried/.test(t)){
+   if(!s.flags.includes("bramble_drag_marks_clue")){add(s,"bramble_drag_marks_clue");hearRumor(s,RUMOR_CATALOG["bramble-three-figures"]);bush.memories.push("Shared what it heard near the old road.");const note=changeFactionStanding(s,"old-road",1,"you stopped to listen to what the old road remembers");recordWorldEvent(s,"Old Bramble described three figures near the quarry before the rain.");return {accepted:true,message:withStandingNote("The bush's branches creak as it turns toward the ridge. “The quarry? I see what passes, and before the rain three people came through. Two carried a stretcher. The third kept looking back toward the quarry, like it owed him something — or he owed it. The lights were burning up there that night, same as they burn now.”",note),prompt:"The quarry has come up twice now. What do you want to investigate?",state:s};}
+   return {accepted:true,message:"Old Bramble's branches sway toward the ridge. “Told you what I saw, and I'll tell it again plainly. Three figures, a stretcher between two of them, and the third forever looking back at the quarry. Whatever they carried up there, they didn't carry it back down — the drag marks by the road are the end of that story that I know. Roots don't wander, and neither does my gossip.”",prompt:"The quarry keeps coming up. What do you investigate?",state:s};
+  }
   if(standingOf(s,"old-road")>=1&&!s.rumors.some(rumor=>rumor.id==="bramble-keepers-cache")){hearRumor(s,RUMOR_CATALOG["bramble-keepers-cache"]);bush.memories.push("Trusted the player with the keepers' cache rumor.");recordWorldEvent(s,"Old Bramble shared a rumor it only tells those the old road favors.");return {accepted:true,message:"Old Bramble rustles closer, lowering its voice as much as a bush can. “You've listened to the road, so I'll tell you something I don't tell every passerby. The old keepers sealed a supply cache beneath the milestone east of this clearing, before the road was abandoned. Nobody ever came back for it. Mind you — that's a bush's memory, not a promise.”",prompt:"A new rumor is recorded in your journal. What do you ask Old Bramble?",state:s};}
   return {accepted:true,message:"Old Bramble shifts its branches. “If you're going to stand there, at least ask something useful.”",prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
  }
@@ -463,6 +570,13 @@ function resolveGenericAction(s: GameState, t: string): Resolution | null {
       passWorldTime(s, 3)
       return accept('You throw your blade underhand at a dead pine. It sticks, quivering, in the bark. You walk over, work it free, and wipe the sap on your sleeve before sheathing it.', 'What do you do?')
     }
+    if (/\b(it|that)\b/.test(t)) {
+      const carried = s.player.inventory.find(item => ['smooth stone', 'sturdy stick', 'pinecone'].includes(item))
+      if (!carried) return reject(s, "You aren't carrying anything you can throw — pick up a rock or a stick first, if you want something in hand to throw.")
+      s.player.inventory = s.player.inventory.filter(item => item !== carried)
+      passWorldTime(s, 3)
+      return accept(`You throw the ${carried} out across the open ground. It clatters once, twice, and is still — gone from your pack, if not from the world.`, 'What do you do?')
+    }
     return null
   }
   if (/pick up|\btake\b|grab|collect|pocket/.test(t) && /rock|stone|pebble|stick|pinecone/.test(t)) {
@@ -475,6 +589,171 @@ function resolveGenericAction(s: GameState, t: string): Resolution | null {
   if (/\bsit\b|\bsitting\b/.test(t)) {
     passWorldTime(s, 4)
     return accept('You sit down where you are, resting your arms on your knees, and take a minute to simply be in this place. The world does not object.', 'What do you do?')
+  }
+  /* ---- Verb coverage round: everyday actions a player naturally
+   * types. Each resolves honestly from world state — flavor and real
+   * physics only, never invented items, places, or information. ---- */
+  if (/\bsneak\b|\bcreep\b/.test(t)) {
+    passWorldTime(s, 4)
+    const brambleNear = s.scene === 'clearing' || s.scene === 'road'
+    return accept(`You drop low and pick your way quietly, keeping to the grass and the shadow side of the trees, making less noise than the wind does.${brambleNear ? ' Old Bramble\u2019s leaves rustle as you pass. You can sneak past many things; a bush that watches the road for a living is not one of them.' : ''}`, 'What do you do?')
+  }
+  if (/\bhide\b|duck behind|take cover/.test(t)) {
+    if (s.scene === 'lower-passage' || s.scene === 'deep-chamber') return reject(s, 'There is nothing down here to hide behind but open stone and crystal — no cover, no shadow deep enough. Hiding isn\u2019t an option in the passage.')
+    passWorldTime(s, 3)
+    const cover = s.scene === 'quarry' ? 'a broken pillar, crouching in its lee where the gravel is deep' : /shack/.test(t) ? 'the shack, pressing your back to its least-rotten wall' : 'the thickest pine you can reach, settling into the shadow of its trunk'
+    return accept(`You hide behind ${cover}. From here you can watch without being watched — for as long as you care to hold still. Nothing finds you, because nothing is looking.`, 'What do you do from cover?')
+  }
+  if (/\brun\b/.test(t)) {
+    passWorldTime(s, 3)
+    return accept('You run — a short, hard burst along the open ground, arms pumping, breath sawing — and pull up after a stone\u2019s throw, chest heaving. The place hasn\u2019t changed. You have, briefly.', 'What do you do, once your breath is back?')
+  }
+  if (/\bknock\b/.test(t)) {
+    if (s.scene === 'clearing' || s.scene === 'road') {
+      passWorldTime(s, 2)
+      return accept('You knock on the shack\u2019s crooked door — three hollow raps that come back at you off bare boards. No answer. No shuffle of feet, no voice. Nobody lives here, and nobody has for a long while.', 'What do you do?')
+    }
+    if (s.scene === 'quarry') return accept('You knock on the nearest pillar. The sound comes back thin and faintly ringing, the way Derren said the stones do. Nothing answers it.', 'What do you do?')
+    return accept('You knock on the stone beside you. The sound is flat and dead, swallowed by the dark. Nothing stirs in answer.', 'What do you do?')
+  }
+  if (/\b(push|pull|open|close|shut)\b/.test(t) && /\bdoor\b/.test(t) && !/rune|stone gate|sealed/.test(t)) {
+    if (s.scene !== 'clearing' && s.scene !== 'road') return reject(s, 'There\u2019s no door here to work on — this place is open ground, stone, and dark. The only door you\u2019ve seen hangs on the shack, back in the clearing.')
+    if (Math.hypot(s.player.x + 4.1, s.player.z + 1.8) > 2.8) return reject(s, tooFarMessage(s, 'The shack', -4.1, -1.8, 'work its door'))
+    if (/\bopen\b|\bpull\b/.test(t)) return accept('You pull the shack\u2019s crooked door open on one complaining hinge. Inside: bare floorboards, leaf litter drifted in the corners, a cold hearth, and stale air that hasn\u2019t moved in seasons. Nothing is stored here, and nothing is hiding.', 'What do you do?')
+    if (/\bclose\b|\bshut\b/.test(t)) return accept('You pull the shack\u2019s door to. It hangs crooked in its frame and won\u2019t sit true — a thumb\u2019s width of gap stays open no matter how you lean on it, sighing cold air.', 'What do you do?')
+    return accept('You push the shack\u2019s door. It swings inward a hand\u2019s width on its one good hinge, creaking, and settles back with a sigh of stale air. The shack beyond it is bare and long abandoned.', 'What do you do?')
+  }
+  if (/\bpush\b|\bpull\b/.test(t)) {
+    if (/stone|rock|boulder|pillar/.test(t)) return accept('You set your shoulder to the stone and heave. It shifts perhaps a finger\u2019s width, gravel crunching under it, and settles exactly where it has always been. These stones were placed by people with levers, ropes, and time — not by one pair of hands.', 'What do you do?')
+    return reject(s, 'Push or pull what? Around here, the things that would move are the shack\u2019s door and loose stones — name one.')
+  }
+  if (/\bwave\b/.test(t)) {
+    passWorldTime(s, 2)
+    const near = npcsInScene(s).sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0]
+    if (!near) return accept('You raise a hand and wave at the empty place. The gesture goes nowhere and greets no one, but it costs nothing.', 'What do you do?')
+    const line = near.id === 'old-bramble' ? 'Old Bramble rustles a cluster of leaves back at you — a bush\u2019s wave, stiff and leafy, but unmistakably returned.'
+      : near.id === 'mara-venn' ? 'Down the way, Mara Venn lifts one hand in answer — brief, wary, but an answer.'
+      : 'Derren Holt gives you the shortest of nods, which from him is practically a parade.'
+    return accept(`You wave toward ${near.name}. ${line}`, 'What do you do?')
+  }
+  if (/\bpoint\b/.test(t)) {
+    const near = npcsInScene(s).sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0]
+    if (near) return accept(`You point — arm out, finger leveled — in ${near.name}\u2019s direction. ${near.id === 'old-bramble' ? 'Old Bramble follows the line of it with its little eyes. \u201cYes. That\u2019s me. Very observant.\u201d' : `${near.name} glances where you\u2019re pointing, then back at you, waiting for the part where you say what about it.`}`, 'What do you do?')
+    return accept('You point out across the empty ground. There is no one here to follow the gesture, so it stays between you and the landscape.', 'What do you do?')
+  }
+  if (/\bwhisper\b/.test(t)) {
+    const near = npcsInScene(s).filter(npc => Math.hypot(npc.x - s.player.x, npc.z - s.player.z) <= 3.2).sort((a, b) => Math.hypot(a.x - s.player.x, a.z - s.player.z) - Math.hypot(b.x - s.player.x, b.z - s.player.z))[0]
+    if (near) return accept(`You lean in and whisper to ${near.name}. ${near.id === 'old-bramble' ? '\u201cBushes hear everything whispered near them,\u201d Old Bramble murmurs back. \u201cIt\u2019s the one advantage of leaves.\u201d' : 'They tilt their head to catch it, and whatever you said stays between the two of you and the quiet.'}`, 'What do you do?')
+    return accept('You whisper it under your breath, to no one. The words come out smaller than they felt inside your head, and the place gives them back as silence.', 'What do you do?')
+  }
+  if (/\bdig\b/.test(t)) {
+    if (s.scene === 'lower-passage' || s.scene === 'deep-chamber') return reject(s, 'The floor down here is solid stone and crystal. Digging would take tools, hours, and a reason — you have none of the three to spare.')
+    passWorldTime(s, 6)
+    return accept(s.scene === 'quarry'
+      ? 'You dig into the quarry gravel with your hands, scooping and sifting. You turn up smaller gravel, a rusted nail bent double, and cold dust all the way down. Whatever this pit is hiding, it isn\u2019t buried in the loose stone.'
+      : 'You dig into the topsoil by the roadside, turning over a square of earth with your hands. Roots, a stone, cold dirt, one indignant beetle — and nothing else. Whatever was dragged through here wasn\u2019t buried here.', 'What do you do?')
+  }
+  if (/\bcut\b/.test(t)) {
+    const story = [/scarf/, /portrait/, /debt marker/, /notebook/, /sealed letter/, /fragment/, /tablet/, /field note/].find(pattern => pattern.test(t))
+    if (story) return reject(s, 'You could cut it — the blade would go through easily enough. But it matters too much to be carved up on a whim, and some damage can\u2019t be undone. You leave it whole.')
+    if (/branch|wood|grass|bush|pine|stick|sapling/.test(t)) {
+      const blade = s.player.inventory.find(item => /knife|dagger|sword/.test(item))
+      if (!blade) return reject(s, 'You have nothing to cut with — no blade in your pack. Sawing at wood with your hands would only cost you skin.')
+      passWorldTime(s, 4)
+      if (!s.player.inventory.includes('sturdy stick')) { s.player.inventory.push('sturdy stick'); return accept(`You pick a straight green branch and work it free with your ${blade}, trimming the side shoots as you go. It makes a sturdy stick — not a weapon, exactly, but not nothing.`, 'What do you do?') }
+      return accept(`You trim another branch with your ${blade} and toss the green wood aside — you already carry a stick as good as this one.`, 'What do you do?')
+    }
+    return reject(s, 'Cut what? There\u2019s branch wood and grass here that would take a blade — name something.')
+  }
+  if (/\btie\b/.test(t)) {
+    return reject(s, s.scene === 'quarry'
+      ? 'You have no rope or cord of your own to tie with. The only rope here is on the winch, and it\u2019s fixed fast to the mechanism — it isn\u2019t going anywhere, and neither is anything tied with it.'
+      : 'You have no rope, cord, or strap of your own to tie with — nothing in your pack would serve, and there\u2019s none lying about here.')
+  }
+  if (/\bbreak\b/.test(t)) {
+    if (/stick|branch|twig|wood/.test(t)) { passWorldTime(s, 2); return accept('You take a dead branch across your knee and snap it — a clean, dry crack that echoes once. Two pieces of firewood-sized wood, and a small feeling of accomplishment.', 'What do you do?') }
+    if (/stone|rock|winch|door|pillar/.test(t)) return reject(s, 'That won\u2019t break — not for bare hands and a small blade. Stone, iron-bound wood, and old mechanisms were all built to outlast exactly this kind of enthusiasm.')
+    return reject(s, 'Break what? A dead branch would snap happily enough. Stone and ironwork won\u2019t — name something breakable.')
+  }
+  if (/\bsmell\b|\bsniff\b/.test(t)) {
+    if (/scarf/.test(t) && s.player.inventory.includes('blue scarf')) return accept('You hold the blue scarf to your face and breathe in: pale quarry dust, cold stone, and underneath it a faint trace of woodsmoke and pine soap — a person, not so long gone.', 'What do you do?')
+    const scent = s.scene === 'quarry' ? 'cold stone dust, iron, and the faint mineral tang that hangs over the pit — like the air before a storm, held still'
+      : s.scene === 'lower-passage' || s.scene === 'deep-chamber' ? 'wet stone, mineral cold, and a faint sharpness like struck flint'
+      : 'pine resin, damp grass, old woodsmoke from a hearth that\u2019s been cold for seasons, and rain that hasn\u2019t fallen yet'
+    return accept(`You stop and breathe the place in properly: ${scent}. Smell tells the truth here — nothing is burning, nothing is rotting, and nothing is closer than it should be.`, 'What do you do?')
+  }
+  if (/\btaste\b/.test(t)) {
+    return reject(s, 'You decide against tasting that. Nothing here is food, and the dust, stone, and roots of this place would tell you nothing worth the mouthful. The only thing you carry that\u2019s fit to taste is the water in your waterskin.')
+  }
+  if (/\bwhistle\b/.test(t)) {
+    passWorldTime(s, 2)
+    const near = npcsInScene(s)[0]
+    return accept(`You whistle — a few wandering notes of no particular tune. They carry surprisingly far in the still air.${near?.id === 'old-bramble' ? ' Old Bramble rustles. \u201cCharming. The road is full of critics, and now it has a musician.\u201d' : ' Nothing answers but a bird, once, far off, correcting your pitch.'}`, 'What do you do?')
+  }
+  if (/\bpray\b/.test(t)) {
+    passWorldTime(s, 5)
+    return accept('You pray — quietly, in whatever words you actually have. No voice answers; this place keeps its own counsel, and no god is established here to claim the prayer. But your breathing slows, and your hands unclench, and that is not nothing.', 'What do you do?')
+  }
+  if (/\bwake\b/.test(t)) {
+    return accept('You\u2019re already awake — eyes open, on your feet, with the world going about its business around you. Whatever you were dreaming, you\u2019re not in it now.', 'What do you do?')
+  }
+  if (/\blead\b/.test(t)) {
+    return reject(s, 'No one here is yours to lead. Mara has her own search, Derren his post, and Old Bramble is rooted where it stands. People here follow their own business — you\u2019d have to give them a reason, not an order.')
+  }
+  if (/\bguard\b/.test(t)) {
+    const fresh = passWorldTime(s, 12)
+    const report = fresh.length ? ` While you stand watch, ${fresh[0].charAt(0).toLowerCase() + fresh[0].slice(1)}` : ' The place stays as it was: quiet, cold, and unwatched by anyone but you.'
+    return accept(`You take up a guard\u2019s post — feet set, eyes moving, weapon loose in your hand — and hold it properly for a while.${report}`, 'Your watch ends. What do you do?')
+  }
+  if (/\bpeek\b/.test(t)) {
+    passWorldTime(s, 2)
+    return accept(s.scene === 'quarry'
+      ? 'You ease to the edge of the nearest pillar and peek around it. Pit, gravel, the winch by the wall, the lights drifting where they will — the same quarry, from a sneakier angle. Nothing was hiding behind it but the other side of the stone.'
+      : 'You peek around the shack\u2019s corner, slow and careful. Leaf litter, the fence line, the road bending away under the pines — nothing waits there that wasn\u2019t there a moment ago.', 'What do you do?')
+  }
+  if (/\bcrawl\b/.test(t)) {
+    passWorldTime(s, 4)
+    return accept(s.scene === 'quarry'
+      ? 'You get down and crawl a few paces through the quarry gravel on hands and knees. It is exactly as uncomfortable as it looks, and the view from down here is mostly gravel, closer.'
+      : 'You get down and crawl a few paces through the long grass on hands and knees, dew soaking through at the knees. The world from down here is stems, roots, and cold earth — a mouse\u2019s-eye view of the clearing.', 'What do you do, back on your feet?')
+  }
+  if (/\bjump\b|\bleap\b/.test(t)) {
+    passWorldTime(s, 2)
+    return accept('You jump — over the widest crack in the ground you can find, because it\u2019s there — and land with a crunch of gravel and a small, private sense of triumph. The world declines to applaud.', 'What do you do?')
+  }
+  if (/\bswim\b/.test(t)) {
+    return reject(s, 'There\u2019s no water here deep enough to swim — no river, no pool, no flooded pit. The deepest water you own is in your waterskin, and it\u2019s spoken for.')
+  }
+  if (/\blaugh\b/.test(t)) {
+    const near = npcsInScene(s)[0]
+    return accept(`A laugh gets out of you before you can decide whether you meant it — short, surprised, real.${near?.id === 'old-bramble' ? ' Old Bramble rustles dryly. \u201cSomeone\u2019s enjoying the apocalypse.\u201d' : ' It sounds louder than you expected in the quiet, and then it\u2019s gone.'}`, 'What do you do?')
+  }
+  if (/\bcry\b|\bweep\b/.test(t)) {
+    passWorldTime(s, 3)
+    return accept('You cry — quietly, without ceremony, the way people do when there\u2019s no one to perform it for. It passes the way weather does. The place doesn\u2019t mind, and neither, after a minute, do you.', 'What do you do?')
+  }
+  if (/\bsing\b/.test(t)) {
+    passWorldTime(s, 3)
+    const near = npcsInScene(s)[0]
+    return accept(`You sing — one verse of something half-remembered, keeping it low. Your voice sounds strange out here, and not bad.${near?.id === 'old-bramble' ? ' Old Bramble listens the whole way through, which for Bramble is a standing ovation.' : ' The last note hangs a moment in the cold air and settles.'}`, 'What do you do?')
+  }
+  if (/\bdance\b/.test(t)) {
+    passWorldTime(s, 3)
+    return accept('You dance — a few unpracticed steps on the open ground, turning once for no reason but the turning. It changes nothing and improves the minute considerably.', 'What do you do?')
+  }
+  if (/\bbuild\b|\bmake\b|\bstart\b/.test(t) && /fire|campfire/.test(t)) {
+    if (!s.player.inventory.includes('flint')) return reject(s, 'A fire needs a spark you don\u2019t have: no flint in your pack, and nothing you carry makes one. Dry wood isn\u2019t the problem here — ignition is.')
+    passWorldTime(s, 8)
+    return accept('You scrape a shallow fire pit, ring it with stones, and work your flint over a nest of dry grass until it catches. The fire is small and well-behaved, and the warmth of it reaches your hands like an apology from the evening.', 'What do you do by your fire?')
+  }
+  if (/\bbuild\b/.test(t)) {
+    return reject(s, 'Build what? With what\u2019s at hand — branches, loose stone, and a flint if you carry one — a small fire is about the limit of construction here.')
+  }
+  if (/\bcook\b/.test(t)) {
+    const foodItem = s.player.inventory.find(item => /bread|cheese|apple|meat|ration|berries|food/.test(item))
+    if (!foodItem) return reject(s, 'You have no food to cook — nothing in your pack would make a meal, cooked or otherwise.')
+    s.player.inventory = s.player.inventory.filter(item => item !== foodItem)
+    return accept(`You cook the ${foodItem} carefully and eat it hot. It is, without contest, the best decision you\u2019ve made all day.`, 'What do you do?')
   }
   return null
 }
@@ -875,7 +1154,10 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
   return combatReject("I couldn't work out a combat action from that. In a fight you can: strike, throw, close, retreat, defend, observe, shout, negotiate, use an item, or flee — one action, then they move.")
 }
 
-export function resolveScenario(raw: string, current: GameState): Resolution {
+/** Resolves exactly one action: the combat router, the same-scene
+ * auto-approach, and the core resolver. Compound handling lives in
+ * resolveScenario, which calls this once per step. */
+function resolveSingle(raw: string, current: GameState): Resolution {
   // Combat owns resolution while a fight is live: no exploration
   // auto-approach, and movement is a tactical choice per turn.
   if (current.combat) return resolveScenarioCore(raw, current)
@@ -898,6 +1180,61 @@ export function resolveScenario(raw: string, current: GameState): Resolution {
     }
   }
   return resolveScenarioCore(raw, current)
+}
+
+/** Verbs that can head the second step of a compound sentence. The
+ * list is deliberately broader than the intent parser's actions —
+ * "descend", "throw", and "enter" head real second steps without
+ * being intent actions of their own. */
+const COMPOUND_VERB = /\b(walk|move|run|sneak|approach|head|go|come|follow|talk|speak|ask|tell|greet|question|inspect|examine|investigate|study|look|observe|search|read|listen|take|grab|collect|give|hand|return|use|operate|repair|fix|turn|pull|push|open|unlock|insert|attack|strike|fight|defend|cast|heal|mend|travel|leave|descend|enter|throw|climb|shout|eat|drink|sit|wave|point|knock|whisper|threaten|apologize|offer|help)\b/i
+/** Splits "do X and do Y" at the first conjunction. Returns null when
+ * there is no conjunction, when either side is empty, or when the
+ * second side doesn't start with (or contain) a real action verb —
+ * so "Mara and Derren", "bread and water", and object lists never
+ * split. At most two steps are ever produced: everything after the
+ * first "and" is the second step, whole. */
+const splitCompound = (raw: string): [string, string] | null => {
+  const match = /\s+and\s+/i.exec(raw)
+  if (!match) return null
+  const first = raw.slice(0, match.index).trim()
+  const second = raw.slice(match.index + match[0].length).trim()
+  if (!first || !second || !COMPOUND_VERB.test(second)) return null
+  return [first, second]
+}
+
+export function resolveScenario(raw: string, current: GameState): Resolution {
+  const text = raw.trim()
+  // In combat a compound still resolves ONE action — the first — and
+  // the outcome text says why the rest went unacted.
+  if (current.combat) {
+    const result = resolveScenarioCore(text, current)
+    if (result.accepted && splitCompound(text)) {
+      return { ...result, message: `${result.message} The rest goes unacted — a fight doesn't wait while you line up a second move. One action at a time.` }
+    }
+    return result
+  }
+  const compound = splitCompound(text)
+  if (compound) {
+    const [firstText, secondText] = compound
+    const firstIntent = interpretPlayerIntent(firstText, getIntentWorldEntities(current))
+    // Single-action idioms stay single: "wait and listen" and its kin
+    // (a rest-family first step) already resolve as one action with
+    // one clock cost, and splitting them would double-charge time.
+    if (firstIntent.action !== 'unknown' && firstIntent.action !== 'rest') {
+      const first = resolveSingle(firstText, current)
+      // Step 1 failed: step 2 is never attempted, and step 1's own
+      // rejection — which names the blocker — is the whole answer.
+      if (!first.accepted) return first
+      const second = resolveSingle(secondText, first.state)
+      return {
+        accepted: true,
+        message: `${first.message} ${second.message}`,
+        prompt: second.accepted ? second.prompt : first.prompt,
+        state: second.state,
+      }
+    }
+  }
+  return resolveSingle(text, current)
 }
 
 
