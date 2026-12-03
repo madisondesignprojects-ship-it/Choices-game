@@ -250,3 +250,13 @@ Next: generalize NPC goal pursuit and event reactions, then connect the optional
 - [ ] Add needs beyond energy (safety, social contact, resources) with consequences in the simulation.
 - [ ] Let NPCs choose among competing goals based on needs, relationships, and current events.
 - [ ] Add NPC-to-NPC encounters and world events that arise without player involvement.
+
+
+## World-registry intent targeting (2026-12-03)
+
+- [x] Resolve NPC names, aliases, and role descriptions against live world entities.
+- [x] Give world entities stable IDs so intent interpretation does not depend on brittle display-name matching.
+- [x] Resolve movement targets from the world registry rather than a hardcoded target ternary.
+- [x] Keep action success, proximity, location, inventory, and capability checks in the deterministic engine.
+- [x] Add tests for unfamiliar NPC descriptions and entity aliases.
+- [ ] Add scene-aware target disambiguation for ambiguous words such as "door", "keeper", or "light".
