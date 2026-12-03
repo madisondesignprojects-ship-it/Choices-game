@@ -32,6 +32,24 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  if(/cast|spell|magic|enchant/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You have no magical training or known spells.");if(/heal|mend|close.*wound/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+2);s.time="LATE DUSK";add(s,"used_minor_healing");return {accepted:true,message:"You press a trembling hand to the scrape and whisper the small mending phrase from your lessons. A faint warmth closes the shallow wound. The magic leaves you tired, but steadier.",prompt:"The clearing is quiet again. The bush watches you carefully. What do you do next?",state:s};}return reject(s,"You know only basic mending magic. No other spell is established in your spellbook.");}
  if(/shield|block|parry|deflect/.test(t)){if(!s.player.inventory.includes("wooden shield"))return reject(s,"You don't have a shield. You can still dodge, retreat, or use something you are carrying.");s.time="LATE DUSK";return {accepted:true,message:"You bring the wooden shield up. Its worn rim catches the light as you settle your footing. There is no attacker here yet, but the stance is solid and ready.",prompt:"The bush tilts toward the tree line. Something rustles beyond the broken fence. How do you respond?",state:s};}
  if(/attack|stab|slash|strike|fight|swing/.test(t)){if(!s.player.inventory.some(x=>/knife|dagger|sword/.test(x)))return reject(s,"You don't have a weapon equipped. You could improvise, but describe what you're using.");s.time="LATE DUSK";return {accepted:true,message:"You draw your small blade and test its balance. There is no clear target in the clearing, so you hold your strike rather than cutting blindly into the dark.",prompt:"The movement in the trees stops. You have a moment to choose your next move.",state:s};}
+ if(/approach|move toward|walk toward|sneak toward|creep toward|head toward/.test(t)){
+  const target=/mara|traveler|stranger/.test(t)?s.npcs.find(n=>n.id==="mara-venn"):/bush|bramble/.test(t)?s.npcs.find(n=>n.id==="old-bramble"):/shack|door|house/.test(t)?{x:-4.1,z:-1.8,name:"the shack"}:null
+  if(!target)return reject(s,"Describe what you are approaching: the bush, Mara, or the shack.")
+  const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
+  if(distance<0.8)return {accepted:true,message:`You are already close to ${"name" in target?target.name:target.name}.`,prompt:"What do you do now?",state:s}
+  const step=Math.min(1.15,distance-0.55)
+  s.player.x=Number((s.player.x+dx/distance*step).toFixed(2))
+  s.player.z=Number((s.player.z+dz/distance*step).toFixed(2))
+  return {accepted:true,message:`You move carefully toward ${"name" in target?target.name:"your destination"}, keeping your attention on the surroundings.`,prompt:"You have closed some of the distance. Continue approaching or describe another action.",state:s};
+ }
+ if(/move|walk|run|sneak|step/.test(t)&&/north|south|east|west|forward|backward|back/.test(t)){
+  const step=/run/.test(t)?2.0:1.1
+  const dx=/east|right/.test(t)?step:/west|left/.test(t)?-step:0
+  const dz=/north|forward/.test(t)?-step:/south|backward|back/.test(t)?step:0
+  s.player.x=Number(Math.max(-8.5,Math.min(8.5,s.player.x+dx)).toFixed(2))
+  s.player.z=Number(Math.max(-12,Math.min(8,s.player.z+dz)).toFixed(2))
+  return {accepted:true,message:"You change position, choosing your footing carefully. The clearing shifts around you as you move.",prompt:"What do you do from here?",state:s};
+ }
  if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
  if(/look|inspect|examine|search|study|observe/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,"You are too far from the shack to inspect its door. Walk closer.");return {accepted:true,message:"You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.",prompt:"The drag marks lead toward the tree line. What do you inspect or investigate first?",state:s};}
  if(/mara|traveler|stranger|woman|person|brother/.test(t)){
