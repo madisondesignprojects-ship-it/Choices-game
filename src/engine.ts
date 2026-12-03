@@ -145,3 +145,26 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   next.events = newEvents.slice(0, 12)
   return next
 }
+
+
+export function migrateWorldState(saved: Partial<GameState> & { player?: Partial<GameState['player'] }): GameState {
+  const base = createWorld(
+    saved.player?.name ?? 'Wanderer',
+    saved.player?.background ?? 'Wanderer',
+    saved.player?.motivation ?? 'Find my own path',
+  )
+  return {
+    ...base,
+    ...saved,
+    player: {
+      ...base.player,
+      ...saved.player,
+      x: saved.player?.x ?? 0,
+      z: saved.player?.z ?? 3,
+    },
+    minutesElapsed: saved.minutesElapsed ?? 1080,
+    history: Array.isArray(saved.history) ? saved.history : [],
+    npcs: Array.isArray(saved.npcs) ? saved.npcs : base.npcs,
+    events: Array.isArray(saved.events) ? saved.events : [],
+  }
+}
