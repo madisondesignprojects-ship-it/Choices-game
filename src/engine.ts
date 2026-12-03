@@ -27,3 +27,15 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  if(/eat|drink|waterskin|food/.test(t)){if(!s.player.inventory.includes("waterskin")&&!/food/.test(t))return reject(s,"You don't have water in your inventory.");return {accepted:true,message:"You take a measured drink from your waterskin. It tastes faintly of leather, but it is clean.",prompt:"The bush waits, apparently unimpressed. What next?",state:s};}
  return reject(s,"I can't validate that action in this situation yet. Try a concrete action—look around, question the bush, check your gear, rest, or head down the road. Your character's skills and inventory limit what is possible.");
 }
+
+
+export function advanceWorldTime(state: GameState, minutes: number): GameState {
+  const next = structuredClone(state)
+  next.minutesElapsed += Math.max(0, Math.floor(minutes))
+  next.day = Math.floor(next.minutesElapsed / 1440) + 1
+  const minuteOfDay = next.minutesElapsed % 1440
+  const hours = Math.floor(minuteOfDay / 60).toString().padStart(2, '0')
+  const mins = (minuteOfDay % 60).toString().padStart(2, '0')
+  next.time = `${hours}:${mins}`
+  return next
+}
