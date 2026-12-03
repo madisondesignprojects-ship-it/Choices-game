@@ -7,7 +7,7 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 - [ ] Open and test the production deployment on desktop and mobile.
 - [ ] Fix any build/runtime issues found during hands-on testing.
 - [ ] Add engine tests for character creation, valid actions, rejected actions, inventory, health, and time.
-- [ ] Refactor Three.js lifecycle so the scene is created once; camera changes should not rebuild the entire world.
+- [x] Refactor Three.js lifecycle so camera changes do not rebuild the scene.
 - [ ] Make the pixelated render scale cleanly with the viewport.
 - [ ] Add reliable resize and WebGL cleanup handling.
 
@@ -16,11 +16,11 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 ## Next — Milestone 1: inhabiting the world
 
 - [ ] Player movement (keyboard/controller-ready architecture).
-- [ ] Camera follows the player and preserves all three automatic 15-second perspectives.
+- [x] Camera follows player direction and preserves all three automatic 15-second perspectives.
 - [ ] Collision boundaries and basic terrain navigation.
 - [ ] Interactable objects and NPCs with clear proximity/interaction feedback.
-- [ ] World time advances through actions and simulation ticks.
-- [ ] Save format is versioned and can be migrated.
+- [x] World clock advances according to action duration.
+- [x] Migrate earlier local saves to the current state shape (formal versioning still needed).
 
 **Exit condition:** the player can move through the scene, approach things, interact, and resume a coherent saved game.
 
@@ -72,3 +72,15 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 - Do not fake 3D with a flat scene or split the three cameras into separate screens.
 - Do not let a language model invent inventory, skills, world facts, or successful outcomes.
 - Do not build a giant feature list before movement, simulation, and persistence are reliable.
+
+
+## Current implementation notes (2026-12-02)
+
+- Movement is discrete: WASD/arrow keys or the on-screen directional pad.
+- The player position is part of saved world state.
+- Camera perspective changes no longer rebuild the Three.js scene.
+- Camera follow and first-person aim respect the player's facing direction.
+- The field journal records accepted player actions.
+- Speaking to the bush and inspecting the shack require physical proximity.
+- Accepted actions advance an in-world clock; resting and travel consume more time than ordinary actions.
+- The production build now runs Vitest before TypeScript and Vite compilation.
