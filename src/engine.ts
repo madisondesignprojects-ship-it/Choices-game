@@ -14,17 +14,17 @@ export type NPCState = {
 export type WorldEvent = { id: string; day: number; time: string; description: string }
 
 export type GameState = {
-  player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number };
+  player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number; motivation: string };
   day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[];
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
 const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
 const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
-export function createWorld(name:string,background:string):GameState{
+export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
