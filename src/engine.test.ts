@@ -122,6 +122,14 @@ describe('Wayward World engine', () => {
     expect(result.message).toMatch(/bush rustles/i)
   })
 
+  it('uses the live entity registry to approach an NPC by an unfamiliar description', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I approach the sentient shrub', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.x).toBeGreaterThan(world.player.x)
+    expect(result.state.player.z).toBeLessThan(world.player.z)
+  })
+
   it('supports natural-language movement toward a nearby character', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I sneak toward Mara carefully', world)
