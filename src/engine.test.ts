@@ -42,6 +42,41 @@ describe('Wayward World engine', () => {
     expect(result.state.player.z).toBeLessThan(3)
   })
 
+  it('can travel to the old quarry when following Mara’s lead', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.flags.push('mara_brother_lead')
+    const result = resolveScenario('I travel to the old quarry', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.scene).toBe('quarry')
+    expect(result.state.player.location).toBe('The Old Quarry')
+    expect(result.state.flags).toContain('visited_quarry')
+  })
+
+  it('finds Tomas’s scarf at the quarry and records the discovery', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = 1.4
+    world.player.z = -3.5
+    const result = resolveScenario('I inspect the blue scarf', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).toContain('blue scarf')
+    expect(result.state.flags).toContain('found_blue_scarf')
+    expect(result.state.events[0].description).toMatch(/found Tomas's blue scarf/)
+  })
+
+  it('lets the player return the scarf to Mara', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I give Mara the blue scarf', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).not.toContain('blue scarf')
+    expect(result.state.flags).toContain('returned_scarf')
+    expect(result.state.npcs[0].trust).toBe(2)
+  })
+
   it('moves the player to the eastbound track when they travel', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I head down the road', world)
