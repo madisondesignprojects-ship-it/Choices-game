@@ -1,0 +1,74 @@
+# Wayward World Roadmap
+
+This is a living plan, not a promise that every feature ships in one release. Priorities may change as the prototype is tested, but preserve the core vision.
+
+## Now — Milestone 0: make the prototype dependable
+
+- [ ] Open and test the production deployment on desktop and mobile.
+- [ ] Fix any build/runtime issues found during hands-on testing.
+- [ ] Add engine tests for character creation, valid actions, rejected actions, inventory, health, and time.
+- [ ] Refactor Three.js lifecycle so the scene is created once; camera changes should not rebuild the entire world.
+- [ ] Make the pixelated render scale cleanly with the viewport.
+- [ ] Add reliable resize and WebGL cleanup handling.
+
+**Exit condition:** a stable, responsive prototype with a repeatable build and tested core rules.
+
+## Next — Milestone 1: inhabiting the world
+
+- [ ] Player movement (keyboard/controller-ready architecture).
+- [ ] Camera follows the player and preserves all three automatic 15-second perspectives.
+- [ ] Collision boundaries and basic terrain navigation.
+- [ ] Interactable objects and NPCs with clear proximity/interaction feedback.
+- [ ] World time advances through actions and simulation ticks.
+- [ ] Save format is versioned and can be migrated.
+
+**Exit condition:** the player can move through the scene, approach things, interact, and resume a coherent saved game.
+
+## Milestone 2: a world that lives without the player
+
+- [ ] Explicit world model: regions, locations, entities, factions, resources, and events.
+- [ ] NPC profiles: personality traits, needs, skills, relationships, memories, and goals.
+- [ ] Schedules and activity selection based on time, location, needs, and current events.
+- [ ] Deterministic simulation ticks so the same state and inputs produce reproducible outcomes.
+- [ ] Events with causes and consequences: trade, conflict, travel, weather, scarcity, rumors.
+- [ ] Simulate distant locations efficiently rather than rendering every entity.
+
+**Exit condition:** NPCs and factions continue pursuing goals and the world changes for understandable reasons while the player is elsewhere.
+
+## Milestone 3: free-form story interaction
+
+- [ ] Parse player text into structured intent: actor, action, target, method, and constraints.
+- [ ] Validate intent against skills, inventory, distance, time, world rules, and entity state.
+- [ ] Separate deterministic resolution from descriptive narration.
+- [ ] Explain failed attempts in-world and suggest plausible alternatives without turning everything into buttons.
+- [ ] Add an optional server-side AI narration/interpretation layer with strict schemas and no client-exposed secrets.
+- [ ] Keep a deterministic fallback so the game remains playable without an AI service.
+
+**Exit condition:** players can describe varied actions naturally, and narration never overrides authoritative game state.
+
+## Milestone 4: meaningful direction and persistence
+
+- [ ] Personal motivations selected during character creation.
+- [ ] Local opportunities and problems that react to the player.
+- [ ] Rumors, leads, and commitments tracked in a journal.
+- [ ] NPC memory and relationship consequences.
+- [ ] Faction reputation and evolving regional conditions.
+- [ ] Save/load the complete world state, not only the player.
+
+**Exit condition:** players have reasons to care and long-running consequences without a forced main quest.
+
+## Later — Milestone 5: breadth and polish
+
+- [ ] More regions, settlements, interiors, and environmental variety.
+- [ ] Combat, stealth, crafting, gathering, trade, and survival systems.
+- [ ] Faction diplomacy, conflict, migration, and emergent regional stories.
+- [ ] Better character models, animation, lighting, sound, and music.
+- [ ] Performance profiling and accessibility options.
+- [ ] Controller and touch controls.
+
+## Non-goals / guardrails
+
+- Do not turn the core experience into a fixed four-choice adventure.
+- Do not fake 3D with a flat scene or split the three cameras into separate screens.
+- Do not let a language model invent inventory, skills, world facts, or successful outcomes.
+- Do not build a giant feature list before movement, simulation, and persistence are reliable.
