@@ -186,6 +186,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
     window.addEventListener('keydown', onKeyDown)
 
+    const strangeOrbs: THREE.Mesh[] = []
     if (sceneName === 'quarry') {
       const quarryRock = mat('#66616a')
       const darkRock = mat('#3c3c4a')
@@ -211,6 +212,12 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const secondGlow = new THREE.PointLight('#a18bd1', 1.1, 7)
       secondGlow.position.set(3.1, 1.2, -8.2)
       world.add(secondGlow)
+      for (const [x, y, z, color] of [[-1.5, 1.8, -5.5, '#9bbcff'], [3.1, 1.2, -8.2, '#c0a5ef']] as const) {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), new THREE.MeshBasicMaterial({ color }))
+        orb.position.set(x, y, z)
+        world.add(orb)
+        strangeOrbs.push(orb)
+      }
     }
 
     const stones = mat('#777568')
@@ -234,6 +241,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       world.background && (world.background as THREE.Color).set(night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
       if (world.fog) world.fog.color.set(night ? '#1b2538' : twilight ? '#4b445b' : sceneName === 'quarry' ? '#77747c' : '#a1a5a0')
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
+      strangeOrbs.forEach((orb, index) => { orb.position.y += Math.sin(frame * 1.8 + index) * 0.0008 })
       const moveX = playerPositionRef.current.x - player.position.x
       const moveZ = playerPositionRef.current.z - player.position.z
       if (Math.abs(moveX) + Math.abs(moveZ) > 0.01) player.rotation.y = Math.atan2(moveX, moveZ)
