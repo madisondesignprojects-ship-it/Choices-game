@@ -1,26 +1,221 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import * as THREE from 'three'
 import { createWorld, resolveScenario, type GameState } from './engine'
-const SAVE_KEY='wayward-world-save-v1'
-function SceneCanvas({scene}:{scene:string}){
- const ref=useRef<HTMLCanvasElement>(null);
- useEffect(()=>{const c=ref.current,ctx=c?.getContext('2d');if(!c||!ctx)return;ctx.imageSmoothingEnabled=false;ctx.fillStyle='#22233f';ctx.fillRect(0,0,320,144);ctx.fillStyle='#35375d';ctx.fillRect(0,0,320,66);ctx.fillStyle='#c6b8a1';ctx.fillRect(249,14,9,9);
- for(let x=0;x<320;x+=18){const y=39+(x*7)%18;ctx.fillStyle='#343653';ctx.fillRect(x,y,18,35)}
- for(let x=0;x<320;x+=25){const h=26+(x*13)%24;ctx.fillStyle='#21413c';ctx.fillRect(x,51-h/2,15,12);ctx.fillRect(x+3,42-h/2,10,12);ctx.fillStyle='#315044';ctx.fillRect(x+4,37-h/2,7,8)}
- ctx.fillStyle='#304b3d';ctx.fillRect(0,72,320,72);ctx.fillStyle='#3f6048';ctx.fillRect(0,78,320,66);ctx.fillStyle='#79644e';ctx.fillRect(77,91,67,8);ctx.fillRect(93,99,42,8);ctx.fillRect(105,107,29,8);ctx.fillRect(117,115,21,9);ctx.fillStyle='#72513f';ctx.fillRect(29,52,52,34);ctx.fillStyle='#9a7250';ctx.fillRect(24,47,63,7);ctx.fillRect(31,39,48,8);ctx.fillRect(39,33,32,7);ctx.fillStyle='#171a29';ctx.fillRect(163,99,12,25);ctx.fillStyle='#d4b08d';ctx.fillRect(165,91,9,9);ctx.fillStyle='#34465a';ctx.fillRect(163,101,12,12);ctx.fillStyle='#18352b';ctx.fillRect(207,91,31,25);ctx.fillRect(212,85,21,9);ctx.fillStyle='#376b43';ctx.fillRect(210,89,24,22);ctx.fillRect(215,84,15,8);ctx.fillStyle='#f3e8c9';ctx.fillRect(216,97,4,5);ctx.fillRect(228,97,4,5);
- if(scene==='road'){ctx.fillStyle='#1d2930';ctx.fillRect(0,70,320,74);ctx.fillStyle='#79644e';ctx.fillRect(135,70,50,74);ctx.fillStyle='#d2bd88';ctx.fillRect(258,60,8,15)}
- },[scene]);return <canvas ref={ref} width={320} height={144} aria-label="SNES-style pixel art scene"/>}
-function Portrait(){return <div className="portrait"><i/><i/><i/></div>}
-export default function App(){
- const [screen,setScreen]=useState<'title'|'create'|'game'|'settings'>('title'),[name,setName]=useState('Wanderer'),[background,setBackground]=useState('Wanderer'),[world,setWorld]=useState<GameState|null>(null),[input,setInput]=useState(''),[message,setMessage]=useState('Oh, good. You’re awake.\nI was starting to think you were dead.'),[prompt,setPrompt]=useState('The bush is watching you from beside the broken shack. What do you do?'),[notice,setNotice]=useState(''),[saved,setSaved]=useState(false);
- const canContinue=useMemo(()=>{try{return !!localStorage.getItem(SAVE_KEY)}catch{return false}},[screen]);
- const start=()=>{setWorld(createWorld(name,background));setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.');setPrompt('The bush is watching you from beside the broken shack. What do you do?');setInput('');setNotice('');setScreen('game')};
- const continueGame=()=>{try{const raw=localStorage.getItem(SAVE_KEY);if(raw){const d=JSON.parse(raw);setWorld(d.world);setMessage(d.message);setPrompt(d.prompt);setScreen('game')}}catch{setNotice('Save could not be loaded.')}};
- const save=()=>{if(!world)return;localStorage.setItem(SAVE_KEY,JSON.stringify({world,message,prompt}));setSaved(true);window.setTimeout(()=>setSaved(false),1600)};
- const submit=()=>{if(!world||!input.trim())return;const r=resolveScenario(input,world);setWorld(r.state);setMessage(r.message);setPrompt(r.prompt);setNotice(r.accepted?'SCENARIO ACCEPTED':'SCENARIO REJECTED');setInput('')};
- useEffect(()=>{const fn=(e:KeyboardEvent)=>{if(e.key==='Escape'&&screen==='game')setScreen('title');if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&screen==='game'){e.preventDefault();save()}};window.addEventListener('keydown',fn);return()=>window.removeEventListener('keydown',fn)},[screen,world,message,prompt]);
- if(screen==='title')return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><SceneCanvas scene="clearing"/></div><nav className="title-menu"><button onClick={()=>setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={()=>setScreen('settings')}>SETTINGS</button></nav><small>AN EXPERIMENT IN EMERGENT STORYTELLING · BUILD 0.2</small></main>;
- if(screen==='settings')return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={()=>setScreen('title')}>BACK</button></main>;
- if(screen==='create')return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e=>setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e=>setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background==='Soldier'?'Wooden shield · Dented dagger · Waterskin':background==='Apprentice'?'Spellbook · Herb pouch · Waterskin':'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background==='Soldier'?'Shield training and swordplay':background==='Apprentice'?'Minor magic and herbalism':'Tracking and foraging'}</p></div><div className="actions"><button onClick={()=>setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>;
- if(!world)return null;
- return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2,'0')}</span></div><SceneCanvas scene={world.scene}/><div className="scene-caption"><span>{world.scene==='road'?'THE EASTBOUND TRACK':'THE CLEARING'}</span><span>☾ THE WIND IS PICKING UP</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit()}}} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice&&<p className={notice==='SCENARIO ACCEPTED'?'good':'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm?'INTACT':'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved?'SAVED ✓':'SAVE GAME'}</button><button onClick={()=>setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.2.0 / SCENARIO ENGINE</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
+
+const SAVE_KEY = 'wayward-world-save-v2'
+const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
+
+function WorldView({ sceneName }: { sceneName: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [cameraIndex, setCameraIndex] = useState(0)
+  const [secondsLeft, setSecondsLeft] = useState(15)
+
+  useEffect(() => {
+    const cycle = window.setInterval(() => {
+      setCameraIndex(v => (v + 1) % 3)
+      setSecondsLeft(15)
+    }, 15000)
+    const tick = window.setInterval(() => setSecondsLeft(v => v <= 1 ? 15 : v - 1), 1000)
+    return () => { window.clearInterval(cycle); window.clearInterval(tick) }
+  }, [])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' })
+    renderer.setPixelRatio(1)
+    renderer.setSize(480, 270, false)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.BasicShadowMap
+
+    const world = new THREE.Scene()
+    world.background = new THREE.Color(sceneName === 'road' ? '#171d2b' : '#252b3b')
+    world.fog = new THREE.Fog(sceneName === 'road' ? '#252b3b' : '#34384a', 13, 34)
+    const camera = new THREE.PerspectiveCamera(58, 480 / 270, 0.1, 80)
+    const hemi = new THREE.HemisphereLight('#b8c7d4', '#394333', 2.0)
+    world.add(hemi)
+    const sun = new THREE.DirectionalLight('#f3c99a', 2.1)
+    sun.position.set(-7, 12, 5)
+    sun.castShadow = true
+    world.add(sun)
+
+    const mat = (color: string, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness, flatShading: true })
+    const groundMat = mat('#53634a')
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat)
+    ground.rotation.x = -Math.PI / 2
+    ground.position.y = -0.08
+    ground.receiveShadow = true
+    world.add(ground)
+
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 34), mat('#8a765b'))
+    path.rotation.x = -Math.PI / 2
+    path.position.set(0, -0.045, -7)
+    world.add(path)
+
+    const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, material: THREE.Material, rotation = 0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material)
+      mesh.position.set(x, y, z)
+      mesh.rotation.y = rotation
+      mesh.castShadow = true
+      mesh.receiveShadow = true
+      world.add(mesh)
+      return mesh
+    }
+    const trunk = mat('#594535')
+    const leaves = [mat('#263e37'), mat('#345044'), mat('#405c45')]
+    for (let i = 0; i < 34; i++) {
+      const side = i % 2 ? 1 : -1
+      const x = side * (4.2 + (i % 5) * 1.65)
+      const z = 7 - Math.floor(i / 2) * 2.35
+      const h = 1.8 + (i % 4) * 0.45
+      addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.25 + (i % 3) * 0.2, 2.6 + (i % 4) * 0.25, 5), leaves[i % leaves.length])
+      crown.position.set(x, h + 1.1, z)
+      crown.rotation.y = (i % 5) * 0.4
+      crown.castShadow = true
+      world.add(crown)
+    }
+
+    const shackWall = mat('#80634b')
+    const roof = mat('#4b3d38')
+    addBox(-4.1, 1.05, -1.8, 3.6, 2.1, 2.8, shackWall)
+    addBox(-4.1, 2.35, -1.8, 4.1, 0.45, 3.25, roof, 0.08)
+    addBox(-4.1, 0.85, -0.35, 0.9, 1.65, 0.08, mat('#352e2d'))
+    addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk)
+
+    const bush = new THREE.Group()
+    const bushMat = mat('#31583c')
+    for (let i = 0; i < 7; i++) {
+      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48 + (i % 3) * 0.12, 0), bushMat)
+      blob.position.set((i % 3 - 1) * 0.38, 0.35 + (i % 2) * 0.28, (Math.floor(i / 3) - 1) * 0.34)
+      blob.castShadow = true
+      bush.add(blob)
+    }
+    bush.position.set(2.6, 0, -1.2)
+    world.add(bush)
+    addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
+    addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
+
+    const player = new THREE.Group()
+    const coat = mat('#354a5b')
+    const skin = mat('#d2aa86')
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.32), coat)
+    body.position.y = 0.95
+    body.castShadow = true
+    player.add(body)
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.4, 0.36), skin)
+    head.position.y = 1.62
+    head.castShadow = true
+    player.add(head)
+    const legs = mat('#272b37')
+    for (const x of [-0.16, 0.16]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.58, 0.2), legs)
+      leg.position.set(x, 0.29, 0)
+      player.add(leg)
+    }
+    player.position.set(0, 0, 3)
+    world.add(player)
+
+    const stones = mat('#777568')
+    for (let i = 0; i < 12; i++) addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
+
+    let frame = 0
+    let raf = 0
+    const target = new THREE.Vector3()
+    const desired = new THREE.Vector3()
+    const look = new THREE.Vector3()
+    const animate = () => {
+      raf = requestAnimationFrame(animate)
+      frame += 0.01
+      bush.rotation.y = Math.sin(frame * 0.6) * 0.08
+      if (cameraIndex === 0) {
+        desired.set(player.position.x, 3.0, player.position.z + 6.4)
+        target.set(player.position.x, 1.0, player.position.z - 1.8)
+        camera.position.lerp(desired, 0.045)
+        camera.lookAt(target)
+      } else if (cameraIndex === 1) {
+        desired.set(player.position.x, 1.65, player.position.z - 0.05)
+        look.set(player.position.x, 1.45, player.position.z - 9)
+        camera.position.lerp(desired, 0.08)
+        camera.lookAt(look)
+      } else {
+        const angle = frame * 0.32
+        desired.set(Math.cos(angle) * 7, 3.4, player.position.z + Math.sin(angle) * 7)
+        camera.position.lerp(desired, 0.035)
+        camera.lookAt(player.position.x, 0.9, player.position.z)
+      }
+      renderer.render(world, camera)
+    }
+    animate()
+    return () => {
+      cancelAnimationFrame(raf)
+      world.traverse(obj => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose()
+          const materials = Array.isArray(obj.material) ? obj.material : [obj.material]
+          materials.forEach(m => m.dispose())
+        }
+      })
+      renderer.dispose()
+    }
+  }, [cameraIndex, sceneName])
+
+  return <div className="viewport">
+    <canvas ref={canvasRef} aria-label="Low-poly 3D fantasy world with pixelated rendering" />
+    <div className="camera-hud"><span>{CAMERA_MODES[cameraIndex]}</span><span>VIEW CHANGES IN {String(secondsLeft).padStart(2, '0')}s</span></div>
+  </div>
+}
+
+function Portrait() { return <div className="portrait"><i/><i/><i/></div> }
+
+export default function App() {
+  const [screen, setScreen] = useState<'title'|'create'|'game'|'settings'>('title')
+  const [name, setName] = useState('Wanderer')
+  const [background, setBackground] = useState('Wanderer')
+  const [world, setWorld] = useState<GameState|null>(null)
+  const [input, setInput] = useState('')
+  const [message, setMessage] = useState('Oh, good. You’re awake.\nI was starting to think you were dead.')
+  const [prompt, setPrompt] = useState('The bush is watching you from beside the broken shack. What do you do?')
+  const [notice, setNotice] = useState('')
+  const [saved, setSaved] = useState(false)
+  const canContinue = useMemo(() => { try { return !!localStorage.getItem(SAVE_KEY) } catch { return false } }, [screen])
+  const start = () => {
+    setWorld(createWorld(name, background))
+    setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.')
+    setPrompt('The bush is watching you from beside the broken shack. What do you do?')
+    setInput(''); setNotice(''); setScreen('game')
+  }
+  const continueGame = () => {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY)
+      if (raw) { const d = JSON.parse(raw); setWorld(d.world); setMessage(d.message); setPrompt(d.prompt); setScreen('game') }
+    } catch { setNotice('Save could not be loaded.') }
+  }
+  const save = () => {
+    if (!world) return
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ world, message, prompt }))
+    setSaved(true)
+    window.setTimeout(() => setSaved(false), 1600)
+  }
+  const submit = () => {
+    if (!world || !input.trim()) return
+    const result = resolveScenario(input, world)
+    setWorld(result.state); setMessage(result.message); setPrompt(result.prompt)
+    setNotice(result.accepted ? 'SCENARIO ACCEPTED' : 'SCENARIO REJECTED')
+    setInput('')
+  }
+  useEffect(() => {
+    const fn = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && screen === 'game') setScreen('title')
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && screen === 'game') { e.preventDefault(); save() }
+    }
+    window.addEventListener('keydown', fn)
+    return () => window.removeEventListener('keydown', fn)
+  }, [screen, world, message, prompt])
+  if (screen === 'title') return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><WorldView sceneName="clearing"/></div><nav className="title-menu"><button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={() => setScreen('settings')}>SETTINGS</button></nav><small>3D WORLD / PIXEL-ERA PRESENTATION · BUILD 0.3</small></main>
+  if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
+  if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
+  if (!world) return null
+  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : 'THE CLEARING'}</span><span>☾ THE WIND IS PICKING UP</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.3.0 / THREE CAMERA WORLD</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
 }
