@@ -352,3 +352,99 @@ html,body,#root{width:100%;height:100%;min-height:0;margin:0;overflow:hidden}
 @media(max-width:899px) and (orientation:portrait){
   .game-shell{display:none!important}
 }
+
+
+/* 1080p game HUD: every gameplay panel is on-screen at once. No document or panel scrolling. */
+html,body,#root{width:100%;height:100%;min-width:0;min-height:0;margin:0;overflow:hidden}
+body{overscroll-behavior:none}
+.game-shell{
+  position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;min-height:0;max-width:none;
+  margin:0;padding:0;overflow:hidden;box-sizing:border-box;border:0;border-radius:0;
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:38px minmax(0,1.45fr) minmax(0,.72fr) minmax(0,.72fr) 48px 22px;
+  grid-template-areas:
+    "header header header"
+    "world world world"
+    "dialogue faction residents"
+    "dialogue events journal"
+    "status status status"
+    "footer footer footer";
+  gap:5px;background:#d9c69d;
+}
+.game-shell>.topline{grid-area:header;min-height:0;height:auto;margin:0;padding:0 16px;display:flex;align-items:center;background:#eee0be;border:0;border-bottom:2px solid #987247;z-index:8}
+.game-shell>.world-frame{grid-area:world;position:relative;min-width:0;min-height:0;height:auto;width:auto;margin:0;padding:0;border:0;box-shadow:none;overflow:hidden;display:flex;flex-direction:column}
+.game-shell>.world-frame>.frame-label{position:absolute;z-index:5;top:7px;left:9px;right:9px;pointer-events:none;padding:3px 7px;background:rgba(45,54,39,.76);color:#fff0cf;border:1px solid rgba(225,202,154,.55);font-size:11px}
+.game-shell .viewport.camera-composite{flex:1 1 auto;min-height:0;min-width:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;margin:0;border:0;box-shadow:none}
+.game-shell .camera-composite .first-person-panel{flex:0 0 20%;width:20%;height:100%;min-height:0}
+.game-shell .camera-composite .first-person-panel canvas{width:100%;height:100%;aspect-ratio:auto;object-fit:fill}
+.game-shell .camera-composite .cinematic-panel{flex:1 1 80%;height:100%;min-height:0}
+.game-shell .camera-composite .cinematic-panel>.main-world-canvas{width:100%;height:100%;aspect-ratio:auto;object-fit:fill}
+.game-shell .camera-composite .movement-pad{display:none!important}
+.game-shell>.world-frame>.scene-caption{position:absolute;z-index:5;left:9px;right:9px;bottom:6px;display:flex;justify-content:space-between;padding:3px 7px;background:rgba(45,54,39,.72);color:#fff0cf;border:1px solid rgba(225,202,154,.45);font-size:10px;pointer-events:none}
+.game-shell>.dialogue-frame{grid-area:dialogue;position:relative;inset:auto;width:auto;height:auto;max-height:none;min-height:0;margin:0;padding:10px 12px 7px;overflow:hidden;box-sizing:border-box;background:linear-gradient(#f0e2bd,#dfcca0);border:2px solid #a9824e;box-shadow:none}
+.game-shell .dialogue-heading{padding-bottom:5px;margin-bottom:6px}
+.game-shell .dialogue-content{display:block;min-height:0}
+.game-shell .dialogue-content>.portrait{display:none}
+.game-shell .speech{font-size:clamp(16px,1.15vw,22px);line-height:1.08;min-height:0;margin:3px 0 6px}
+.game-shell .rule{margin:5px 0}
+.game-shell .action-prompt{font-size:clamp(15px,1vw,19px);line-height:1.08;margin:5px 0}
+.game-shell .dialogue-main textarea{display:block;width:100%;height:68px;min-height:68px;max-height:68px;resize:none;padding:7px;font-size:19px;line-height:1.05}
+.game-shell .input-meta{margin-top:5px;font-size:12px;align-items:center}
+.game-shell .input-meta button{padding:6px 8px;font-size:8px}
+.game-shell .dialogue-footer{margin-top:7px;padding-top:5px;font-size:10px}
+.game-shell>.faction-frame{grid-area:faction}
+.game-shell>.npc-frame{grid-area:residents}
+.game-shell>.events-frame{grid-area:events}
+.game-shell>.journal-frame{grid-area:journal}
+.game-shell>.faction-frame,.game-shell>.npc-frame,.game-shell>.events-frame,.game-shell>.journal-frame{
+  display:block!important;position:relative;min-width:0;min-height:0;height:100%;margin:0;padding:8px 10px;overflow:hidden;box-sizing:border-box;
+  background:rgba(250,240,213,.92);border:1px solid #b99a65;box-shadow:none
+}
+.game-shell .journal-title{font-size:8px;padding-bottom:5px}
+.game-shell .faction-grid{gap:4px;margin-top:6px}
+.game-shell .faction-grid>div{gap:2px}
+.game-shell .faction-grid span{font-size:16px;line-height:1}
+.game-shell .faction-grid b{font-size:8px}
+.game-shell .npc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:5px}
+.game-shell .npc-grid article{padding:5px;overflow:hidden}
+.game-shell .npc-heading b{font-size:7px}
+.game-shell .npc-heading span{font-size:13px}
+.game-shell .npc-grid article p{font-size:15px;margin:3px 0}
+.game-shell .npc-grid article small{font-size:12px;line-height:1.05}
+.game-shell .npc-energy{margin-top:4px;font-size:6px}
+.game-shell .events-frame ul{gap:4px;margin-top:5px}
+.game-shell .events-frame li{font-size:15px;line-height:1.05;gap:1px}
+.game-shell .events-frame time{font-size:6px}
+.game-shell .events-frame p,.game-shell .journal-frame p{font-size:15px;margin:5px 0}
+.game-shell .journal-frame ol{gap:2px;margin-top:5px;font-size:15px;line-height:1.05}
+.game-shell .journal-frame .journal-lead{font-size:13px;line-height:1.05;margin-top:5px;padding:4px 6px;gap:2px}
+.game-shell .journal-frame .journal-lead b{font-size:6px}
+.game-shell>.status-strip{grid-area:status;display:flex!important;min-width:0;min-height:0;height:100%;margin:0;padding:5px 9px;gap:12px;flex-wrap:nowrap;overflow:hidden;box-sizing:border-box;background:#e8d8b2;border:1px solid #b99a65}
+.game-shell .status-strip>div{min-width:0;gap:1px}
+.game-shell .status-strip div span{font-size:7px}
+.game-shell .status-strip div b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.game-shell .status-strip button{flex:0 0 auto;margin:0;padding:5px 7px;font-size:7px}
+.game-shell>.bottomline{grid-area:footer;display:flex!important;min-width:0;min-height:0;margin:0;padding:2px 8px;align-items:center;font-size:10px}
+.game-shell>.bottomline span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title-shell{max-height:100dvh;overflow:hidden}
+@media(max-height:850px) and (min-width:900px){
+  .game-shell{grid-template-rows:32px minmax(0,1.35fr) minmax(0,.7fr) minmax(0,.7fr) 42px 18px;gap:3px}
+  .game-shell>.dialogue-frame{padding:6px 9px 4px}
+  .game-shell .dialogue-main textarea{height:48px;min-height:48px;max-height:48px}
+  .game-shell .dialogue-footer{display:none}
+  .game-shell>.faction-frame,.game-shell>.npc-frame,.game-shell>.events-frame,.game-shell>.journal-frame{padding:5px 7px}
+}
+@media(max-width:899px) and (orientation:landscape){
+  .game-shell{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:26px minmax(0,1.2fr) minmax(0,.8fr) 38px 16px;grid-template-areas:"header header" "world world" "dialogue faction" "status status" "footer footer";gap:3px}
+  .game-shell>.topline{height:auto;padding:0 8px}
+  .game-shell>.world-frame{grid-column:1/-1}
+  .game-shell>.npc-frame,.game-shell>.events-frame,.game-shell>.journal-frame{display:none!important}
+  .game-shell>.dialogue-frame{padding:5px 7px}
+  .game-shell .dialogue-main textarea{height:36px;min-height:36px;max-height:36px}
+  .game-shell .dialogue-footer{display:none}
+  .game-shell>.status-strip{gap:5px;padding:3px 5px}
+  .game-shell .status-strip div b{font-size:11px}
+  .game-shell .status-strip button{font-size:6px;padding:3px 5px}
+  .game-shell>.bottomline{font-size:8px}
+}
+@media(max-width:899px) and (orientation:portrait){.game-shell{display:none!important}}
