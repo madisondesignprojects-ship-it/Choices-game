@@ -576,3 +576,75 @@ body{overscroll-behavior:none}
  .game-shell .status-strip button{font-size:6px;padding:3px 4px}
 }
 @media(max-width:899px) and (orientation:portrait){.game-shell{display:none!important}}
+
+
+/* Full-width simulation band with a compact information dashboard beneath it. */
+@media (min-width:900px){
+  .game-shell{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    grid-template-rows:38px minmax(300px,40vh) 132px minmax(180px,1fr) 54px 20px!important;
+    grid-template-areas:
+      "header header header header"
+      "world world world world"
+      "faction residents events journal"
+      "dialogue dialogue dialogue dialogue"
+      "status status status status"
+      "footer footer footer footer"!important;
+    gap:5px!important;
+  }
+  .game-shell>.world-frame{grid-column:1/-1!important}
+  .game-shell>.faction-frame,.game-shell>.npc-frame,.game-shell>.events-frame,.game-shell>.journal-frame{
+    grid-row:3!important;min-height:0!important;padding:7px 9px!important;
+  }
+  .game-shell>.dialogue-frame{grid-row:4!important;min-height:0!important}
+  .game-shell .faction-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px!important}
+  .game-shell .npc-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important}
+  .game-shell .npc-grid article{padding:4px 6px!important}
+  .game-shell .npc-grid article p{font-size:10px!important;line-height:1.05!important;-webkit-line-clamp:1!important}
+  .game-shell .npc-grid article small{font-size:8px!important}
+  .game-shell .events-frame li{font-size:10px!important;-webkit-line-clamp:1!important}
+  .game-shell .journal-frame ol{font-size:9px!important;gap:2px 8px!important}
+  .game-shell .journal-frame ol li{max-width:46%!important}
+  .game-shell .camera-composite .first-person-panel{
+    flex:0 0 23%!important;width:23%!important;position:relative;
+    border-right:3px solid #a9824e;box-shadow:inset -8px 0 18px rgba(24,28,24,.35);
+    background:#253442;
+  }
+  .game-shell .camera-composite .first-person-panel:before{
+    content:"FIRST-PERSON VIEW";position:absolute;z-index:3;top:9px;left:10px;
+    padding:4px 7px;background:rgba(31,39,43,.78);border:1px solid rgba(236,215,174,.5);
+    color:#f5e6c4;font:700 9px/1.1 Georgia,serif;letter-spacing:.12em;pointer-events:none;
+  }
+  .game-shell .camera-composite .first-person-panel:after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(110deg,transparent 25%,rgba(255,238,188,.08) 48%,transparent 68%);
+    background-size:220% 100%;animation:firstPersonLight 8s linear infinite;
+  }
+  .game-shell .camera-composite .first-person-panel canvas{
+    image-rendering:pixelated;animation:firstPersonIdle 2.8s ease-in-out infinite;
+    transform-origin:50% 85%;
+  }
+}
+@keyframes firstPersonIdle{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(2px) scale(1.006)}
+}
+@keyframes firstPersonLight{
+  0%{background-position:120% 0}
+  100%{background-position:-120% 0}
+}
+@media(max-height:850px) and (min-width:900px){
+  .game-shell{grid-template-rows:32px minmax(260px,40vh) 112px minmax(150px,1fr) 46px 16px!important}
+  .game-shell>.dialogue-frame{padding:6px 9px!important}
+}
+@media(max-width:899px) and (orientation:landscape){
+  .game-shell{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-template-rows:26px minmax(180px,40vh) 92px minmax(105px,1fr) 36px 14px!important;grid-template-areas:"header header header header" "world world world world" "faction residents events journal" "dialogue dialogue dialogue dialogue" "status status status status" "footer footer footer footer"!important}
+  .game-shell>.world-frame{grid-row:2!important}
+  .game-shell>.faction-frame,.game-shell>.npc-frame,.game-shell>.events-frame,.game-shell>.journal-frame{display:block!important;grid-row:3!important;padding:4px!important}
+  .game-shell>.dialogue-frame{grid-row:4!important}
+  .game-shell .npc-grid{grid-template-columns:1fr!important}
+  .game-shell .npc-grid article p{font-size:8px!important}
+  .game-shell .npc-grid article small{font-size:7px!important}
+  .game-shell .camera-composite .first-person-panel{flex-basis:23%!important;width:23%!important}
+  .game-shell .camera-composite .first-person-panel:before{font-size:6px;top:4px;left:4px}
+}
