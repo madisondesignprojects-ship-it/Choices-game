@@ -102,6 +102,13 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   }
   return reject(s,"Describe how you inspect, repair, or turn the winch.")
  }
+ if(/mara|traveler/.test(t)&&/derren|keeper/.test(t)&&s.flags.includes("derren_tomas_clue")){
+  const mara=s.npcs.find(person=>person.id==="mara-venn")
+  if(!mara)return reject(s,"Mara is nowhere along the road.")
+  if(Math.hypot(s.player.x-mara.x,s.player.z-mara.z)>2.5)return reject(s,"Mara is too far away to hear you. Find the lantern beside the eastbound track and approach her.")
+  changeNpcRelationship(s,"mara-venn","derren-holt",1,"Learned that Derren confirmed Tomas entered the lower passage.")
+  return {accepted:true,message:"Mara looks toward the quarry ridge. “Derren told you what he saw? He can be difficult, but he watches that place more closely than anyone. If he says Tomas went below, I believe him.”",prompt:"Mara's opinion of Derren has warmed. What do you do next?",state:s}
+ }
  if(/derren|keeper|guard|quarryman/.test(t)){
   if(s.scene!=="quarry")return reject(s,"Derren keeps the Old Quarry. You haven't reached his post yet.")
   const npc=s.npcs.find(n=>n.id==="derren-holt")
@@ -169,7 +176,6 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);return {accepted:true,message:"Mara studies you, then gives a small nod. “All right. We can start again. Just don't make me regret it.”",prompt:"What do you want to ask Mara?",state:s};}
   if(/threaten|lie to|steal from|attack/.test(t)){npc.trust=Math.max(-3,npc.trust-2);changeFactionStanding(s,"roadfolk",-2);npc.mood="hostile";npc.memories.push(`Felt threatened by ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"Mara steps back, one hand closing around the lantern handle. “Careful. I don't know you, and I don't owe you anything.”",prompt:"Mara watches your hands. How do you respond?",state:s};}
   if(/help|offer|look for|find him|search for/.test(t)){npc.trust=Math.min(5,npc.trust+2);changeFactionStanding(s,"roadfolk",1);npc.mood="hopeful";npc.memories.push(`${s.player.name} offered to help find her brother.`);add(s,"mara_helped");recordWorldEvent(s,`${s.player.name} offered to help Mara find Tomas.`);return {accepted:true,message:"Mara's expression softens, though the worry doesn't leave her eyes. “Then start at the old quarry. He was following a line of strange lights when he vanished. If you find his blue scarf, bring it back to me.”",prompt:"The old quarry lies beyond the pine ridge. What preparations do you make before heading there?",state:s};}
-  if(/derren|keeper/.test(t)&&s.flags.includes("derren_tomas_clue")){changeNpcRelationship(s,"mara-venn","derren-holt",1,"Learned that Derren confirmed Tomas entered the lower passage.");return {accepted:true,message:"Mara looks toward the quarry ridge. “Derren told you what he saw? He can be difficult, but he watches that place more closely than anyone. If he says Tomas went below, I believe him.”",prompt:"Mara's opinion of Derren has warmed. What do you do next?",state:s};}
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)&&npc.trust<0)return reject(s,"Mara doesn't trust you enough to share more about Tomas. You may need to make amends.")
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");if(!npc.memories.includes("shared_quarry_lead")){npc.memories.push("Told the player about the old quarry and the blue scarf.");recordWorldEvent(s,"Mara revealed that her brother Tomas vanished near the old quarry.");}return {accepted:true,message:"“His name is Tomas. He was last seen near the old quarry, chasing strange lights between the stones. He wore a blue scarf. That's all I know.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
   if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines.” She studies you for a moment, weighing whether to trust you.",prompt:"What do you say or ask Mara?",state:s};}
@@ -211,7 +217,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
 
       const energy = npc.needs?.energy ?? 100
       const restEntry = npc.schedule?.find(entry => entry.resting)
-      const shouldRecover = Boolean(advanceNeeds && npc.needs && energy <= 18 && !scheduled.resting && restEntry)
+      const shouldRecover = Boolean(npc.needs && energy <= 18 && !scheduled.resting && restEntry)
       const chosen = shouldRecover && restEntry ? restEntry : scheduled
       const updatedEnergy = npc.needs
         ? Math.max(0, Math.min(100, energy + (chosen.resting ? 14 : -4)))
