@@ -47,7 +47,7 @@ function TitleArt() {
   return <canvas ref={ref} width={320} height={180} aria-label="Bright medieval kingdom in detailed pixel art" />
 }
 
-function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; onPositionChange?: (x: number, z: number) => void }) {
+function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', playerInventory = [], rightArm = true, onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; playerInventory?: string[]; rightArm?: boolean; onPositionChange?: (x: number, z: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const playerPositionRef = useRef(initialPosition)
   const worldTimeRef = useRef(worldTime)
@@ -256,57 +256,103 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
   },[sceneName,interactive,onPositionChange])
 
   return <div className="viewport camera-composite">
-    <FirstPersonView sceneName={sceneName} worldTime={worldTime}/>
+    <FirstPersonView sceneName={sceneName} worldTime={worldTime} inventory={playerInventory} rightArm={rightArm}/>
     <div className="cinematic-panel">
       <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Rotating cinematic 2D pixel-art world view" />
       <div className="camera-hud"><span>CINEMATIC WORLD VIEW</span><span>{interactive?'LIVE CAMERA':'SCENE VIEW'}</span></div>
     </div>
   </div>
 }
-function FirstPersonView({ sceneName, worldTime }: { sceneName: string; worldTime: string }) {
+function FirstPersonView({ sceneName, worldTime, inventory, rightArm }: { sceneName: string; worldTime: string; inventory: string[]; rightArm: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas=ref.current,ctx=canvas?.getContext('2d')
     if(!canvas||!ctx)return
-    const W=160,H=180
-    const r=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+    const W=64,H=180
+    const r=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))}
     const p=(pts:number[][],color:string)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill()}
     const underground=sceneName==='lower-passage'||sceneName==='deep-chamber'
     const quarry=sceneName==='quarry'
+    const road=sceneName==='road'
     const hour=Number(worldTime.slice(0,2))
-    const night=hour>=21||hour<5
-    const sky=underground?'#283343':night?'#536f83':quarry?'#a6a095':'#82b8d0'
+    const night=hour>=21||hour<5,twilight=!night&&(hour<7||hour>=20)
+    const sky=underground?'#202a39':night?'#536f83':twilight?'#d2a875':quarry?'#a6a095':'#82b8d0'
     r(0,0,W,H,sky)
     if(!underground){
-      r(113,20,14,14,night?'#e5d4b2':'#fff0b2')
-      p([[0,83],[24,46],[42,68],[67,34],[92,72],[119,43],[143,73],[160,55],[160,120],[0,120]],quarry?'#66636a':'#6d8994')
-      p([[0,100],[35,74],[63,95],[93,69],[126,97],[160,77],[160,125],[0,125]],quarry?'#827b75':'#6e995d')
-      p([[0,117],[160,117],[160,180],[0,180]],quarry?'#92816a':'#6b984e')
-      // A first-person path narrows toward the horizon, with nearby grass and verge detail.
-      p([[61,180],[99,180],[88,117],[79,94],[74,94],[68,117]],'#a58a62')
-      p([[68,180],[92,180],[84,119],[78,101],[76,101],[73,119]],'#c5a777')
-      // Close tree trunks and canopy frame the view like a walkable woodland trail.
-      for(const [x,y,s] of [[8,105,1],[143,96,.9],[35,87,.55],[124,84,.6]] as number[][]){
-        r(x-3*s,y-22*s,6*s,25*s,'#65482f')
-        r(x-15*s,y-37*s,30*s,20*s,'#214b38')
-        r(x-11*s,y-47*s,22*s,14*s,'#397044')
-        r(x-7*s,y-50*s,13*s,7*s,'#5c8a4d')
+      // Match the current location: distant ridges, the clearing's tree line,
+      // and the same road/quarry palette seen by the cinematic camera.
+      if(!night){r(47,18,6,6,twilight?'#e8c18d':'#fff0b3');r(48,16,3,2,'#fff7d5')}
+      p([[0,78],[7,55],[14,68],[23,37],[31,65],[40,43],[50,69],[58,50],[64,65],[64,112],[0,112]],quarry?'#5e5961':'#66859a')
+      p([[0,91],[10,69],[18,82],[29,59],[38,82],[49,61],[57,82],[64,69],[64,122],[0,122]],quarry?'#77716b':'#729b62')
+      if(quarry){
+        // Tall broken quarry pillars frame the same open stone basin.
+        p([[0,122],[0,69],[8,63],[12,122]],'#716a65');p([[53,122],[55,58],[64,64],[64,122]],'#5f5c5b')
+        r(5,73,4,3,'#a79c8d');r(56,69,4,3,'#aaa092')
+      }else{
+        // Close tree trunks and layered canopies create actual first-person depth.
+        p([[0,120],[0,70],[7,61],[13,71],[16,120]],'#65482f')
+        p([[0,73],[0,39],[8,27],[18,42],[18,79],[10,66]],'#214b38')
+        p([[49,120],[50,69],[57,57],[64,65],[64,120]],'#65482f')
+        p([[45,78],[46,40],[56,26],[64,39],[64,81],[55,66]],'#214b38')
+        p([[8,120],[13,87],[20,78],[26,92],[28,120]],'#397044')
+        p([[38,120],[42,91],[49,80],[54,92],[56,120]],'#397044')
       }
-      // The abandoned shack sits ahead-left in the clearing.
-      if(!quarry){p([[15,104],[34,88],[55,104],[52,126],[18,126]],'#a77b52');p([[11,104],[35,83],[59,104],[52,108],[35,91],[17,110]],'#754638');r(30,110,8,16,'#49382d')}
-      for(let i=0;i<40;i++){const x=(i*37+11)%W,y=124+(i*19)%54;r(x,y,1+(i%2),2,i%3?'#88ad59':'#d0c477')}
-    } else {
-      p([[0,0],[25,0],[44,35],[64,23],[82,52],[108,24],[134,43],[160,16],[160,180],[0,180]],'#202a39')
-      p([[0,112],[160,112],[160,180],[0,180]],'#535963')
-      p([[53,180],[107,180],[92,112],[68,112]],'#303747')
-      p([[61,112],[99,112],[88,93],[72,93]],'#416b91')
-      r(75,87,10,20,'#a5d5f1')
+      // The road and shack are landmarks in the same clearing, not a separate scene.
+      p([[0,122],[64,122],[64,180],[0,180]],quarry?'#92816a':'#6b984e')
+      if(!quarry){
+        p([[23,180],[43,180],[36,122],[31,105],[28,105],[26,122]],'#a58a62')
+        p([[27,180],[39,180],[34,124],[31,110],[30,110],[29,124]],'#c5a777')
+        // Shack sits ahead-left in the clearing.
+        p([[1,116],[7,104],[16,115],[16,128],[2,128]],'#a77b52')
+        p([[0,105],[8,96],[18,105],[15,109],[8,101],[3,110]],'#754638')
+        r(7,115,4,12,'#49382d')
+      }
+      for(let i=0;i<28;i++){const x=(i*19+3)%W,y=125+(i*17)%52;r(x,y,1+(i%2),2,i%3?'#88ad59':'#d0c477')}
+    }else{
+      // Underground view shares the chamber palette and the blue-lit passage.
+      p([[0,0],[10,0],[17,24],[24,18],[32,43],[41,20],[52,35],[64,10],[64,180],[0,180]],'#202a39')
+      p([[0,112],[64,112],[64,180],[0,180]],'#535963')
+      p([[0,65],[9,50],[15,63],[15,126],[0,126]],'#353d4d')
+      p([[52,48],[64,58],[64,130],[53,126]],'#353d4d')
+      p([[17,180],[47,180],[39,112],[25,112]],'#303747')
+      p([[24,112],[40,112],[37,91],[27,91]],'#416b91')
+      r(29,82,6,17,'#a5d5f1');r(25,87,14,2,'#6da6cf')
+      for(let i=0;i<8;i++){r((i*13+5)%64,48+(i*19)%55,2,3,'#6a9ed0')}
     }
-    // Pixel-art vignette and restrained first-person frame marks.
-    r(0,0,W,4,'#20202b');r(0,H-4,W,4,'#20202b')
-    r(0,0,5,H,'#20202b');r(W-5,0,5,H,'#20202b')
-  },[sceneName,worldTime])
-  return <div className="first-person-panel"><div className="camera-label">FIRST PERSON</div><canvas ref={ref} width={160} height={180} aria-label="First-person view along the current path"/></div>
+    // A restrained center sightline and subtle pixel vignette.
+    r(31,88,2,1,'rgba(244,232,205,.75)')
+    r(0,0,W,3,'#20202b');r(0,H-3,W,3,'#20202b')
+    r(0,0,3,H,'#20202b');r(W-3,0,3,H,'#20202b')
+    // First-person hands and the actual starting equipment, anchored to the camera.
+    const hasShield=inventory.some(item=>item.toLowerCase().includes('shield'))
+    const weapon=inventory.find(item=>/knife|dagger|sword|staff|spear/i.test(item)) ?? (inventory.some(item=>item.toLowerCase().includes('spellbook'))?'spellbook':'')
+    if(rightArm){
+      // Leather sleeve, forearm and hand on the weapon grip.
+      p([[40,180],[64,180],[64,151],[57,145],[49,149],[45,161]],'#35536b')
+      p([[47,180],[61,180],[60,157],[54,153],[50,160]],'#c49370')
+      if(weapon==='hunting knife'||weapon==='dented dagger'||/sword|spear/i.test(weapon)){
+        const blade=weapon.includes('knife')?'#c6d0cb':'#d8ded8'
+        p([[53,158],[57,153],[59,118],[56,109],[54,119]],blade)
+        r(52,151,8,3,'#805b38');r(54,155,5,4,'#4b382d')
+        r(55,116,2,26,'#eef0df')
+      }else if(weapon==='staff'){
+        p([[51,177],[55,177],[43,105],[40,105]],'#805a39');r(39,99,6,7,'#9b7950')
+      }else if(weapon==='spellbook'){
+        p([[48,161],[63,151],[64,168],[53,177]],'#624c72');p([[50,160],[61,154],[63,165],[53,171]],'#d6c49c');r(55,160,2,8,'#806342')
+      }
+    }
+    if(hasShield){
+      // Shield and left forearm are visible together in the player's left hand.
+      p([[0,150],[15,143],[24,151],[21,180],[0,180]],'#35536b')
+      p([[0,155],[17,148],[21,174],[0,180]],'#805b38')
+      p([[2,154],[15,150],[18,171],[3,176]],'#9a754c')
+      p([[8,155],[13,154],[15,167],[10,171]],'#c8ad78')
+    }else{
+      p([[0,180],[20,180],[18,161],[11,153],[5,157]],'#35536b')
+      p([[5,180],[16,180],[15,165],[10,160],[6,164]],'#c49370')
+    }
+  },[sceneName,worldTime,inventory.join('|'),rightArm])
+  return <div className="first-person-panel"><canvas ref={ref} width={64} height={180} aria-label="First-person view of the current location with the player's hands and equipped weapon visible"/></div>
 }
 
 function Portrait() { return <div className="portrait"><i/><i/><i/></div> }
@@ -398,5 +444,5 @@ export default function App() {
   if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
   if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><label>PERSONAL MOTIVATION<select value={motivation} onChange={e => setMotivation(e.target.value)}><option>Find my own path</option><option>Find someone I lost</option><option>Pay an old debt</option><option>Discover the truth behind strange lights</option><option>Leave my old life behind</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
   if (!world) return null
-  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene} interactive initialPosition={{x:world.player.x,z:world.player.z}} npcs={world.npcs} worldTime={world.time} onPositionChange={(x,z)=>setWorld(current=>current?{...current,player:{...current.player,x,z}}:current)}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : world.scene === 'quarry' ? 'THE OLD QUARRY' : world.scene === 'lower-passage' ? 'THE LOWER PASSAGE' : world.scene === 'deep-chamber' ? 'THE DEEP CHAMBER' : 'THE CLEARING'}</span><span>WASD / ARROWS MOVE · PAD ON MOBILE</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE BUSH</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="faction-frame frame"><div className="journal-title"><span>FACTION STANDING</span><span>REPUTATION</span></div><div className="faction-grid">{world.factions.map(faction=><div key={faction.id}><span>{faction.name}</span><b>{faction.standing>0?'+':''}{faction.standing}</b></div>)}</div></section><section className="npc-frame frame"><div className="journal-title"><span>WORLD RESIDENTS</span><span>AUTONOMOUS ACTIVITY</span></div><div className="npc-grid">{world.npcs.map(npc=><article key={npc.id}><div className="npc-heading"><b>{npc.name}</b><span>{npc.mood}</span></div><p>{npc.activity}</p><small>GOAL · {npc.goal}</small>{npc.goalProgress !== undefined && <small>PURSUIT · {Math.round(npc.goalProgress)}%</small>}{npc.needs && <div className="npc-energy"><span>ENERGY</span><b>{Math.round(npc.needs.energy)}%</b><i><em style={{width:npc.needs.energy+'%'}} /></i></div>}</article>)}</div></section><section className="events-frame frame"><div className="journal-title"><span>WORLD ACTIVITY</span><span>LAST {Math.min(3,world.events.length)} EVENTS</span></div>{world.events.length ? <ul>{world.events.slice(0,3).map(event=><li key={event.id}><time>DAY {event.day} · {event.time}</time>{event.description}</li>)}</ul> : <p>The world is quiet for now.</p>}</section><section className="journal-frame frame"><div className="journal-title"><span>FIELD JOURNAL</span><span>{world.history.length} ENTRIES</span></div>{world.flags.includes('mara_brother_lead') && !world.flags.includes('returned_scarf') && <div className="journal-lead"><b>LEAD / TOMAS VENN</b><span>Last seen at the old quarry. Look for a blue scarf and strange lights.</span></div>}{world.flags.includes('found_blue_scarf') && !world.flags.includes('returned_scarf') && <div className="journal-lead"><b>ITEM FOUND / TOMAS'S SCARF</b><span>Return the blue scarf to Mara near the eastbound track.</span></div>}{world.flags.includes('returned_scarf') && <div className="journal-lead"><b>COMPLETED / MARA VENN</b><span>You returned Tomas's scarf. Mara will remember what you did.</span></div>}{world.flags.includes('mara_helped') && <div className="journal-lead"><b>COMMITMENT / MARA VENN</b><span>You offered to help find her missing brother.</span></div>}{world.flags.includes('bramble_drag_marks_clue') && <div className="journal-lead"><b>RUMOR / THE OLD ROAD</b><span>Three people passed before the rain. Two carried a stretcher; the third kept looking toward the quarry.</span></div>}{world.flags.includes('studied_quarry_light') && <div className="journal-lead"><b>DISCOVERY / BLUE GLASS</b><span>A strange light collapsed into a humming blue fragment between the quarry pillars.</span></div>}{world.flags.includes('derren_tomas_clue') && <div className="journal-lead"><b>LEAD / LOWER PASSAGE</b><span>Derren saw Tomas enter the lower passage. Something heavy sealed it afterward.</span></div>}{world.flags.includes('derren_light_clue') && <div className="journal-lead"><b>RUMOR / THE QUARRY LIGHTS</b><span>The lights began after a storm. The pillars ring when they move, and the ground shifts beneath them.</span></div>}{world.flags.includes('derren_helped') && <div className="journal-lead"><b>COMMITMENT / DERREN HOLT</b><span>You offered to help repair the winch beside the north wall.</span></div>}{world.flags.includes('derren_winch_hint') && !world.flags.includes('winch_repaired') && <div className="journal-lead"><b>OBJECTIVE / QUARRY WINCH</b><span>Clear the jammed gear and turn the wheel to open the lower passage.</span></div>}{world.flags.includes('winch_repaired') && <div className="journal-lead"><b>OPEN / LOWER PASSAGE</b><span>The quarry slab has shifted. A narrow stair descends beneath the stones.</span></div>}{world.flags.includes('found_tomas_note') && <div className="journal-lead"><b>DISCOVERY / TOMAS'S NOTE</b><span>Tomas left a message. He went deeper, following the strange lights. He may still be alive.</span></div>}{world.flags.includes('stone_door_open') && <div className="journal-lead"><b>OPEN / RUNE DOOR</b><span>The blue glass fragment unlocked a sealed door beneath the quarry.</span></div>}{world.flags.includes('found_ancient_tablet') && <div className="journal-lead"><b>DISCOVERY / ANCIENT TABLET</b><span>The tablet maps underground passages extending far beyond the quarry.</span></div>}{world.history.length ? <ol>{world.history.slice(-5).reverse().map((entry,index)=><li key={`${world.history.length-index}-${entry}`}>{entry}</li>)}</ol> : <p>No entries yet. Your actions will be recorded here.</p>}</section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>PERSONAL MOTIVE</span><b>{world.player.motivation}</b></div><div><span>NEARBY</span><b>{world.npcs.filter(npc=>Math.hypot(world.player.x-npc.x,world.player.z-npc.z)<3).map(npc=>`${npc.name} (${npc.mood})`).join(' · ') || 'NONE'}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.7.1 / LIVING WORLD</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
+  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene} interactive initialPosition={{x:world.player.x,z:world.player.z}} npcs={world.npcs} worldTime={world.time} playerInventory={world.player.inventory} rightArm={world.player.rightArm} onPositionChange={(x,z)=>setWorld(current=>current?{...current,player:{...current.player,x,z}}:current)}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : world.scene === 'quarry' ? 'THE OLD QUARRY' : world.scene === 'lower-passage' ? 'THE LOWER PASSAGE' : world.scene === 'deep-chamber' ? 'THE DEEP CHAMBER' : 'THE CLEARING'}</span><span>WASD / ARROWS MOVE · PAD ON MOBILE</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE BUSH</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="faction-frame frame"><div className="journal-title"><span>FACTION STANDING</span><span>REPUTATION</span></div><div className="faction-grid">{world.factions.map(faction=><div key={faction.id}><span>{faction.name}</span><b>{faction.standing>0?'+':''}{faction.standing}</b></div>)}</div></section><section className="npc-frame frame"><div className="journal-title"><span>WORLD RESIDENTS</span><span>AUTONOMOUS ACTIVITY</span></div><div className="npc-grid">{world.npcs.map(npc=><article key={npc.id}><div className="npc-heading"><b>{npc.name}</b><span>{npc.mood}</span></div><p>{npc.activity}</p><small>GOAL · {npc.goal}</small>{npc.goalProgress !== undefined && <small>PURSUIT · {Math.round(npc.goalProgress)}%</small>}{npc.needs && <div className="npc-energy"><span>ENERGY</span><b>{Math.round(npc.needs.energy)}%</b><i><em style={{width:npc.needs.energy+'%'}} /></i></div>}</article>)}</div></section><section className="events-frame frame"><div className="journal-title"><span>WORLD ACTIVITY</span><span>LAST {Math.min(3,world.events.length)} EVENTS</span></div>{world.events.length ? <ul>{world.events.slice(0,3).map(event=><li key={event.id}><time>DAY {event.day} · {event.time}</time>{event.description}</li>)}</ul> : <p>The world is quiet for now.</p>}</section><section className="journal-frame frame"><div className="journal-title"><span>FIELD JOURNAL</span><span>{world.history.length} ENTRIES</span></div>{world.flags.includes('mara_brother_lead') && !world.flags.includes('returned_scarf') && <div className="journal-lead"><b>LEAD / TOMAS VENN</b><span>Last seen at the old quarry. Look for a blue scarf and strange lights.</span></div>}{world.flags.includes('found_blue_scarf') && !world.flags.includes('returned_scarf') && <div className="journal-lead"><b>ITEM FOUND / TOMAS'S SCARF</b><span>Return the blue scarf to Mara near the eastbound track.</span></div>}{world.flags.includes('returned_scarf') && <div className="journal-lead"><b>COMPLETED / MARA VENN</b><span>You returned Tomas's scarf. Mara will remember what you did.</span></div>}{world.flags.includes('mara_helped') && <div className="journal-lead"><b>COMMITMENT / MARA VENN</b><span>You offered to help find her missing brother.</span></div>}{world.flags.includes('bramble_drag_marks_clue') && <div className="journal-lead"><b>RUMOR / THE OLD ROAD</b><span>Three people passed before the rain. Two carried a stretcher; the third kept looking toward the quarry.</span></div>}{world.flags.includes('studied_quarry_light') && <div className="journal-lead"><b>DISCOVERY / BLUE GLASS</b><span>A strange light collapsed into a humming blue fragment between the quarry pillars.</span></div>}{world.flags.includes('derren_tomas_clue') && <div className="journal-lead"><b>LEAD / LOWER PASSAGE</b><span>Derren saw Tomas enter the lower passage. Something heavy sealed it afterward.</span></div>}{world.flags.includes('derren_light_clue') && <div className="journal-lead"><b>RUMOR / THE QUARRY LIGHTS</b><span>The lights began after a storm. The pillars ring when they move, and the ground shifts beneath them.</span></div>}{world.flags.includes('derren_helped') && <div className="journal-lead"><b>COMMITMENT / DERREN HOLT</b><span>You offered to help repair the winch beside the north wall.</span></div>}{world.flags.includes('derren_winch_hint') && !world.flags.includes('winch_repaired') && <div className="journal-lead"><b>OBJECTIVE / QUARRY WINCH</b><span>Clear the jammed gear and turn the wheel to open the lower passage.</span></div>}{world.flags.includes('winch_repaired') && <div className="journal-lead"><b>OPEN / LOWER PASSAGE</b><span>The quarry slab has shifted. A narrow stair descends beneath the stones.</span></div>}{world.flags.includes('found_tomas_note') && <div className="journal-lead"><b>DISCOVERY / TOMAS'S NOTE</b><span>Tomas left a message. He went deeper, following the strange lights. He may still be alive.</span></div>}{world.flags.includes('stone_door_open') && <div className="journal-lead"><b>OPEN / RUNE DOOR</b><span>The blue glass fragment unlocked a sealed door beneath the quarry.</span></div>}{world.flags.includes('found_ancient_tablet') && <div className="journal-lead"><b>DISCOVERY / ANCIENT TABLET</b><span>The tablet maps underground passages extending far beyond the quarry.</span></div>}{world.history.length ? <ol>{world.history.slice(-5).reverse().map((entry,index)=><li key={`${world.history.length-index}-${entry}`}>{entry}</li>)}</ol> : <p>No entries yet. Your actions will be recorded here.</p>}</section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>PERSONAL MOTIVE</span><b>{world.player.motivation}</b></div><div><span>NEARBY</span><b>{world.npcs.filter(npc=>Math.hypot(world.player.x-npc.x,world.player.z-npc.z)<3).map(npc=>`${npc.name} (${npc.mood})`).join(' · ') || 'NONE'}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.7.1 / LIVING WORLD</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
 }
