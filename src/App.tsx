@@ -140,7 +140,6 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const h = 1.8 + (i % 4) * 0.45
       const treeTrunk = addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
       treeTrunk.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
-      const crownMat = leaves[i % leaves.length]
       const tiers = [
         { y: h + 0.45, w: 1.65, d: 1.45 },
         { y: h + 1.05, w: 1.3, d: 1.2 },
