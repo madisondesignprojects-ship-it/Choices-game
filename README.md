@@ -15,7 +15,7 @@ The current prototype has a Three.js 3D world with a clearing, an eastbound trac
 2. First-person
 3. Cinematic orbit
 
-The interface includes a start flow, character backgrounds, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, world-event log, autosave, and offline time catch-up. The first optional story loop follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara.
+The interface includes a start flow with character motivations, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, world-event log, autosave, offline time catch-up, and a live day/night lighting cycle. The first optional story loop follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara.
 
 This is an early prototype. The world is not yet a fully simulated persistent sandbox, and the current scenario resolver is a small deterministic ruleset rather than an AI narrator.
 
