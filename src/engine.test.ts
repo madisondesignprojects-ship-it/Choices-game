@@ -51,6 +51,27 @@ describe('Wayward World engine', () => {
     expect(next.minutesElapsed).toBe(1440)
   })
 
+  it('requires physical proximity before speaking with Mara', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const tooFar = resolveScenario('I talk to Mara', world)
+    expect(tooFar.accepted).toBe(false)
+    expect(tooFar.message).toMatch(/too far away/i)
+
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const nearby = resolveScenario('I talk to Mara', world)
+    expect(nearby.accepted).toBe(true)
+    expect(nearby.state.npcs[0].trust).toBe(1)
+    expect(nearby.state.npcs[0].memories).toHaveLength(1)
+  })
+
+  it('updates NPC activity when the world clock advances', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const night = advanceWorldTime(world, 180)
+    expect(night.time).toBe('21:00')
+    expect(night.npcs[0].activity).toBe('sleeping beneath the pines')
+  })
+
   it('does not allow a novice to regenerate a lost limb', () => {
     const world = createWorld('Rowan', 'Apprentice')
     world.player.rightArm = false
