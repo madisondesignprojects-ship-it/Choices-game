@@ -188,7 +188,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const path = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 34), mat('#8a765b'))
     path.rotation.x = -Math.PI / 2
     path.position.set(0, -0.045, -7)
-    path.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' && sceneName !== 'deep-chamber'
+    path.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(path)
 
     const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, material: ThreeTypes.Material, rotation = 0) => {
@@ -203,7 +203,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     // Hand-authored low-resolution sprites: the simulation stays 3D, while its
     // visible world uses illustrated pixel-art silhouettes instead of primitive meshes.
     const spriteTextures: ThreeTypes.CanvasTexture[] = []
-    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow') => {
+    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'signpost' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow') => {
       const canvas = document.createElement('canvas')
       canvas.width = 96
       canvas.height = 96
@@ -242,6 +242,16 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         px(48, 23, 8, 20, '#353f61'); px(56, 31, 8, 12, '#303d55');
         px(30, 17, 5, 5, '#8a79a8'); px(48, 23, 4, 4, '#796e9b');
         px(0, 49, 64, 15, '#172b34');
+      } else if (kind === 'signpost') {
+        // A crooked roadside marker with carved directional boards and moss-dark timber.
+        px(29, 15, 7, 49, '#49372f'); px(31, 17, 3, 44, '#9a704b')
+        px(10, 22, 47, 5, '#3c3033'); px(13, 18, 40, 5, '#a77b52')
+        px(13, 25, 40, 5, '#76513e'); px(17, 20, 32, 2, '#d0a16b')
+        px(14, 19, 4, 2, '#d8b47a'); px(48, 19, 4, 2, '#d8b47a')
+        px(31, 31, 3, 18, '#684a37'); px(24, 49, 17, 5, '#624735')
+        px(25, 54, 15, 4, '#3d3434'); px(28, 8, 9, 8, '#5d4637')
+        px(29, 10, 7, 3, '#b58b5e'); px(20, 22, 3, 2, '#d7b77e')
+        px(46, 26, 3, 2, '#d7b77e')
       } else if (kind === 'tree') {
         // Large clustered canopy with distinct light planes, shadow pockets and bark highlights.
         px(27, 34, 11, 30, '#49352f'); px(23, 42, 7, 20, '#76513a'); px(34, 45, 5, 15, '#5b4034')
@@ -345,7 +355,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       spriteTextures.push(texture)
       return texture
     }
-    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
+    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'signpost' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makePixelSprite(kind), transparent: true, alphaTest: 0.08, depthWrite: false }))
       sprite.position.set(x, y, z)
       sprite.scale.set(width, height, 1)
@@ -394,6 +404,11 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     if (sceneName !== 'lower-passage' && sceneName !== 'deep-chamber') {
       addPixelSprite('sky', 0, 11, -25, 42, 27)
       addPixelSprite('mountains', 0, 6.3, -19, 38, 13)
+      if (sceneName === 'clearing' || sceneName === 'road') {
+        addPixelSprite('signpost', 3.1, 1.15, -2.9, 1.75, 2.45)
+        addPixelSprite('bush', -6.6, 0.95, 2.4, 2.25, 2.15)
+        addPixelSprite('bush', 6.8, 0.95, 1.2, 2.35, 2.2)
+      }
       for (let i = 0; i < 22; i++) {
         const side = i % 2 ? 1 : -1
         const x = side * (4.5 + (i % 5) * 1.7)
