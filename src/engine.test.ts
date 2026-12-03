@@ -65,6 +65,17 @@ describe('Wayward World engine', () => {
     expect(nearby.state.npcs[0].memories).toHaveLength(1)
   })
 
+  it('lets Mara reveal a lead after the player earns a conversation', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const introduction = resolveScenario('I talk to Mara', world)
+    const lead = resolveScenario('I ask Mara about her missing brother', introduction.state)
+    expect(lead.accepted).toBe(true)
+    expect(lead.state.flags).toContain('mara_brother_lead')
+    expect(lead.state.npcs[0].memories).toContain('Told the player about the old quarry and the blue scarf.')
+  })
+
   it('updates NPC activity when the world clock advances', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const night = advanceWorldTime(world, 180)
