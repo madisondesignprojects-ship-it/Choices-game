@@ -74,12 +74,12 @@
 @media(max-width:620px){.npc-grid{grid-template-columns:1fr}.npc-grid article{padding:8px}.npc-heading b{font-size:7px}}
 
 
-/* Wayward World is a desktop game, not a responsive mobile game. */
-@media (max-width: 899px) {
+/* Require landscape on phones; the compact landscape layout remains playable with touch controls. */
+@media (max-width: 899px) and (orientation: portrait) {
   html, body, #root { min-width: 100%; min-height: 100%; }
   #root > * { display: none !important; }
   #root::before {
-    content: "WAYWARD WORLD\\A\\A DESKTOP REQUIRED\\A\\A This game is designed for a keyboard, a large display, and a full desktop viewport. Open it on a PC or Mac to play.\\A\\A Mobile browsers cannot provide the intended game experience.";
+    content: "WAYWARD WORLD\\A\\A ROTATE YOUR PHONE\\A\\A Wayward World is best played on a larger screen.\\A\\A Turn your phone sideways to play in landscape mode.";
     white-space: pre-wrap;
     position: fixed;
     inset: 0;
