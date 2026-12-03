@@ -109,6 +109,42 @@ describe('Wayward World engine', () => {
     expect(clue.state.flags).toContain('derren_tomas_clue')
   })
 
+  it('requires Derren knowledge and proximity to operate the winch', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -2.8
+    world.player.z = -2.5
+    const unknown = resolveScenario('I repair the winch', world)
+    expect(unknown.accepted).toBe(false)
+    world.flags.push('derren_winch_hint')
+    const repaired = resolveScenario('I repair the winch', world)
+    expect(repaired.accepted).toBe(true)
+    expect(repaired.state.flags).toContain('winch_repaired')
+  })
+
+  it('opens the lower passage after the winch is repaired', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.flags.push('winch_repaired')
+    const result = resolveScenario('I descend into the lower passage', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.scene).toBe('lower-passage')
+    expect(result.state.player.location).toBe('The Lower Passage')
+  })
+
+  it('finds Tomas’s message in the lower passage', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.player.location = 'The Lower Passage'
+    world.player.x = -3.8
+    world.player.z = -4
+    const result = resolveScenario('I inspect the scratched writing', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('found_tomas_note')
+    expect(result.state.player.inventory).toContain("Tomas's field note")
+  })
+
   it('requires proximity to study a strange quarry light', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'quarry'
