@@ -260,3 +260,16 @@ Next: generalize NPC goal pursuit and event reactions, then connect the optional
 - [x] Keep action success, proximity, location, inventory, and capability checks in the deterministic engine.
 - [x] Add tests for unfamiliar NPC descriptions and entity aliases.
 - [ ] Add scene-aware target disambiguation for ambiguous words such as "door", "keeper", or "light".
+
+
+## Pixel-diorama presentation pass (2026-12-03)
+
+- [x] Replace the perspective-led camera setup with an orthographic composition.
+- [x] Move primary environmental silhouettes to hand-authored pixel-art sprite planes.
+- [x] Retain selective 3D geometry for crystals, light, and spatial depth.
+- [x] Add a dedicated pixel-art title scene and improve the illustrated outdoor landmarks.
+- [ ] Replace procedural prototype sprites with a cohesive, professionally authored asset set.
+- [ ] Add stronger foreground/midground/background staging and location-specific environmental storytelling.
+- [ ] Validate the published build visually at desktop resolutions and tune composition against the agreed HD-2D reference.
+
+**Status:** the renderer direction has changed, but the visual overhaul is still in progress. Passing CI confirms the code builds; it does not certify the art direction as finished.
