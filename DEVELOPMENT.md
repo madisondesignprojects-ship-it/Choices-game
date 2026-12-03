@@ -17,7 +17,7 @@ This file is the durable handoff point for ongoing work on Wayward World. Update
 3. **Rules before narration.** Resolve the action against authoritative state first. Narration must never silently grant impossible abilities, items, knowledge, or outcomes.
 4. **Continuity matters.** NPCs remember, schedules advance, events have causes, and saves preserve the world.
 5. **Direction without rails.** Use character motivations, local opportunities, rumors, commitments, and world events to give the player reasons to act without forcing one main quest.
-6. **One continuous 3D world view.** Keep the three camera modes in the same world viewport and rotate them automatically every 15 seconds.
+6. **Player-owned perspective.** Keep one large primary viewport and two live picture-in-picture previews. The player chooses when to swap views; never auto-cycle or steal control.
 7. **Visual identity.** Actual 3D geometry with low-poly forms and a deliberately pixelated, retro presentation. Avoid replacing the world with a flat illustration or a text-only interface.
 
 ## Technical baseline
@@ -48,7 +48,10 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 ## Current state (2026-12-02)
 
 - [x] Three.js scene foundation committed.
-- [x] Third-person, first-person, and cinematic orbit camera modes cycle every 15 seconds.
+- [x] Third-person, first-person, and cinematic orbit cameras render simultaneously from the same 3D scene.
+- [x] Keep one large primary viewport with two selectable picture-in-picture previews.
+- [x] Persist the player's preferred primary camera across browser sessions.
+- [x] Render the two preview views at lower resolution and a reduced frame rate.
 - [x] Start / character setup flow and free-text scenario input exist.
 - [x] Basic rule-based scenario resolver exists.
 - [x] Browser-local save/continue exists, including version-2/version-3 migration, version-4 saves, autosave, and character motivation.
@@ -65,7 +68,10 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Real-time world clock advances while playing and catches up after offline time.
 - [x] Day/night/twilight changes the 3D lighting and fog without rebuilding the scene.
 - [x] Bush/shack interactions enforce proximity.
-- [x] Mara Venn and Derren Holt exist as persistent NPCs with daily schedules, position changes, trust, conversation memories, branching dialogue, and optional story leads.
+- [x] Mara Venn and Derren Holt exist as persistent NPCs with data-driven daily schedules, position changes, energy needs, trust, conversation memories, branching dialogue, and optional story leads.
+- [x] NPC schedules use shared schedule data rather than hardcoded character-specific time branches.
+- [x] Low-energy NPCs can interrupt their routine to rest and recover.
+- [x] NPC-to-NPC relationships can change through information learned during player-mediated conversations.
 - [x] NPC position is reflected in the 3D scene without rebuilding the renderer.
 - [x] Derren's quarry schedule, dialogue, winch guidance, and lower-passage clues are persisted.
 - [x] NPCs belong to factions; player actions change persistent faction reputation.
@@ -93,7 +99,7 @@ A feature is done when:
 
 ## Deployment handoff (2026-12-03)
 
-- Current source version: `0.6.0`.
+- Current source version: `0.7.0`.
 - Latest verified GitHub Actions build: commit `acfaff7a8e256f4713a69401da49aeb4962313c9`; 32 engine tests passed and the production build completed.
 - Latest ready Vercel production deployment: commit `2259fe9e7a8eeca63de23b79ba43f0a3a862a2df`, alias `https://choices-game-mdp-solo.vercel.app`.
 - Newer commits are committed to `main) and CI-verified, but the Vercel deployment API temporarily rejected additional manual deployments due to its daily deployment limit. Recheck deployment availability after the limit window resets; do not roll back source to match the older live deployment.
@@ -106,3 +112,22 @@ A feature is done when:
 - Added a deterministic baseline interpreter and focused tests in `src/intent.test.ts`.
 - Integrated clarification for recognized but underspecified actions. Existing world-state rules remain authoritative.
 - This is not yet an LLM-powered interpreter. The next implementation step is a server-side, schema-constrained interpretation endpoint; model output must never directly mutate world state or narrate unvalidated success.
+
+
+## Player-owned camera system (2026-12-03)
+
+- The primary camera defaults to third-person and remains stable until the player changes it.
+- First-person and cinematic orbit render simultaneously in two picture-in-picture windows.
+- Selecting either preview promotes it to the primary viewport; the other two perspectives become previews.
+- Camera preference is stored in browser local storage and restored on later sessions.
+- Preview renderers use 240×135 internal resolution and render at a reduced cadence; the main view remains 480×270 internally.
+- No timer or automatic camera cycling remains.
+
+## Autonomous NPC foundation (2026-12-03)
+
+- NPC daily routines are represented as per-character schedule data and resolved by a shared simulation function.
+- Mara and Derren track energy; low energy can override their normal routine with a scheduled rest activity.
+- NPC goal progress advances only on simulation-hour ticks when their current activity supports their goal.
+- NPCs maintain relationship values and memories about other residents. The player can carry information between Mara and Derren, changing their relationship.
+- NPC activity, goals, mood, and energy are visible in the resident panel.
+- Save migration merges these new fields with defaults for older saves.
