@@ -84,3 +84,15 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 - Speaking to the bush and inspecting the shack require physical proximity.
 - Accepted actions advance an in-world clock; resting and travel consume more time than ordinary actions.
 - The production build now runs Vitest before TypeScript and Vite compilation.
+
+
+## NPC simulation slice (2026-12-02)
+
+- [x] Add Mara Venn as a persistent world resident with a goal, mood, trust, and memory.
+- [x] Give Mara a time-of-day schedule that moves her between roadside locations.
+- [x] Render her as a 3D traveler with a lantern in the shared world scene.
+- [x] Require proximity before the player can speak with her.
+- [x] Record conversations in her memory and increase trust.
+- [x] Add automated tests for NPC proximity, schedule, and movement.
+
+Next simulation work: multiple NPCs, causal events, relationships between NPCs, and off-screen simulation that remains consistent when the player is elsewhere.
