@@ -26,7 +26,7 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[]}]};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
@@ -118,6 +118,12 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   const hour = Math.floor(minuteOfDay / 60)
   const previousActivity = new Map((state.npcs ?? []).map(npc => [npc.id, npc.activity]))
   next.npcs = (next.npcs ?? []).map(npc => {
+    if (npc.id === 'derren-holt') {
+      const resting = hour >= 21 || hour < 6
+      const activity = resting ? 'resting in the watch hut' : hour < 18 ? 'checking the quarry stones' : 'watching the quarry entrance'
+      const position = resting ? { x: -4.5, z: -1.5 } : hour < 18 ? { x: -2.8, z: -6.5 } : { x: -4, z: -3.2 }
+      return { ...npc, activity, ...position }
+    }
     if (npc.id !== 'mara-venn') return npc
     const activity = hour >= 21 || hour < 6
       ? 'sleeping beneath the pines'
