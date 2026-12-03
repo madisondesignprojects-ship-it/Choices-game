@@ -221,7 +221,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const animate = () => {
       raf = requestAnimationFrame(animate)
       frame += 0.01
-      const hour = Number(worldTimeRef.current.slice(0, 2)) || 18
+      const parsedHour = Number(worldTimeRef.current.slice(0, 2))
+      const hour = Number.isNaN(parsedHour) ? 18 : parsedHour
       const night = hour >= 21 || hour < 5
       const twilight = !night && (hour < 7 || hour >= 18)
       sun.intensity = night ? 0.28 : twilight ? 0.8 : 1.65
