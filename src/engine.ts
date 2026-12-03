@@ -164,49 +164,78 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
 
 export function advanceWorldTime(state: GameState, minutes: number): GameState {
   const next = structuredClone(state)
-  next.minutesElapsed += Math.max(0, Math.floor(minutes))
-  next.day = Math.floor(next.minutesElapsed / 1440) + 1
-  const minuteOfDay = next.minutesElapsed % 1440
-  const hours = Math.floor(minuteOfDay / 60).toString().padStart(2, '0')
-  const mins = (minuteOfDay % 60).toString().padStart(2, '0')
-  next.time = `${hours}:${mins}`
-  const hour = Math.floor(minuteOfDay / 60)
-  const previousActivity = new Map((state.npcs ?? []).map(npc => [npc.id, npc.activity]))
-  next.npcs = (next.npcs ?? []).map(npc => {
-    if (npc.id === 'derren-holt') {
-      const resting = hour >= 21 || hour < 6
-      const activity = resting ? 'resting in the watch hut' : hour < 18 ? 'checking the quarry stones' : 'watching the quarry entrance'
-      const position = resting ? { x: -4.5, z: -1.5 } : hour < 18 ? { x: -2.8, z: -6.5 } : { x: -4, z: -3.2 }
-      return { ...npc, activity, ...position }
-    }
-    if (npc.id !== 'mara-venn') return npc
-    const activity = hour >= 21 || hour < 6
-      ? 'sleeping beneath the pines'
-      : hour < 12
-        ? 'searching the roadside'
-        : hour < 18
-          ? 'trading news at the crossroads'
-          : 'watching the road'
-    const position = hour >= 21 || hour < 6
-      ? { x: 0.5, z: -8.7 }
-      : hour < 12
-        ? { x: -1.2, z: -6.5 }
-        : hour < 18
-          ? { x: 3.2, z: -5.5 }
-          : { x: 1.5, z: -7.2 }
-    return { ...npc, activity, ...position }
-  })
-  const newEvents = [...(next.events ?? [])]
-  for (const npc of next.npcs) {
-    if (previousActivity.get(npc.id) !== npc.activity) {
-      newEvents.unshift({ id: `${next.minutesElapsed}-${npc.id}`, day: next.day, time: next.time, description: `${npc.name} is now ${npc.activity}.` })
-    }
+  const elapsed = Math.max(0, Math.floor(minutes))
+  const startMinutes = next.minutesElapsed
+  const endMinutes = startMinutes + elapsed
+
+  const clockAt = (totalMinutes: number) => {
+    const minuteOfDay = totalMinutes % 1440
+    const hours = Math.floor(minuteOfDay / 60).toString().padStart(2, '0')
+    const mins = (minuteOfDay % 60).toString().padStart(2, '0')
+    return { day: Math.floor(totalMinutes / 1440) + 1, time: `${hours}:${mins}`, hour: Math.floor(minuteOfDay / 60) }
   }
-  if (next.day > state.day) newEvents.unshift({ id: `${next.minutesElapsed}-new-day`, day: next.day, time: next.time, description: `Day ${next.day} begins. The world has moved on while you slept.` })
-  next.events = newEvents.slice(0, 12)
+
+  const applySchedules = (hour: number) => {
+    next.npcs = (next.npcs ?? []).map(npc => {
+      if (npc.id === 'derren-holt') {
+        const resting = hour >= 21 || hour < 6
+        const activity = resting ? 'resting in the watch hut' : hour < 18 ? 'checking the quarry stones' : 'watching the quarry entrance'
+        const position = resting ? { x: -4.5, z: -1.5 } : hour < 18 ? { x: -2.8, z: -6.5 } : { x: -4, z: -3.2 }
+        return { ...npc, activity, ...position }
+      }
+      if (npc.id !== 'mara-venn') return npc
+      const activity = hour >= 21 || hour < 6
+        ? 'sleeping beneath the pines'
+        : hour < 12
+          ? 'searching the roadside'
+          : hour < 18
+            ? 'trading news at the crossroads'
+            : 'watching the road'
+      const position = hour >= 21 || hour < 6
+        ? { x: 0.5, z: -8.7 }
+        : hour < 12
+          ? { x: -1.2, z: -6.5 }
+          : hour < 18
+            ? { x: 3.2, z: -5.5 }
+            : { x: 1.5, z: -7.2 }
+      return { ...npc, activity, ...position }
+    })
+  }
+
+  // Simulate every crossed hour so long rests and offline catch-up preserve
+  // the events that happened along the way, not just the final NPC schedule.
+  for (let hourMark = Math.floor(startMinutes / 60) + 1; hourMark <= Math.floor(endMinutes / 60); hourMark++) {
+    const stamp = clockAt(hourMark * 60)
+    const before = new Map((next.npcs ?? []).map(npc => [npc.id, npc.activity]))
+    applySchedules(stamp.hour)
+    for (const npc of next.npcs) {
+      if (before.get(npc.id) !== npc.activity) {
+        next.events.unshift({
+          id: `${hourMark * 60}-${npc.id}`,
+          day: stamp.day,
+          time: stamp.time,
+          description: `${npc.name} is now ${npc.activity}.`,
+        })
+      }
+    }
+    if (stamp.time === '00:00') {
+      next.events.unshift({
+        id: `${hourMark * 60}-new-day`,
+        day: stamp.day,
+        time: stamp.time,
+        description: `Day ${stamp.day} begins. The world has moved on while you were away.`,
+      })
+    }
+    next.events = next.events.slice(0, 12)
+  }
+
+  next.minutesElapsed = endMinutes
+  const finalClock = clockAt(endMinutes)
+  next.day = finalClock.day
+  next.time = finalClock.time
+  applySchedules(finalClock.hour)
   return next
 }
-
 
 export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { player?: Partial<GameState['player']> }): GameState {
   const base = createWorld(
