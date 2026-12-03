@@ -8,6 +8,8 @@ const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as cons
 
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; onPositionChange?: (x: number, z: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const firstPreviewRef = useRef<HTMLCanvasElement>(null)
+  const secondPreviewRef = useRef<HTMLCanvasElement>(null)
   const maraPositionRef = useRef({ x: 1.5, z: -7.2 })
   const derrenPositionRef = useRef({ x: -4, z: -3.2 })
   const playerPositionRef = useRef(initialPosition)
@@ -18,19 +20,17 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
   maraPositionRef.current = mara ? { x: mara.x, z: mara.z } : { x: 1.5, z: -7.2 }
   derrenPositionRef.current = derren ? { x: derren.x, z: derren.z } : { x: -4, z: -3.2 }
   playerPositionRef.current = initialPosition
-  const [cameraIndex, setCameraIndex] = useState(0)
-  const [secondsLeft, setSecondsLeft] = useState(15)
-  const cameraIndexRef = useRef(0)
+  const [activeMode, setActiveMode] = useState(() => {
+    const saved = Number(window.localStorage.getItem('wayward-world-camera-v1'))
+    return Number.isInteger(saved) && saved >= 0 && saved < 3 ? saved : 0
+  })
+  const activeModeRef = useRef(activeMode)
+  activeModeRef.current = activeMode
   const movePlayerRef = useRef<(x: number, z: number) => void>(() => {})
 
   useEffect(() => {
-    const cycle = window.setInterval(() => {
-      setCameraIndex(v => { const next = (v + 1) % 3; cameraIndexRef.current = next; return next })
-      setSecondsLeft(15)
-    }, 15000)
-    const tick = window.setInterval(() => setSecondsLeft(v => v <= 1 ? 15 : v - 1), 1000)
-    return () => { window.clearInterval(cycle); window.clearInterval(tick) }
-  }, [])
+    window.localStorage.setItem('wayward-world-camera-v1', String(activeMode))
+  }, [activeMode])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -45,11 +45,26 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.BasicShadowMap
+    const previewCanvases = [firstPreviewRef.current, secondPreviewRef.current]
+    const previewRenderers = previewCanvases.map(previewCanvas => {
+      if (!previewCanvas) throw new Error('Camera preview canvas is unavailable')
+      const previewRenderer = new THREE.WebGLRenderer({ canvas: previewCanvas, antialias: false, alpha: false, powerPreference: 'low-power' })
+      previewRenderer.setPixelRatio(1)
+      previewRenderer.setSize(240, 135, false)
+      previewRenderer.outputColorSpace = THREE.SRGBColorSpace
+      previewRenderer.shadowMap.enabled = false
+      return previewRenderer
+    })
 
     const world = new THREE.Scene()
     world.background = new THREE.Color(sceneName === 'lower-passage' || sceneName === 'deep-chamber' ? '#0d111d' : sceneName === 'road' ? '#171d2b' : sceneName === 'quarry' ? '#171a2a' : '#252b3b')
     world.fog = new THREE.Fog(sceneName === 'lower-passage' || sceneName === 'deep-chamber' ? '#111827' : sceneName === 'road' ? '#252b3b' : sceneName === 'quarry' ? '#292c3c' : '#34384a', 13, 34)
-    const camera = new THREE.PerspectiveCamera(58, 480 / 270, 0.1, 80)
+    const cameras = [0, 1, 2].map(() => new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 80))
+    const cameraScratch = cameras.map(() => ({
+      target: new THREE.Vector3(),
+      desired: new THREE.Vector3(),
+      look: new THREE.Vector3(),
+    }))
     const hemi = new THREE.HemisphereLight('#b8c7d4', '#394333', 2.0)
     world.add(hemi)
     const sun = new THREE.DirectionalLight('#f3c99a', 2.1)
@@ -357,23 +372,36 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
       lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
       lanternLight.intensity = 1.45 + Math.sin(frame * 2.8) * 0.22
-      if (cameraIndexRef.current === 0) {
-        desired.set(player.position.x - Math.sin(player.rotation.y) * 6.4, 3.0, player.position.z - Math.cos(player.rotation.y) * 6.4)
-        target.set(player.position.x + Math.sin(player.rotation.y) * 1.8, 1.0, player.position.z + Math.cos(player.rotation.y) * 1.8)
-        camera.position.lerp(desired, 0.045)
-        camera.lookAt(target)
-      } else if (cameraIndexRef.current === 1) {
-        desired.set(player.position.x, 1.65, player.position.z - 0.05)
-        look.set(player.position.x + Math.sin(player.rotation.y) * 9, 1.45, player.position.z + Math.cos(player.rotation.y) * 9)
-        camera.position.lerp(desired, 0.08)
-        camera.lookAt(look)
-      } else {
-        const angle = frame * 0.32
-        desired.set(Math.cos(angle) * 7, 3.4, player.position.z + Math.sin(angle) * 7)
-        camera.position.lerp(desired, 0.035)
-        camera.lookAt(player.position.x, 0.9, player.position.z)
+      const updateCamera = (mode: number) => {
+        const camera = cameras[mode]
+        const scratch = cameraScratch[mode]
+        if (mode === 0) {
+          scratch.desired.set(player.position.x - Math.sin(player.rotation.y) * 6.4, 3.0, player.position.z - Math.cos(player.rotation.y) * 6.4)
+          scratch.target.set(player.position.x + Math.sin(player.rotation.y) * 1.8, 1.0, player.position.z + Math.cos(player.rotation.y) * 1.8)
+          camera.position.lerp(scratch.desired, 0.045)
+          camera.lookAt(scratch.target)
+        } else if (mode === 1) {
+          scratch.desired.set(player.position.x, 1.65, player.position.z - 0.05)
+          scratch.look.set(player.position.x + Math.sin(player.rotation.y) * 9, 1.45, player.position.z + Math.cos(player.rotation.y) * 9)
+          camera.position.lerp(scratch.desired, 0.08)
+          camera.lookAt(scratch.look)
+        } else {
+          const angle = frame * 0.32
+          scratch.desired.set(Math.cos(angle) * 7, 3.4, player.position.z + Math.sin(angle) * 7)
+          camera.position.lerp(scratch.desired, 0.035)
+          camera.lookAt(player.position.x, 0.9, player.position.z)
+        }
       }
-      renderer.render(world, camera)
+      const mainMode = activeModeRef.current
+      updateCamera(mainMode)
+      renderer.render(world, cameras[mainMode])
+      if (Math.floor(frame * 100) % 4 === 0) {
+        const previewModes = [0, 1, 2].filter(mode => mode !== mainMode)
+        previewModes.forEach((mode, index) => {
+          updateCamera(mode)
+          previewRenderers[index].render(world, cameras[mode])
+        })
+      }
     }
     animate()
       cleanup = () => {
@@ -388,6 +416,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         window.removeEventListener('keydown', onKeyDown)
         movePlayerRef.current = () => {}
         renderer.dispose()
+        previewRenderers.forEach(previewRenderer => previewRenderer.dispose())
       }
     }).catch(error => {
       console.error('Unable to load the 3D renderer', error)
@@ -398,9 +427,16 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
   }, [sceneName, interactive])
 
+  const previewModes = [0, 1, 2].filter(mode => mode !== activeMode)
   return <div className="viewport">
-    <canvas ref={canvasRef} aria-label="Low-poly 3D fantasy world with pixelated rendering" />
-    <div className="camera-hud"><span>{CAMERA_MODES[cameraIndex]}</span><span>VIEW CHANGES IN {String(secondsLeft).padStart(2, '0')}s</span></div>
+    <canvas className="main-world-canvas" ref={canvasRef} aria-label="Low-poly 3D fantasy world with pixelated rendering" />
+    <div className="camera-hud"><span>{CAMERA_MODES[activeMode]}</span><span>PLAYER CONTROL</span></div>
+    <div className="camera-pips" aria-label="Other camera perspectives">
+      {previewModes.map((mode, index) => <button type="button" key={mode} className="camera-pip" onClick={() => setActiveMode(mode)} aria-label={`Switch main view to ${CAMERA_MODES[mode]}`}>
+        <canvas ref={index === 0 ? firstPreviewRef : secondPreviewRef} aria-hidden="true" />
+        <span>{CAMERA_MODES[mode]} ↗</span>
+      </button>)}
+    </div>
     {interactive && <div className="movement-pad" aria-label="Movement controls">
       <button type="button" aria-label="Move forward" onClick={() => movePlayerRef.current(0, -0.65)}>▲</button>
       <div><button type="button" aria-label="Move left" onClick={() => movePlayerRef.current(-0.65, 0)}>◀</button><button type="button" aria-label="Move backward" onClick={() => movePlayerRef.current(0, 0.65)}>▼</button><button type="button" aria-label="Move right" onClick={() => movePlayerRef.current(0.65, 0)}>▶</button></div>
