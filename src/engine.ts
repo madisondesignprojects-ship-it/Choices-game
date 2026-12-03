@@ -61,7 +61,14 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
         : hour < 18
           ? 'trading news at the crossroads'
           : 'watching the road'
-    return { ...npc, activity }
+    const position = hour >= 21 || hour < 6
+      ? { x: 0.5, z: -8.7 }
+      : hour < 12
+        ? { x: -1.2, z: -6.5 }
+        : hour < 18
+          ? { x: 3.2, z: -5.5 }
+          : { x: 1.5, z: -7.2 }
+    return { ...npc, activity, ...position }
   })
   return next
 }
