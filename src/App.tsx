@@ -8,7 +8,9 @@ const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as cons
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npc, onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npc?: NPCState; onPositionChange?: (x: number, z: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const npcPositionRef = useRef({ x: 1.5, z: -7.2 })
+  const playerPositionRef = useRef(initialPosition)
   npcPositionRef.current = npc ? { x: npc.x, z: npc.z } : { x: 1.5, z: -7.2 }
+  playerPositionRef.current = initialPosition
   const [cameraIndex, setCameraIndex] = useState(0)
   const [secondsLeft, setSecondsLeft] = useState(15)
   const cameraIndexRef = useRef(0)
@@ -182,6 +184,11 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       raf = requestAnimationFrame(animate)
       frame += 0.01
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
+      const moveX = playerPositionRef.current.x - player.position.x
+      const moveZ = playerPositionRef.current.z - player.position.z
+      if (Math.abs(moveX) + Math.abs(moveZ) > 0.01) player.rotation.y = Math.atan2(moveX, moveZ)
+      player.position.x = playerPositionRef.current.x
+      player.position.z = playerPositionRef.current.z
       traveler.position.x = npcPositionRef.current.x
       traveler.position.z = npcPositionRef.current.z
       traveler.position.y = Math.sin(frame * 1.7) * 0.025
