@@ -143,6 +143,35 @@ describe('Wayward World engine', () => {
     expect(result.state.player.location).toBe('The Lower Passage')
   })
 
+  it('requires the blue glass fragment to open the rune door', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.player.location = 'The Lower Passage'
+    world.player.x = 0
+    world.player.z = -10
+    const locked = resolveScenario('I insert the blue glass fragment into the stone door', world)
+    expect(locked.accepted).toBe(false)
+    world.player.inventory.push('blue glass fragment')
+    const opened = resolveScenario('I insert the blue glass fragment into the stone door', world)
+    expect(opened.accepted).toBe(true)
+    expect(opened.state.flags).toContain('stone_door_open')
+  })
+
+  it('enters the deep chamber and recovers the ancient tablet', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.flags.push('stone_door_open')
+    const entered = resolveScenario('I step through the open door', world)
+    expect(entered.accepted).toBe(true)
+    expect(entered.state.scene).toBe('deep-chamber')
+    entered.state.player.x = 0
+    entered.state.player.z = -5
+    const tablet = resolveScenario('I inspect the altar', entered.state)
+    expect(tablet.accepted).toBe(true)
+    expect(tablet.state.flags).toContain('found_ancient_tablet')
+    expect(tablet.state.player.inventory).toContain('ancient stone tablet')
+  })
+
   it('finds Tomas’s message in the lower passage', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'lower-passage'
