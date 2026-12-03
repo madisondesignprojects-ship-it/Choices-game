@@ -1,0 +1,39 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap');
+:root{font-family:'VT323',monospace;color:#e9e1d5;background:#101321;font-synthesis:none;text-rendering:pixelated}
+*{box-sizing:border-box}
+body{margin:0;min-width:320px;min-height:100vh;background:#101321;overflow-x:hidden}
+button{font:inherit}
+.game-shell{position:relative;isolation:isolate;max-width:1120px;width:calc(100% - 44px);margin:28px auto;padding:20px 24px 16px;background:linear-gradient(135deg,rgba(32,35,57,.97),rgba(19,22,39,.98));border:3px solid #81758e;box-shadow:0 0 0 5px #25243a,0 20px 70px #070912;overflow:hidden}
+.game-shell:before{content:"";position:absolute;inset:8px;border:1px solid rgba(191,174,190,.22);pointer-events:none;z-index:-1}
+.ambient{position:fixed;z-index:-2;filter:blur(50px);opacity:.18;border-radius:50%}.ambient-one{width:360px;height:300px;background:#496d5c;top:5%;left:4%}.ambient-two{width:400px;height:300px;background:#51456d;right:0;bottom:0}
+.topline,.bottomline,.frame-label,.scene-caption,.dialogue-footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.topline{height:34px;margin:0 4px 16px;color:#a99cb3;font-size:19px;letter-spacing:2px}
+.brand{font:12px 'Press Start 2P';color:#e5d6c5}.brand b{color:#8fbd78;font-weight:400}
+.chapter,.clock,.bottomline,.frame-label,.scene-caption,.dialogue-footer,.speaker-note{font-size:16px;letter-spacing:1.4px;color:#a99eb0}
+.clock{color:#d2bd88}
+.frame{position:relative;background:#121526;border:3px solid #a99aab;box-shadow:inset 0 0 0 3px #302b43,0 0 0 3px #26243a}
+.frame:before,.frame:after{content:"";position:absolute;width:10px;height:10px;background:#d6c5c5;z-index:2}
+.frame:before{left:-3px;top:-3px}.frame:after{right:-3px;bottom:-3px}
+.world-frame{padding:12px 12px 8px;margin-bottom:16px;background:#17192b}
+.frame-label{padding:0 3px 8px;font-size:15px}
+.world-frame canvas{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid #4c465e;background:#20233b}
+.scene-caption{padding:7px 3px 0;font-size:14px;color:#9e91a7}
+.dialogue-frame{padding:14px 18px 10px;background:linear-gradient(180deg,#17192b,#111423);min-height:292px}
+.dialogue-heading{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #51465e;padding:0 2px 9px;margin-bottom:12px}
+.speaker{font:12px 'Press Start 2P';color:#8fc77b;letter-spacing:1px}
+.dialogue-content{display:grid;grid-template-columns:104px 1fr;gap:18px;min-height:205px}
+.portrait{position:relative;width:104px;height:104px;align-self:start;background:#263b32;border:5px solid #6d617b;box-shadow:inset 0 0 0 3px #17251f;image-rendering:pixelated;overflow:hidden}
+.portrait:before{content:"";position:absolute;inset:14px 10px 8px;background:#3c7547;clip-path:polygon(20% 0,42% 10%,60% 0,82% 16%,100% 38%,91% 72%,75% 100%,22% 95%,0 68%,6% 31%)}
+.leaf{position:absolute;z-index:1;background:#65945a;width:19px;height:13px;clip-path:polygon(0 50%,50% 0,100% 50%,50% 100%)}.leaf-a{left:18px;top:18px}.leaf-b{right:12px;top:25px}.leaf-c{left:39px;bottom:13px}
+.eye{position:absolute;z-index:2;top:47px;width:10px;height:15px;background:#f4e9cc;box-shadow:inset -3px -2px #5c524d}.eye-a{left:27px}.eye-b{right:25px}
+.mouth{position:absolute;z-index:2;left:45px;top:70px;width:13px;height:4px;background:#20352b}
+.dialogue-main{min-width:0}
+.speech{white-space:pre-line;margin:0 0 12px;font-size:clamp(21px,3vw,28px);line-height:1.05;color:#eee7dd;min-height:48px}
+.rule{height:2px;background:#655a70;margin:4px 0 8px}
+.choices{display:grid;gap:1px}
+.choice{border:0;background:transparent;color:#c8becb;text-align:left;display:flex;align-items:center;gap:10px;padding:3px 6px;font-size:23px;line-height:1.05;cursor:pointer;transition:color .12s,background .12s}
+.choice:hover,.choice.active{color:#fff;background:rgba(132,169,112,.12)}
+.cursor{width:15px;color:#d9c89b;font-size:16px}
+.dialogue-footer{border-top:1px solid #39344b;margin-top:10px;padding:8px 2px 0;font-size:13px;color:#8e8499}
+.bottomline{font-size:13px;margin:14px 4px 0;color:#81788c}
+@media(max-width:620px){.game-shell{width:calc(100% - 18px);margin:10px auto;padding:12px 10px}.topline{margin-bottom:10px}.chapter{display:none}.dialogue-frame{padding:12px 10px 8px}.dialogue-content{grid-template-columns:70px 1fr;gap:10px}.portrait{width:70px;height:70px;transform:scale(.95);transform-origin:top left}.eye{top:32px;width:7px;height:10px}.eye-a{left:18px}.eye-b{right:17px}.mouth{left:31px;top:48px;width:9px}.speaker-note{font-size:12px}.choice{font-size:20px}.dialogue-footer{font-size:11px}.bottomline{font-size:11px}.scene-caption{font-size:12px}}
