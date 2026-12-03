@@ -39,3 +39,20 @@
 .faction-grid span{color:#a9a0b2;font-size:16px;line-height:1.25}
 .faction-grid b{color:#b5c99b;font:9px 'Press Start 2P'}
 @media(max-width:620px){.faction-grid{grid-template-columns:1fr}.faction-grid>div{display:flex;justify-content:space-between;align-items:center}}
+
+
+/* Three persistent perspectives: the main viewport stays full-size; previews are selectable picture-in-picture windows. */
+.viewport{position:relative}
+.viewport>.main-world-canvas{display:block;width:100%;aspect-ratio:16/9;height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.camera-hud{z-index:2;right:auto;bottom:10px;padding:6px 8px;background:rgba(13,17,29,.72);border:1px solid rgba(220,210,190,.25)}
+.camera-pips{position:absolute;z-index:3;top:10px;right:10px;display:grid;gap:8px;width:clamp(112px,23%,190px)}
+.camera-pip{position:relative;display:block;width:100%;padding:3px;background:rgba(15,19,33,.9);border:2px solid #82758e;box-shadow:0 3px 12px rgba(0,0,0,.45);color:#eee4cf;text-align:left;transition:border-color .12s,transform .12s}
+.camera-pip:hover,.camera-pip:focus-visible{border-color:#b6cc91;transform:translateX(-2px);outline:none}
+.camera-pip canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;image-rendering:pixelated;image-rendering:crisp-edges}
+.camera-pip span{display:block;padding:4px 2px 2px;font:7px 'Press Start 2P';line-height:1.5;letter-spacing:0;color:#d8cbb8}
+@media(max-width:620px){
+  .camera-pips{top:6px;right:6px;width:34%;gap:5px}
+  .camera-pip{padding:2px;border-width:1px}
+  .camera-pip span{font-size:5px;padding:3px 1px 1px}
+  .camera-hud{bottom:7px;left:6px;padding:4px 5px;font-size:5px}
+}
