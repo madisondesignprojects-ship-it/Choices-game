@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, directionName, migrateWorldState, pacesFrom, resolveScenario, type GameState } from './engine'
 import SceneView, { FirstPersonView, sceneName } from './scene'
+import { modeForWorld, playSfx, setAudioEnabled, setAudioMode, setAudioVolume } from './audio'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -22,14 +23,20 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>(null)
+  const [audioEnabled, setAudioEnabledState] = useState(true)
+  const [audioVolume, setAudioVolumeState] = useState(0.72)
   const lastWorldTickRef = useRef(Date.now())
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
+
+  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); try { localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume])
+  useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   const canContinue = useMemo(() => {
     try { return !!(localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)) } catch { return false }
   }, [screen])
 
   const start = () => {
+    playSfx('confirm')
     setWorld(createWorld(name, background, motivation))
     setMessage(OPENING_MESSAGE)
     setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
@@ -37,6 +44,7 @@ export default function App() {
   }
 
   const continueGame = () => {
+    playSfx('confirm')
     try {
       const raw = localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)
       if (raw) {
@@ -53,6 +61,7 @@ export default function App() {
 
   const save = () => {
     if (!world) return
+    playSfx('save')
     localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 4, savedAt: Date.now(), world, message, prompt }))
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
@@ -82,7 +91,16 @@ export default function App() {
 
   const submit = () => {
     if (!world || !input.trim()) return
+    const actionText = input.trim().toLowerCase()
     const result = resolveScenario(input, world)
+    if (!result.accepted) playSfx('reject')
+    else if (/attack|strike|swing|stab|sword|dagger|shield|parry|block|dodge/.test(actionText)) playSfx('metal')
+    else if (/spell|cast|magic|rune|light/.test(actionText)) playSfx('magic')
+    else if (/open|close|door|unlock|push|pull|winch/.test(actionText)) playSfx('door')
+    else if (/take|pick up|collect|grab|find|search/.test(actionText)) playSfx('pickup')
+    else if (/walk|travel|leave|head|go to|follow|approach|move|run/.test(actionText)) { playSfx('footstep'); window.setTimeout(() => playSfx('footstep'), 230) }
+    else if (/talk|ask|tell|question|greet|speak|say|whisper/.test(actionText)) playSfx('dialogue')
+    else playSfx('rustle')
     if (result.accepted) {
       result.state.history.push(input.trim())
       const minutes = /rest|sleep|catch my breath/i.test(input) ? 120 : /leave|head|travel|walk|go to|follow|take the road/i.test(input) ? 45 : 5
@@ -97,7 +115,7 @@ export default function App() {
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { if (overlay) setOverlay(null); else if (screen === 'game') setScreen('title') }
+      if (e.key === 'Escape') { playSfx('ui'); if (overlay) setOverlay(null); else if (screen === 'game') setScreen('title') }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && screen === 'game') { e.preventDefault(); save() }
     }
     window.addEventListener('keydown', fn)
@@ -113,9 +131,9 @@ export default function App() {
         <h1>WAYWARD<br /><span>WORLD</span></h1>
         <p className="tagline">The world does not wait for you.</p>
         <nav className="title-menu">
-          <button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button>
+          <button onClick={() => { playSfx('ui'); setScreen('create') }}>NEW GAME <b>▶</b></button>
           <button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button>
-          <button onClick={() => setScreen('settings')}>SETTINGS</button>
+          <button onClick={() => { playSfx('ui'); setScreen('settings') }}>SETTINGS</button>
         </nav>
         <small>A WORLD THAT DOESN’T WAIT</small>
       </div>
@@ -128,7 +146,9 @@ export default function App() {
         <p className="eyebrow">CONFIGURATION</p>
         <h2>SETTINGS</h2>
         <p className="tagline">Your journey is stored locally in this browser.</p>
-        <button className="primary" onClick={() => setScreen('title')}>BACK</button>
+        <label> SOUND <input type="checkbox" checked={audioEnabled} onChange={e => { setAudioEnabledState(e.target.checked); if (e.target.checked) playSfx('confirm') }} /> {audioEnabled ? 'ON' : 'OFF'} </label>
+        <label> MASTER VOLUME <input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /> {Math.round(audioVolume * 100)}% </label>
+        <button className="primary" onClick={() => { playSfx('ui'); setScreen('title') }}>BACK</button>
       </div>
     </main>
   )
@@ -142,7 +162,7 @@ export default function App() {
         <label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label>
         <label>PERSONAL MOTIVATION<select value={motivation} onChange={e => setMotivation(e.target.value)}><option>Find my own path</option><option>Find someone I lost</option><option>Pay an old debt</option><option>Discover the truth behind strange lights</option><option>Leave my old life behind</option></select></label>
         <div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div>
-        <div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div>
+        <div className="actions"><button onClick={() => { playSfx('ui'); setScreen('title') }}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div>
       </div>
     </main>
   )
@@ -176,10 +196,10 @@ export default function App() {
           </span>
           {world.combat && <span className="combat-chip">⚔ ROUND {world.combat.round}</span>}
           <span className="strip-actions">
-            <button onClick={() => setOverlay('journal')}>JOURNAL</button>
-            <button onClick={() => setOverlay('pack')}>PACK</button>
+            <button onClick={() => { playSfx('ui'); setOverlay('journal') }}>JOURNAL</button>
+            <button onClick={() => { playSfx('ui'); setOverlay('pack') }}>PACK</button>
             <button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE'}</button>
-            <button onClick={() => setScreen('title')}>MENU</button>
+            <button onClick={() => { playSfx('ui'); setScreen('title') }}>MENU</button>
           </span>
         </header>
 
@@ -209,7 +229,7 @@ export default function App() {
             <section className="overlay-card" onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : 'Your pack'}>
               <header>
                 <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : 'YOUR PACK'}</h3>
-                <button className="close" onClick={() => setOverlay(null)} aria-label="Close">✕</button>
+                <button className="close" onClick={() => { playSfx('ui'); setOverlay(null) }} aria-label="Close">✕</button>
               </header>
               {overlay === 'journal' ? (
                 <div className="overlay-body">
