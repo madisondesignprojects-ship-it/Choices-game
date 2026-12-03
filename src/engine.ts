@@ -190,6 +190,14 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
     saved.player?.background ?? 'Wanderer',
     saved.player?.motivation ?? 'Find my own path',
   )
+  const savedNpcs = Array.isArray(saved.npcs) ? saved.npcs : []
+  const npcs = base.npcs.map(defaultNpc => {
+    const previous = savedNpcs.find(npc => npc.id === defaultNpc.id)
+    return previous ? { ...defaultNpc, ...previous, memories: Array.isArray(previous.memories) ? previous.memories : [] } : defaultNpc
+  })
+  for (const previous of savedNpcs) {
+    if (!npcs.some(npc => npc.id === previous.id)) npcs.push(previous)
+  }
   return {
     ...base,
     ...saved,
@@ -201,7 +209,7 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
     },
     minutesElapsed: saved.minutesElapsed ?? 1080,
     history: Array.isArray(saved.history) ? saved.history : [],
-    npcs: Array.isArray(saved.npcs) ? saved.npcs : base.npcs,
+    npcs,
     events: Array.isArray(saved.events) ? saved.events : [],
   }
 }
