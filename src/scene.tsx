@@ -59,9 +59,15 @@ const sceneSeed = (scene: string) => {
 }
 
 type Palette = {
-  skyTop: string; skyLow: string; far: string; farSoft: string
+  skyTop: string; skyLow: string; farFar: string; far: string; farSoft: string
   ground: string; groundDark: string; groundLight: string
   dark: number; warm: string; warmAlpha: number
+}
+
+/* hex colour → rgba() string, for haze bands and glows */
+const hexA = (hex: string, a: number) => {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
 }
 
 const DAY_PHASE = (hour: number): 'night' | 'dawn' | 'day' | 'dusk' =>
@@ -72,28 +78,36 @@ function palette(scene: string, hour: number): Palette {
   const interior = scene === 'lower-passage' || scene === 'deep-chamber'
   if (interior) {
     return {
-      skyTop: '#141a28', skyLow: '#232c40', far: '#1a2130', farSoft: '#2a3448',
-      ground: '#4a4a55', groundDark: '#3a3a44', groundLight: '#5d5d6a',
+      skyTop: '#141a28', skyLow: '#232c40', farFar: '#232d42', far: '#1a2130', farSoft: '#2a3448',
+      ground: '#4c4c58', groundDark: '#3a3a46', groundLight: '#62626f',
       dark: 0.25, warm: '#7fb2e8', warmAlpha: 0.05,
     }
   }
+  /* Committed art direction: warm key light against cool shadow. Gold dawn,
+   * bright noon, amber dusk, blue night — each phase has its own sky, its
+   * own ridge haze, and its own ground temperature. */
   const sky: Record<string, [string, string]> = {
-    night: ['#131c33', '#2b3a58'],
-    dawn: ['#4a4468', '#c97e5d'],
-    day: ['#6f9fd0', '#c4dcd2'],
-    dusk: ['#463a5e', '#d98a52'],
+    night: ['#0e1830', '#27395c'],
+    dawn: ['#3d3a5e', '#e08a54'],
+    day: ['#5f97cc', '#d2e6d6'],
+    dusk: ['#3f3358', '#e07f4a'],
+  }
+  const ridge: Record<string, [string, string, string]> = {
+    night: ['#2a3c5e', '#1e2c44', '#2c405f'],
+    dawn: ['#93819b', '#6d6a8c', '#7d7a94'],
+    day: ['#9dbfa9', '#6f9a8c', '#87ab97'],
+    dusk: ['#8a6a80', '#5f5474', '#746482'],
   }
   const base: [string, string, string] = scene === 'quarry'
-    ? ['#8d7d63', '#77684f', '#a08e6e']
-    : ['#5d8a48', '#4c7539', '#74a758']
+    ? ['#97836a', '#7d6c54', '#ab9878']
+    : ['#64914c', '#4f7a3a', '#7cab5c']
   return {
     skyTop: sky[phase][0], skyLow: sky[phase][1],
-    far: phase === 'night' ? '#22314c' : '#5d7f8c',
-    farSoft: phase === 'night' ? '#2c405f' : '#7d9a90',
+    farFar: ridge[phase][0], far: ridge[phase][1], farSoft: ridge[phase][2],
     ground: base[0], groundDark: base[1], groundLight: base[2],
     dark: phase === 'night' ? 0.42 : phase === 'day' ? 0 : 0.14,
-    warm: phase === 'dawn' || phase === 'dusk' ? '#ff9e57' : '#ffd9a0',
-    warmAlpha: phase === 'dawn' || phase === 'dusk' ? 0.13 : 0,
+    warm: phase === 'dawn' ? '#ffb066' : '#ff9e57',
+    warmAlpha: phase === 'dawn' || phase === 'dusk' ? 0.16 : 0,
   }
 }
 
@@ -117,115 +131,392 @@ const DOG_POS: [number, number] = [3.4, -5.2]
 const DOOR_POS: [number, number] = [0, -10]
 const ALTAR_POS: [number, number] = [0, -5]
 
-function drawPerson(ctx: Ctx, x: number, foot: number, opts: {
-  tunic: string; trim: string; skin: string; hair: string; bob: number; walk: number; lantern?: boolean; cap?: boolean
-  look?: number; flicker?: number; sway?: number
-}) {
-  const y = foot + opts.bob
-  const look = opts.look ?? 0
-  ctx.fillStyle = 'rgba(10,14,10,0.28)'
-  ctx.beginPath(); ctx.ellipse(x, foot + 2, 8, 2.4, 0, 0, Math.PI * 2); ctx.fill()
-  const legSwing = opts.walk > 0 ? Math.round(Math.sin(opts.walk) * 2) : 0
-  rect(ctx, x - 4, y - 7 + Math.max(0, legSwing), 3, 7 - Math.max(0, legSwing), '#4a3f36')
-  rect(ctx, x + 1, y - 7 + Math.max(0, -legSwing), 3, 7 - Math.max(0, -legSwing), '#4a3f36')
-  rect(ctx, x - 4, y - 1 + Math.max(0, legSwing), 4, 2, '#2c2521')
-  rect(ctx, x + 0, y - 1 + Math.max(0, -legSwing), 4, 2, '#2c2521')
-  rect(ctx, x - 5, y - 19, 10, 13, opts.tunic)
-  rect(ctx, x - 5, y - 9, 10, 2, opts.trim)
-  rect(ctx, x - 7, y - 18, 2, 9, opts.tunic)
-  rect(ctx, x + 5, y - 18, 2, 9, opts.tunic)
-  rect(ctx, x - 7, y - 10, 2, 2, opts.skin)
-  rect(ctx, x + 5, y - 10, 2, 2, opts.skin)
-  /* head: the hair/face features shift a pixel with `look` — a head turn */
-  rect(ctx, x - 3, y - 26, 7, 7, opts.skin)
-  if (opts.cap) { rect(ctx, x - 4 + look, y - 28, 9, 3, opts.hair); rect(ctx, x - 4 + look, y - 26, 9, 1, opts.hair) }
-  else { rect(ctx, x - 3 + look, y - 28, 7, 3, opts.hair); rect(ctx, x - 3 + look, y - 25, 1, 4, opts.hair); rect(ctx, x + 3 + look, y - 25, 1, 4, opts.hair) }
-  if (opts.lantern) {
-    const lx = x + (opts.sway ?? 0)
-    const fl = opts.flicker ?? 0.5
-    rect(ctx, lx + 7, y - 14, 1, 5, '#5a4632')
-    rect(ctx, lx + 5, y - 10, 5, 6, '#3d3227')
-    rect(ctx, lx + 6, y - 9 - Math.round(fl), 3, 4 + Math.round(fl), fl > 0.72 ? '#ffe9b0' : '#ffd98a')
+/* =========================================================================
+ * Character art — hand-tuned pixel figures, drawn in three tones per
+ * material (base / shadow / highlight) with a committed key light from the
+ * upper right: shadow masses sit left, highlights right, and a 1px rim of
+ * the phase's light colour finishes the lit edge. The player's cloak base
+ * rect (10×13, #355c78) and the dog's body rect (15 wide, #6e5a49) are
+ * load-bearing — the smoke pass measures them — so shading is layered
+ * around those anchors, never over them.
+ * ========================================================================= */
+
+type PersonOpts = {
+  base: string; shadow: string; light: string; trim: string
+  skin: string; skinShadow: string; hair: string; hairLight?: string
+  head: 'hood' | 'hair' | 'hat'; hat?: string; beard?: string; broad?: boolean
+  satchel?: boolean
+  bob: number; walk: number; lantern?: boolean
+  look?: number; flicker?: number; sway?: number; rim?: string
+}
+
+function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
+  const y = foot + o.bob
+  const look = o.look ?? 0
+  const tw = o.broad ? 12 : 10
+  const tx = x - tw / 2
+  /* cast shadow — soft ellipse, light-direction consistent */
+  ctx.fillStyle = 'rgba(10,14,10,0.30)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, o.broad ? 9.5 : 8.5, 2.4, 0, 0, Math.PI * 2); ctx.fill()
+
+  /* walk: a four-beat cycle quantised from the phase — legs alternate
+   * forward/back with a 1px lift on the passing leg; idle stands square */
+  const sw = o.walk ? Math.sin(o.walk) : 0
+  const legA = sw > 0.45 ? 2 : sw < -0.45 ? -2 : 0
+  const legB = -legA
+  const leg = (lx: number, off: number) => {
+    const lift = off !== 0 ? 1 : 0
+    rect(ctx, lx, y - 8, 3, 7 - lift, off > 0 ? '#463a30' : '#3a2f26')
+    rect(ctx, lx - (off < 0 ? 1 : 0) + (off > 0 ? 1 : 0), y - 2 - lift, 4, 2, '#241d17')
+  }
+  leg(x - 4, legA)
+  leg(x + 1, legB)
+
+  /* long hair falls behind the shoulders (Mara) */
+  if (o.head === 'hair') {
+    rect(ctx, tx - 1, y - 24, 2, 13, o.hair)
+    rect(ctx, tx + tw - 1, y - 24, 2, 13, o.hair)
+    rect(ctx, tx - 1, y - 24, 1, 13, o.hairLight ?? o.hair)
+  }
+  /* hood mass behind the face (the player) */
+  if (o.head === 'hood') {
+    rect(ctx, x - 6, y - 29, 12, 12, o.shadow)
+    rect(ctx, x - 8, y - 26, 2, 5, o.shadow)
+  }
+  /* satchel on the player's hip, under the arm */
+  if (o.satchel) {
+    rect(ctx, x - 9, y - 15, 4, 6, '#6e5136')
+    rect(ctx, x - 9, y - 15, 4, 2, '#543e28')
+    rect(ctx, x - 6, y - 18, 2, 4, '#543e28')
+  }
+
+  /* torso: base mass, then shadow left / light right, hem, belt, detail */
+  rect(ctx, tx, y - 19, tw, 13, o.base)
+  rect(ctx, tx, y - 19, 3, 13, o.shadow)
+  rect(ctx, tx + tw - 2, y - 19, 2, 13, o.light)
+  rect(ctx, tx - 1, y - 6, tw + 2, 2, o.shadow)               // cloak hem
+  rect(ctx, tx - 1, y - 6, tw + 2, 1, o.light)                // hem catches light
+  rect(ctx, tx, y - 11, tw, 2, '#4a3826')                     // belt
+  rect(ctx, x - 1, y - 11, 2, 2, o.trim)                      // buckle
+  rect(ctx, tx + 2, y - 19, tw - 4, 1, o.trim)                // collar
+  if (o.head === 'hood') rect(ctx, x, y - 18, 1, 7, o.shadow) // cloak front seam
+  if (o.head === 'hair') {                                    // Mara's gold cloak edging
+    rect(ctx, tx + 1, y - 18, 1, 8, o.trim)
+    rect(ctx, tx + tw - 2, y - 18, 1, 8, o.trim)
+  }
+  if (o.broad) {                                              // Derren's work strap + buttons
+    rect(ctx, x + 1, y - 18, 2, 7, '#4a3826')
+    rect(ctx, x - 3, y - 16, 1, 1, o.trim); rect(ctx, x - 3, y - 13, 1, 1, o.trim)
+  }
+  if (o.satchel) rect(ctx, x + 3, y - 10, 1, 3, '#aebac4')    // belt knife glint
+
+  /* arms: sleeves swing against the legs; hands are skin */
+  const arm = (ax: number, off: number, sleeve: string) => {
+    const lift = Math.round(off * 0.5)
+    rect(ctx, ax, y - 18 - lift, 2, 8, sleeve)
+    rect(ctx, ax, y - 10 - lift, 2, 2, o.skin)
+  }
+  arm(tx - 2, legB, o.shadow)
+  if (!o.lantern) arm(tx + tw, legA, o.base)
+
+  /* head */
+  rect(ctx, x - 2, y - 21, 4, 2, o.skinShadow)                // neck
+  rect(ctx, x - 3, y - 27, 7, 7, o.skin)                      // face
+  rect(ctx, x - 3, y - 27, 2, 7, o.skinShadow)                // face in shadow
+  rect(ctx, x + 2, y - 27, 1, 5, '#f2c894')                   // face highlight
+  rect(ctx, x - 1 + look, y - 23, 1, 2, '#2a2019')            // eyes
+  rect(ctx, x + 2 + look, y - 23, 1, 2, '#2a2019')
+  if (!o.beard) rect(ctx, x + look, y - 21, 2, 1, o.skinShadow) // mouth
+  if (o.head === 'hair') {
+    rect(ctx, x - 3 + look, y - 28, 7, 3, o.hair)
+    rect(ctx, x - 3 + look, y - 28, 7, 1, o.hairLight ?? o.hair)
+    rect(ctx, x - 3 + look, y - 25, 1, 4, o.hair)
+    rect(ctx, x + 3 + look, y - 25, 1, 4, o.hair)
+  }
+  if (o.head === 'hood') {
+    rect(ctx, x - 6, y - 30, 12, 3, o.base)
+    rect(ctx, x - 6, y - 30, 12, 1, o.light)
+    rect(ctx, x - 6, y - 27, 2, 9, o.base)
+    rect(ctx, x + 4, y - 27, 2, 9, o.base)
+    rect(ctx, x - 4, y - 27, 1, 6, o.shadow)
+    rect(ctx, x + 3, y - 27, 1, 6, o.base)
+  }
+  if (o.head === 'hat') {
+    rect(ctx, x - 4, y - 30, 9, 5, o.hat ?? '#5d4a33')
+    rect(ctx, x - 4, y - 30, 9, 1, '#77603f')
+    rect(ctx, x - 4, y - 26, 9, 1, o.trim)
+    rect(ctx, x - 7, y - 25, 14, 2, '#463723')
+    rect(ctx, x - 7, y - 25, 14, 1, o.hat ?? '#5d4a33')
+  }
+  if (o.beard) {
+    rect(ctx, x - 3, y - 22, 7, 3, o.beard)
+    rect(ctx, x - 1, y - 21, 3, 1, '#c3c9cf')
+    rect(ctx, x - 2, y - 19, 5, 1, o.beard)
+  }
+
+  /* rim light down the lit edge — the phase's light, worn thin */
+  if (o.rim) {
+    ctx.globalAlpha = 0.5
+    rect(ctx, tx + tw - 1, y - 19, 1, 13, o.rim)
+    rect(ctx, x + 3, y - 27, 1, 7, o.rim)
+    ctx.globalAlpha = 1
+  }
+
+  /* Mara's lantern: iron frame, guttering glass, warm core — a separate
+   * glowing element hung from her hand, swaying as she walks */
+  if (o.lantern) {
+    arm(tx + tw, 0, o.base)
+    const lx = x + 10 + (o.sway ?? 0)
+    const fl = o.flicker ?? 0.5
+    rect(ctx, lx - 4, y - 11, 3, 1, '#2e2620')
+    rect(ctx, lx - 1, y - 12, 1, 3, '#2e2620')
+    rect(ctx, lx - 3, y - 10, 7, 1, '#2e2620')
+    rect(ctx, lx - 3, y - 9, 1, 6, '#2e2620'); rect(ctx, lx + 3, y - 9, 1, 6, '#2e2620')
+    rect(ctx, lx - 2, y - 9, 5, 6, fl > 0.75 ? '#fff3c4' : fl > 0.4 ? '#ffe9b0' : '#ffd98a')
+    rect(ctx, lx, y - 8, 2, 4, '#fff8dc')
+    rect(ctx, lx - 3, y - 3, 7, 1, '#2e2620')
   }
 }
 
 function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
-  ctx.fillStyle = 'rgba(10,14,10,0.28)'
-  ctx.beginPath(); ctx.ellipse(x, foot + 2, 11, 2.6, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = 'rgba(10,14,10,0.30)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 13, 2.6, 0, 0, Math.PI * 2); ctx.fill()
   const y = foot + bob
-  rect(ctx, x - 2, y - 4, 4, 4, '#5d4630')
-  rect(ctx, x - 11, y - 16, 22, 13, '#2c5a34')
-  rect(ctx, x - 8, y - 21, 16, 7, '#38693f')
-  rect(ctx, x - 5, y - 25, 10, 5, '#47794a')
-  rect(ctx, x - 9, y - 14, 4, 2, '#5d9159'); rect(ctx, x + 4, y - 19, 4, 2, '#5d9159'); rect(ctx, x - 1, y - 11, 3, 2, '#6aa563')
-  rect(ctx, x - 4, y - 15, 2, 2, '#f3d88a'); rect(ctx, x + 3, y - 15, 2, 2, '#f3d88a')
+  const blob = (cx: number, cy: number, rx: number, ry: number, c: string) => {
+    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x + cx, y + cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill()
+  }
+  /* gnarled trunk and roots, two bark tones and a knot */
+  rect(ctx, x - 7, y - 2, 5, 2, '#4a3524'); rect(ctx, x + 3, y - 2, 5, 2, '#4a3524')
+  rect(ctx, x - 3, y - 7, 6, 7, '#4a3524')
+  rect(ctx, x - 1, y - 7, 2, 7, '#5d4630')
+  rect(ctx, x - 2, y - 5, 1, 1, '#33261a')
+  rect(ctx, x + 6, y - 15, 2, 9, '#4a3524'); rect(ctx, x + 7, y - 17, 3, 1, '#4a3524')
+  /* twig arms with leaf tufts */
+  rect(ctx, x - 16, y - 12, 5, 2, '#4a3524'); blob(-16, -13, 3.5, 2.4, '#2e5c37')
+  rect(ctx, x + 11, y - 14, 5, 2, '#4a3524'); blob(16, -15, 3.5, 2.4, '#2e5c37')
+  /* layered canopy: deep mass, mid tone, lit crown */
+  blob(0, -15, 17, 10, '#22452b')
+  blob(-3, -18, 13, 8, '#2e5c37')
+  blob(-4, -21, 9, 6, '#3f7a45')
+  blob(-6, -23, 5, 3, '#548c52')
+  /* leaf speckle — light ticks above, shadow pits below */
+  rect(ctx, x - 12, y - 20, 2, 1, '#6aa563'); rect(ctx, x + 2, y - 24, 2, 1, '#6aa563'); rect(ctx, x + 8, y - 18, 2, 1, '#548c52')
+  rect(ctx, x - 6, y - 12, 2, 1, '#1b3822'); rect(ctx, x + 6, y - 11, 2, 1, '#1b3822'); rect(ctx, x - 13, y - 15, 2, 1, '#1b3822')
+  /* berries */
+  rect(ctx, x - 10, y - 14, 2, 2, '#c9503f'); rect(ctx, x + 9, y - 20, 2, 2, '#c9503f'); rect(ctx, x + 1, y - 25, 2, 2, '#d4695a')
+  /* the face in the branches: amber eyes under twig brows, a crooked mouth */
+  rect(ctx, x - 5, y - 19, 4, 1, '#4a3524'); rect(ctx, x + 2, y - 19, 4, 1, '#4a3524')
+  rect(ctx, x - 4, y - 17, 2, 3, '#f3d88a'); rect(ctx, x + 3, y - 17, 2, 3, '#f3d88a')
+  rect(ctx, x - 4, y - 15, 2, 1, '#7a5a20'); rect(ctx, x + 3, y - 15, 2, 1, '#7a5a20')
+  rect(ctx, x - 1, y - 12, 3, 1, '#16281a'); rect(ctx, x + 2, y - 11, 1, 1, '#16281a')
 }
 
 function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolean, walk = 0, flip = false) {
-  ctx.fillStyle = 'rgba(10,14,10,0.28)'
-  ctx.beginPath(); ctx.ellipse(x, foot + 2, 9, 2.2, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = 'rgba(10,14,10,0.30)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 10, 2.2, 0, 0, Math.PI * 2); ctx.fill()
   const y = foot + bob
   if (flip) { ctx.save(); ctx.translate(2 * x, 0); ctx.scale(-1, 1) }
-  const sw = walk ? Math.round(Math.sin(walk) * 1.3) : 0
+  /* trot: diagonal leg pairs move together */
+  const sw = walk ? Math.sin(walk) : 0
+  const offA = sw > 0.45 ? 1 : sw < -0.45 ? -1 : 0
+  const legD = (lx: number, off: number, c: string) => rect(ctx, lx + off, y - 5, 2, 5, c)
+  legD(x - 6, offA, '#544334'); legD(x + 4, -offA, '#544334')   // far pair
+  legD(x - 5, -offA, '#5d4a3a'); legD(x + 5, offA, '#5d4a3a')   // near pair
+  rect(ctx, x - 6 + offA, y - 1, 3, 1, '#463723'); rect(ctx, x + 4 - offA, y - 1, 3, 1, '#463723')
+  /* body: base mass (the measured rect), lit back, shaded belly */
   rect(ctx, x - 8, y - 10, 15, 6, '#6e5a49')
-  rect(ctx, x + 6, y - 13, 6, 5, '#77634f')
-  rect(ctx, x + 10, y - 11, 3, 2, '#5a4636')
-  rect(ctx, x + 7, y - 14, 2, 2, '#5a4636'); rect(ctx, x + 11, y - 14, 2, 2, '#5a4636')
-  rect(ctx, x - 7 + sw, y - 4, 2, 4, '#5d4a3a'); rect(ctx, x + 4 - sw, y - 4, 2, 4, '#5d4a3a')
-  rect(ctx, x - 11, y - 13 + (walk ? Math.round(Math.sin(walk) * 0.7) : 0), 3, 2, '#77634f')
-  rect(ctx, x + 8, y - 11, 1, 1, hostile ? '#e0483e' : '#241d16')
+  rect(ctx, x - 8, y - 10, 15, 2, '#86735c')
+  rect(ctx, x - 8, y - 5, 15, 1, '#594636')
+  rect(ctx, x + 3, y - 8, 1, 3, '#63503e'); rect(ctx, x - 3, y - 8, 1, 3, '#63503e')
+  /* tail, wagging with the stride */
+  const wag = walk ? Math.round(Math.sin(walk) * 0.7) : 0
+  rect(ctx, x - 11, y - 13 + wag, 3, 2, '#77634f')
+  rect(ctx, x - 12, y - 14 + wag, 2, 2, '#86735c')
+  /* head: lowered and forward when hostile, teeth out */
+  const hy = hostile ? 1 : 0
+  rect(ctx, x + 6, y - 12 + hy, 4, 4, '#77634f')
+  rect(ctx, x + 7, y - 14 + hy, 6, 5, '#77634f')
+  rect(ctx, x + 7, y - 14 + hy, 6, 1, '#8a7660')
+  rect(ctx, x + 7, y - 16 + hy, 2, 4, '#544334')                 // floppy ear
+  rect(ctx, x + 12, y - 11 + hy, 4, 3, '#5d4a3a')                // snout
+  rect(ctx, x + 15, y - 11 + hy, 1, 1, '#191411')                // nose
+  if (hostile) rect(ctx, x + 13, y - 8 + hy, 2, 1, '#e8e2d4')   // teeth
+  else rect(ctx, x + 12, y - 8 + hy, 3, 1, '#544334')           // jaw
+  rect(ctx, x + 10, y - 12 + hy, 1, 1, hostile ? '#e0483e' : '#201913')
   if (flip) ctx.restore()
 }
 
 function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
+  ctx.fillStyle = 'rgba(10,14,10,0.22)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 10 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill()
+  /* trunk: three bark tones, root flares, a knot */
   rect(ctx, x - 1.5 * s, foot - 16 * s, 3 * s, 16 * s, '#4c3a2a')
-  const c1 = dark ? '#1e3a2a' : '#2c5a34', c2 = dark ? '#275134' : '#38693f', c3 = dark ? '#31603c' : '#4c8148'
-  poly(ctx, [[x - 11 * s, foot - 12 * s], [x, foot - 34 * s], [x + 11 * s, foot - 12 * s]], c1)
-  poly(ctx, [[x - 8 * s, foot - 20 * s], [x, foot - 38 * s], [x + 8 * s, foot - 20 * s]], c2)
-  poly(ctx, [[x - 5 * s, foot - 28 * s], [x, foot - 42 * s], [x + 5 * s, foot - 28 * s]], c3)
+  rect(ctx, x - 1.5 * s, foot - 16 * s, 1 * s, 16 * s, '#3c2d20')
+  rect(ctx, x + 0.5 * s, foot - 16 * s, 1 * s, 16 * s, '#5f4936')
+  rect(ctx, x - 3 * s, foot - 2 * s, 2.4 * s, 2 * s, '#3c2d20')
+  rect(ctx, x + 0.8 * s, foot - 2 * s, 2.4 * s, 2 * s, '#3c2d20')
+  rect(ctx, x - 0.5 * s, foot - 9 * s, 1 * s, 1 * s, '#2e2115')
+  /* three canopy tiers, each two-tone: shadow mass, lit upper-left */
+  const tiers: Array<[number, number, number, string, string]> = dark
+    ? [[11, 12, 34, '#1e3a2a', '#275134'], [8, 20, 38, '#24482e', '#31603c'], [5, 28, 42, '#2c5233', '#3c7043']]
+    : [[11, 12, 34, '#2c5a34', '#38693f'], [8, 20, 38, '#38693f', '#47794a'], [5, 28, 42, '#47794a', '#5d9159']]
+  for (const [hw, base, top, cShadow, cLight] of tiers) {
+    poly(ctx, [[x - hw * s, foot - base * s], [x, foot - top * s], [x + hw * s, foot - base * s]], cShadow)
+    poly(ctx, [[x - hw * s * 0.72, foot - (base + 3) * s], [x - hw * s * 0.1, foot - top * s], [x + hw * s * 0.45, foot - (base + 2) * s]], cLight)
+  }
+  /* needle speckle on the lit side */
+  const sp = dark ? '#3c7043' : '#74a758'
+  rect(ctx, x - 6 * s, foot - 24 * s, 2 * s, 1 * s, sp); rect(ctx, x - 3 * s, foot - 31 * s, 2 * s, 1 * s, sp)
+  rect(ctx, x - 7 * s, foot - 16 * s, 2 * s, 1 * s, sp); rect(ctx, x + 1 * s, foot - 27 * s, 1.6 * s, 1 * s, sp)
 }
 
 function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
-  ctx.fillStyle = 'rgba(10,14,10,0.25)'
-  ctx.beginPath(); ctx.ellipse(x, foot + 2, 30, 4, 0, 0, Math.PI * 2); ctx.fill()
-  rect(ctx, x - 24, foot - 26, 48, 26, '#8a6a48')
-  rect(ctx, x - 24, foot - 26, 48, 3, '#77572f')
-  rect(ctx, x - 21, foot - 20, 3, 20, '#6e5136'); rect(ctx, x + 18, foot - 20, 3, 20, '#6e5136')
+  ctx.fillStyle = 'rgba(10,14,10,0.28)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 31, 4, 0, 0, Math.PI * 2); ctx.fill()
+  /* plank walls: alternating row tones, dark seams, lit corner posts */
+  const rows = ['#8a6a48', '#7d5f3e', '#8a6a48', '#77572f', '#84643f', '#7d5f3e']
+  rows.forEach((c, i) => rect(ctx, x - 24, foot - 26 + i * 4, 48, 4, c))
+  for (let i = 1; i < 6; i++) rect(ctx, x - 24, foot - 26 + i * 4, 48, 1, '#5d4530')
+  rect(ctx, x - 24, foot - 26, 3, 26, '#543e28'); rect(ctx, x + 21, foot - 26, 3, 26, '#6e5136')
+  rect(ctx, x - 24, foot - 3, 48, 3, 'rgba(20,14,8,0.35)')   // contact shade
+  rect(ctx, x - 20, foot - 2, 5, 2, '#6b6359'); rect(ctx, x + 14, foot - 2, 6, 2, '#776e62') // base stones
+  /* roof: shingle rows under a lit ridge, eaves shadow on the wall */
   poly(ctx, [[x - 29, foot - 25], [x, foot - 42], [x + 29, foot - 25], [x + 22, foot - 21], [x, foot - 35], [x - 22, foot - 21]], '#5d4034')
   poly(ctx, [[x - 23, foot - 25], [x, foot - 38], [x + 23, foot - 25], [x + 17, foot - 22], [x, foot - 32], [x - 17, foot - 22]], '#7a4a38')
+  poly(ctx, [[x - 14, foot - 29], [x, foot - 38], [x + 6, foot - 30], [x, foot - 34]], '#8a5a40')
+  rect(ctx, x - 24, foot - 26, 48, 2, 'rgba(24,16,10,0.4)')
+  /* chimney, stone-shaded */
+  rect(ctx, x + 19, foot - 36, 5, 14, '#6e675e')
+  rect(ctx, x + 19, foot - 36, 2, 14, '#7d766c'); rect(ctx, x + 18, foot - 37, 7, 2, '#5a544c')
+  /* door: framed planks, iron hinges, a ring handle, a stone step */
+  rect(ctx, x - 6, foot - 18, 12, 18, '#38291b')
   rect(ctx, x - 5, foot - 17, 10, 17, '#453325')
+  rect(ctx, x - 2, foot - 17, 1, 17, '#33261a'); rect(ctx, x + 2, foot - 17, 1, 17, '#33261a')
+  rect(ctx, x - 5, foot - 15, 3, 1, '#2c2c30'); rect(ctx, x - 5, foot - 6, 3, 1, '#2c2c30')
+  rect(ctx, x + 3, foot - 10, 2, 2, '#8a8f96')
+  rect(ctx, x - 7, foot - 1, 14, 1, '#776e62')
+  /* window: framed, muntin cross; warm and glowing at night */
+  rect(ctx, x + 9, foot - 20, 10, 9, '#38291b')
   rect(ctx, x + 10, foot - 19, 8, 7, night ? '#ffca7a' : '#5d7a80')
-  rect(ctx, x + 20, foot - 34, 3, 12, '#6e5136')
+  if (night) {
+    rect(ctx, x + 11, foot - 18, 6, 5, '#ffe1a0')
+    const g = ctx.createRadialGradient(x + 14, foot - 15, 1, x + 14, foot - 15, 17)
+    g.addColorStop(0, 'rgba(255,190,100,0.32)'); g.addColorStop(1, 'rgba(255,190,100,0)')
+    ctx.fillStyle = g; ctx.fillRect(x - 3, foot - 32, 34, 34)
+  } else {
+    rect(ctx, x + 11, foot - 18, 3, 3, '#87a8ad')
+  }
+  rect(ctx, x + 13, foot - 19, 1, 7, '#38291b'); rect(ctx, x + 10, foot - 16, 8, 1, '#38291b')
 }
 
 function drawWinch(ctx: Ctx, x: number, foot: number) {
-  rect(ctx, x - 2, foot - 22, 4, 22, '#5d4630')
-  rect(ctx, x - 11, foot - 21, 22, 3, '#8a6a48')
-  rect(ctx, x - 7, foot - 26, 14, 3, '#6e5136')
-  rect(ctx, x + 6, foot - 19, 3, 7, '#5d4630'); rect(ctx, x + 4, foot - 13, 7, 3, '#77603f')
-  rect(ctx, x - 4, foot - 6, 8, 3, '#4c3a2a')
+  ctx.fillStyle = 'rgba(10,14,10,0.26)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 14, 2.6, 0, 0, Math.PI * 2); ctx.fill()
+  /* A-frame posts and a diagonal brace, three wood tones */
+  poly(ctx, [[x - 12, foot], [x - 8, foot], [x - 3, foot - 22], [x - 6, foot - 22]], '#5d4630')
+  poly(ctx, [[x + 8, foot], [x + 12, foot], [x + 6, foot - 22], [x + 3, foot - 22]], '#6e5136')
+  rect(ctx, x - 9, foot - 8, 3, 2, '#4c3a2a'); rect(ctx, x + 4, foot - 14, 3, 2, '#4c3a2a')
+  rect(ctx, x - 7, foot - 25, 14, 3, '#77603f'); rect(ctx, x - 7, foot - 25, 14, 1, '#8a744e')
+  /* the drum: rope wraps between iron bands */
+  rect(ctx, x - 8, foot - 21, 16, 6, '#8a6a48')
+  for (let i = 0; i < 4; i++) { rect(ctx, x - 5 + i * 3, foot - 21, 2, 6, '#b39b6d'); rect(ctx, x - 3 + i * 3, foot - 21, 1, 6, '#8a744e') }
+  rect(ctx, x - 8, foot - 21, 1, 6, '#3a3f46'); rect(ctx, x + 7, foot - 21, 1, 6, '#3a3f46')
+  rect(ctx, x - 8, foot - 16, 16, 1, '#2e2620')
+  /* crank and hanging rope with its hook */
+  rect(ctx, x + 9, foot - 19, 1, 6, '#3a3f46'); rect(ctx, x + 9, foot - 13, 3, 1, '#5d4630')
+  rect(ctx, x - 1, foot - 15, 1, 10, '#b39b6d'); rect(ctx, x - 1, foot - 5, 2, 1, '#3a3f46')
+  rect(ctx, x - 5, foot - 3, 10, 3, '#4c3a2a')
 }
 
 function drawPillar(ctx: Ctx, x: number, foot: number, h: number, broken: boolean) {
-  rect(ctx, x - 6, foot - h, 12, h, '#7d7468')
-  rect(ctx, x - 6, foot - h, 3, h, '#8d8478'); rect(ctx, x + 3, foot - h, 3, h, '#6b6359')
-  rect(ctx, x - 7, foot - h - 3, 14, 4, '#8d8478')
-  if (broken) { rect(ctx, x + 8, foot - 4, 9, 4, '#776e62'); rect(ctx, x + 10, foot - 7, 5, 3, '#847b6e') }
-  rect(ctx, x - 8, foot - 2, 16, 2, '#6b6359')
+  ctx.fillStyle = 'rgba(10,14,10,0.24)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 11, 2.2, 0, 0, Math.PI * 2); ctx.fill()
+  /* shaft in strata bands, lit left, shaded right */
+  const bands = ['#7d7468', '#847b6e', '#6f675c']
+  for (let yy = 0; yy < h; yy += 6) rect(ctx, x - 6, foot - h + yy, 12, Math.min(6, h - yy), bands[(yy / 6) % 3])
+  rect(ctx, x - 6, foot - h, 2, h, '#968c7e')
+  rect(ctx, x + 4, foot - h, 2, h, '#5f574e')
+  /* a crack worrying its way down */
+  rect(ctx, x + 1, foot - h + 3, 1, 5, '#4c463e'); rect(ctx, x, foot - h + 9, 1, 6, '#4c463e'); rect(ctx, x + 1, foot - h + 16, 1, 5, '#4c463e')
+  /* capital and plinth */
+  rect(ctx, x - 8, foot - h - 4, 16, 5, '#847b6e')
+  rect(ctx, x - 8, foot - h - 4, 16, 1, '#9a9184'); rect(ctx, x - 8, foot - h, 16, 1, '#5f574e')
+  rect(ctx, x - 8, foot - 3, 16, 3, '#6b6359'); rect(ctx, x - 8, foot - 3, 16, 1, '#7d7468')
+  /* moss at the foot */
+  rect(ctx, x - 5, foot - 4, 2, 1, '#4c7040'); rect(ctx, x + 2, foot - 3, 3, 1, '#4c7040'); rect(ctx, x - 1, foot - 6, 1, 1, '#5d8148')
+  if (broken) {
+    rect(ctx, x + 8, foot - 4, 9, 4, '#776e62')
+    rect(ctx, x + 8, foot - 4, 9, 1, '#847b6e'); rect(ctx, x + 8, foot - 2, 9, 1, '#6f675c')
+    rect(ctx, x + 10, foot - 7, 5, 3, '#847b6e'); rect(ctx, x + 10, foot - 7, 5, 1, '#968c7e')
+  }
 }
 
-function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean) {
-  rect(ctx, x - 15, foot - 52, 30, 52, open ? '#2c3e57' : '#4c5462')
-  rect(ctx, x - 15, foot - 52, 30, 3, '#39424f')
-  rect(ctx, x - 2, foot - 34, 4, 4, '#7fb2e8')
-  rect(ctx, x - 11, foot - 44, 2, 20, '#39424f'); rect(ctx, x + 9, foot - 44, 2, 20, '#39424f')
+/** The blue scarf — the scene's one bright accent, waving a little. */
+function drawScarf(ctx: Ctx, x: number, fy: number, t: number) {
+  ctx.fillStyle = 'rgba(10,14,10,0.20)'
+  ctx.beginPath(); ctx.ellipse(x, fy + 1, 7, 1.6, 0, 0, Math.PI * 2); ctx.fill()
+  const wave = Math.round(Math.sin(t * 2.2 + x) * 1)
+  rect(ctx, x - 5, fy - 3, 10, 3, '#3a6ea8')
+  rect(ctx, x - 5, fy - 3, 10, 1, '#5b8cc4')
+  rect(ctx, x + 2, fy - 3, 3, 3, '#2c5484')
+  rect(ctx, x - 2, fy - 3, 1, 3, '#e8c77d')
+  rect(ctx, x + 5, fy - 2 + wave, 3, 2, '#3a6ea8')
+  rect(ctx, x + 7, fy - 1 + wave, 1, 2, '#5b8cc4'); rect(ctx, x + 5, fy + wave, 1, 1, '#2c5484')
+}
+
+function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = false) {
+  ctx.fillStyle = 'rgba(6,8,12,0.35)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 19, 3, 0, 0, Math.PI * 2); ctx.fill()
+  /* stone surround: block courses with lit left edges */
+  for (let i = 0; i < 6; i++) {
+    rect(ctx, x - 19, foot - 54 + i * 9, 4, 9, i % 2 ? '#3d4450' : '#454e5c')
+    rect(ctx, x + 15, foot - 54 + i * 9, 4, 9, i % 2 ? '#454e5c' : '#3d4450')
+    rect(ctx, x - 19, foot - 54 + i * 9, 1, 9, '#59636f')
+  }
+  rect(ctx, x - 19, foot - 58, 38, 5, '#4c5462'); rect(ctx, x - 19, foot - 58, 38, 1, '#68727f')
+  /* the slab: banded, studded, carved — or open onto blue dark */
+  rect(ctx, x - 15, foot - 53, 30, 53, open ? '#22334a' : '#454e5c')
+  if (!open) {
+    rect(ctx, x - 15, foot - 53, 30, 2, '#59636f')
+    rect(ctx, x - 13, foot - 38, 26, 2, '#2e333b'); rect(ctx, x - 13, foot - 16, 26, 2, '#2e333b')
+    for (const sx of [-11, -4, 3, 10]) { rect(ctx, x + sx, foot - 38, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 16, 1, 2, '#59636f') }
+    rect(ctx, x - 6, foot - 47, 12, 6, '#39424f'); rect(ctx, x - 4, foot - 45, 8, 2, '#2e333b')
+  } else {
+    rect(ctx, x - 15, foot - 53, 3, 53, '#31435c')
+    rect(ctx, x - 12, foot - 50, 1, 44, 'rgba(127,178,232,0.35)')
+  }
+  /* carved runes — faint by day, awake at night */
+  const rune = night ? '#a8d4f5' : '#7fb2e8'
+  if (night) {
+    ctx.fillStyle = 'rgba(127,178,232,0.16)'
+    ctx.beginPath(); ctx.ellipse(x, foot - 32, 13, 20, 0, 0, Math.PI * 2); ctx.fill()
+  }
+  rect(ctx, x - 2, foot - 34, 4, 4, rune)
+  rect(ctx, x - 1, foot - 33, 2, 2, open ? '#22334a' : '#454e5c')
+  rect(ctx, x - 11, foot - 44, 2, 6, rune); rect(ctx, x - 11, foot - 44, 4, 1, rune); rect(ctx, x - 11, foot - 40, 3, 1, rune)
+  rect(ctx, x + 9, foot - 44, 2, 6, rune); rect(ctx, x + 7, foot - 41, 4, 1, rune)
+  rect(ctx, x - 11, foot - 24, 2, 5, rune); rect(ctx, x - 11, foot - 21, 4, 1, rune)
+  rect(ctx, x + 9, foot - 24, 2, 5, rune); rect(ctx, x + 9, foot - 24, 4, 1, rune)
 }
 
 function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean) {
-  rect(ctx, x - 16, foot - 12, 32, 12, '#5d5d6a')
-  rect(ctx, x - 20, foot - 15, 40, 4, '#6d6d7a')
-  rect(ctx, x - 10, foot - 20, 20, 5, '#55555f')
-  if (tablet) { rect(ctx, x - 4, foot - 24, 8, 4, '#8fa8c8'); rect(ctx, x - 2, foot - 25, 4, 1, '#c8d8ee') }
+  ctx.fillStyle = 'rgba(6,8,12,0.32)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 22, 3, 0, 0, Math.PI * 2); ctx.fill()
+  /* tiered stone, each course lit on top and shaded at the front */
+  rect(ctx, x - 18, foot - 10, 36, 10, '#55555f')
+  rect(ctx, x - 18, foot - 10, 36, 1, '#6d6d7a'); rect(ctx, x - 18, foot - 2, 36, 2, '#43434c')
+  rect(ctx, x - 14, foot - 15, 28, 5, '#5d5d6a'); rect(ctx, x - 14, foot - 15, 28, 1, '#757583')
+  rect(ctx, x - 20, foot - 19, 40, 4, '#6d6d7a'); rect(ctx, x - 20, foot - 19, 40, 1, '#83838f')
+  /* carved front panel with glyph lines */
+  rect(ctx, x - 8, foot - 9, 16, 6, '#494952')
+  rect(ctx, x - 6, foot - 7, 5, 1, '#7d8aa0'); rect(ctx, x + 1, foot - 7, 5, 1, '#7d8aa0')
+  rect(ctx, x - 4, foot - 5, 8, 1, '#66738a')
+  rect(ctx, x + 13, foot - 6, 2, 1, '#4c7040'); rect(ctx, x - 16, foot - 4, 3, 1, '#4c7040')
+  if (tablet) {
+    rect(ctx, x - 4, foot - 24, 8, 5, '#8fa8c8')
+    rect(ctx, x - 4, foot - 24, 8, 1, '#c8d8ee'); rect(ctx, x + 3, foot - 24, 1, 5, '#6d84a8')
+    rect(ctx, x - 2, foot - 22, 1, 2, '#e6eefb'); rect(ctx, x + 1, foot - 23, 1, 3, '#e6eefb')
+  }
 }
 
 /* =========================================================================
@@ -482,8 +773,11 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         if (night) {
           const rnd = seeded(7)
           for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * 78, 1, 1, 'rgba(230,225,200,0.7)')
+          rect(ctx, W - 90, 20, 17, 17, 'rgba(232,223,194,0.18)'); rect(ctx, W - 93, 17, 23, 23, 'rgba(232,223,194,0.08)')
           rect(ctx, W - 88, 22, 13, 13, '#e8dfc2'); rect(ctx, W - 92, 19, 6, 5, '#e8dfc2')
+          rect(ctx, W - 84, 26, 3, 3, '#cfc39f'); rect(ctx, W - 79, 30, 2, 2, '#cfc39f')
         } else if (phase === 'day') {
+          rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
           rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
           const rnd = seeded(11)
           for (let i = 0; i < 5; i++) {
@@ -496,6 +790,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           rect(ctx, phase === 'dawn' ? 60 : W - 94, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, 71, 7, 5, '#ffc79a')
         }
         const off = -camX * 27 * 0.25 + orbitSway * 11
+        /* three receding ridge layers with haze between them — the distance
+           goes blue and quiet instead of stopping at one silhouette */
+        poly(ctx, [[0, horizon], [X(70) + off * 0.5, 52], [X(150) + off * 0.5, 76], [X(230) + off * 0.5, 48], [X(310) + off * 0.5, 74], [X(390) + off * 0.5, 56], [W, 66], [W, horizon]], pal.farFar)
+        const hz = ctx.createLinearGradient(0, horizon - 22, 0, horizon)
+        hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
+        ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
         poly(ctx, [[0, horizon], [X(60) + off, 66], [X(128) + off, 92], [X(196) + off, 58], [X(268) + off, 90], [X(338) + off, 64], [X(408) + off, 94], [W, 72], [W, horizon]], pal.far)
         poly(ctx, [[0, horizon], [X(44) + off, 88], [X(110) + off, 102], [X(188) + off, 82], [X(262) + off, 104], [X(330) + off, 86], [X(404) + off, 100], [W, 88], [W, horizon]], pal.farSoft)
         if (w.scene === 'quarry') {
@@ -532,8 +832,21 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
 
-      /* -- midground ground -- */
+      /* -- midground ground: base, then broad tonal patches so the earth
+            reads as worn ground with light on it, not a flat fill -- */
       rect(ctx, 0, horizon, W, H - horizon, pal.ground)
+      {
+        const prnd = seeded(sceneSeed(w.scene) + 7)
+        for (let i = 0; i < 11; i++) {
+          const px2 = prnd() * W, py2 = horizon + 12 + prnd() * (H - horizon - 18)
+          ctx.fillStyle = hexA(prnd() > 0.5 ? pal.groundLight : pal.groundDark, 0.13)
+          ctx.beginPath(); ctx.ellipse(px2, py2, 24 + prnd() * 48, 5 + prnd() * 7, 0, 0, Math.PI * 2); ctx.fill()
+        }
+        if (interior) {
+          for (let gx = 0; gx < W; gx += 34) rect(ctx, gx, horizon, 1, H - horizon, 'rgba(10,12,20,0.16)')
+          for (let gy = horizon + 16; gy < H; gy += 18) rect(ctx, 0, gy, W, 1, 'rgba(10,12,20,0.16)')
+        }
+      }
       for (const [ccx] of cloudPts) {
         ctx.fillStyle = 'rgba(20,26,20,0.07)'
         ctx.beginPath(); ctx.ellipse(ccx + 30, 216, 54, 10, 0, 0, Math.PI * 2); ctx.fill()
@@ -553,6 +866,16 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
           ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
+          /* gravel beds: grey speckle and a few two-tone stones */
+          const grnd = seeded(sceneSeed(w.scene) + 31)
+          for (let i = 0; i < 90; i++) {
+            const gx = grnd() * W, gy = horizon + 8 + grnd() * (H - horizon - 12)
+            rect(ctx, gx, gy, 2, 1, ['#8d8478', '#6b6359', '#9a9184'][i % 3])
+          }
+          for (let i = 0; i < 7; i++) {
+            const gx = grnd() * W, gy = horizon + 16 + grnd() * (H - horizon - 24)
+            rect(ctx, gx, gy, 4, 2, '#7d7468'); rect(ctx, gx, gy, 4, 1, '#968c7e')
+          }
         }
       }
 
@@ -570,7 +893,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); drawPillar(ctx, sx, fy, ph, pb) } })
         layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); drawWinch(ctx, sx, fy) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
-          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); rect(ctx, sx - 4, fy - 2, 9, 3, '#3f6ea6'); rect(ctx, sx + 1, fy - 4, 4, 2, '#5484bd') } })
+          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); drawScarf(ctx, sx, fy, time) } })
         }
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
@@ -585,7 +908,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
       if (w.scene === 'lower-passage') {
-        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open')) } })
+        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night) } })
       }
       if (w.scene === 'deep-chamber') {
         layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet')) } })
@@ -608,11 +931,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             const look = (a.kind === 'mara' || a.kind === 'derren') ? [-1, 0, 1, 0][Math.floor(time / 2.6 + ph) % 4] : 0
             const flick = 0.5 + 0.32 * Math.sin(time * 12.7 + ph) + 0.18 * Math.sin(time * 23.3 + ph * 2)
             const sway = Math.round(Math.sin(time * 1.4 + ph) * 0.8)
+            /* rim light: the phase's key colour on the lit edge — cool
+               moonlight at night, gold at the day's ends, sky by day */
+            const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
             if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
             else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
-            else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: r.walk, lantern: true, look, flicker: flick, sway })
-            else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: r.walk, cap: true, look })
-            else drawPerson(ctx, sx, fy, { tunic: '#355c78', trim: '#b18a56', skin: '#c99b7b', hair: '#514238', bob, walk: r.walk })
+            else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
+            else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
+            else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 33)
@@ -794,6 +1120,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
         } else {
           rect(ctx, W / 2 - a * 60 - 7, 66, 13, 13, '#ffb37a')
         }
+        poly(ctx, [[0, horizon], [48 + drift, 58], [110 + drift, 80], [168 + drift, 54], [226 + drift, 78], [W, 62], [W, horizon]], pal.farFar)
+        const hz = ctx.createLinearGradient(0, horizon - 20, 0, horizon)
+        hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
+        ctx.fillStyle = hz; ctx.fillRect(0, horizon - 20, W, 20)
         poly(ctx, [[0, horizon], [36 + drift, 74], [88 + drift, 94], [140 + drift, 68], [196 + drift, 92], [238 + drift, 76], [W, 96], [W, horizon]], pal.far)
         poly(ctx, [[0, horizon], [30 + drift, 92], [84 + drift, 100], [150 + drift, 86], [210 + drift, 102], [W, 90], [W, horizon]], pal.farSoft)
         if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, drift, 0.55)
@@ -831,6 +1161,18 @@ export function FirstPersonView({ world }: { world: GameState }) {
       }
       {
         const R = 13
+        /* broad tonal patches anchored to the world, so the perspective
+           ground has worn earth in it instead of flat stripes */
+        for (let gx = Math.floor(px / 3) - 5; gx <= Math.floor(px / 3) + 5; gx++) {
+          for (let gz = Math.floor(pz / 3) - 5; gz <= Math.floor(pz / 3) + 5; gz++) {
+            const hsh = seeded((gx * 31) ^ (gz * 57) ^ (sceneSeed(w.scene) >> 3))()
+            if (hsh < 0.55) continue
+            const p = project(gx * 3 + hsh * 2, gz * 3 + ((hsh * 5) % 1) * 2)
+            if (!p || p.sx < -30 || p.sx > W + 30) continue
+            ctx.fillStyle = hexA(hsh > 0.78 ? pal.groundLight : pal.groundDark, 0.16)
+            ctx.beginPath(); ctx.ellipse(p.sx, p.groundY, 26 * p.scale, 4.5 * p.scale, 0, 0, Math.PI * 2); ctx.fill()
+          }
+        }
         for (let gx = Math.floor(px) - R; gx <= Math.floor(px) + R; gx++) {
           for (let gz = Math.floor(pz) - R; gz <= Math.floor(pz) + R; gz++) {
             const hsh = seeded((gx * 73856093) ^ (gz * 19349663) ^ sceneSeed(w.scene))()
@@ -867,16 +1209,22 @@ export function FirstPersonView({ world }: { world: GameState }) {
         for (const [tx, tz, ts] of TREES) stampAt(stamp(`tree-${night}-${ts}`, 48, 62, c => drawTree(c, 24, 58, ts, night)), tx, tz)
       }
       if (w.scene === 'quarry') {
-        for (const [pxx, pzz, ph, pb] of PILLARS) stampAt(stamp(`pillar-${ph}-${pb}`, 30, ph + 10, c => drawPillar(c, 14, ph + 6, ph, pb)), pxx, pzz)
+        for (const [pxx, pzz, ph, pb] of PILLARS) stampAt(stamp(`pillar-${ph}-${pb}`, 36, ph + 12, c => drawPillar(c, 16, ph + 8, ph, pb)), pxx, pzz)
         stampAt(stamp('winch', 30, 32, c => drawWinch(c, 15, 28)), WINCH_POS[0], WINCH_POS[1])
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
           const p = project(SCARF_POS[0], SCARF_POS[1])
-          if (p) items.push({ fwd: p.fwd, draw: () => { rect(ctx, p.sx - 4 * p.scale, p.groundY - 2 * p.scale, 9 * p.scale, 3 * p.scale, '#3f6ea6'); rect(ctx, p.sx + 1 * p.scale, p.groundY - 4 * p.scale, 4 * p.scale, 2 * p.scale, '#5484bd') } })
+          if (p) items.push({
+            fwd: p.fwd, draw: () => {
+              ctx.save(); ctx.translate(p.sx, p.groundY); ctx.scale(p.scale, p.scale); ctx.translate(-p.sx, -p.groundY)
+              drawScarf(ctx, p.sx, p.groundY, 0)
+              ctx.restore()
+            },
+          })
         }
       }
       if (w.scene === 'lower-passage') {
         const open = w.flags.includes('stone_door_open')
-        stampAt(stamp(`door-${open}`, 36, 58, c => drawDoor(c, 18, 54, open)), DOOR_POS[0], DOOR_POS[1])
+        stampAt(stamp(`door-${open}-${night}`, 44, 64, c => drawDoor(c, 22, 60, open, night)), DOOR_POS[0], DOOR_POS[1])
       }
       if (w.scene === 'deep-chamber') {
         const tablet = !w.flags.includes('found_ancient_tablet')
@@ -886,10 +1234,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
       for (const act of collectActors(w)) {
         if (act.kind === 'player' || !act.alive) continue
         const bob = Math.sin(time * 1.7 + act.x) * 0.6
-        if (act.kind === 'bramble') stampAt(stamp('bramble', 30, 32, c => drawBramble(c, 15, 28, bob)), act.x, act.z, act.name)
-        else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 30, 22, c => drawDog(c, 14, 18, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
-        else if (act.kind === 'mara') stampAt(stamp('mara', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
-        else if (act.kind === 'derren') stampAt(stamp('derren', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: 0, cap: true })), act.x, act.z, act.name)
+        if (act.kind === 'bramble') stampAt(stamp('bramble', 44, 38, c => drawBramble(c, 22, 34, bob)), act.x, act.z, act.name)
+        else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
+        else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
+        else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
       }
       items.sort((m, n) => n.fwd - m.fwd).forEach(i => i.draw())
 

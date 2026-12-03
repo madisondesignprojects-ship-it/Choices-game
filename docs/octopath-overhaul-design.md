@@ -178,3 +178,61 @@ Jacob's notes on the dashboard, and what changed:
    their way. Every minute or so a far silhouette crosses the ridge
    line in the third-person views. None of it is interactable and none
    of it pretends to be: menace is weather, actors are engine.
+
+## Addendum — graphics overhaul: the art itself
+
+Jacob: *"Alter not just the camera but the actual graphics."* The camera
+work stood; everything *drawn* was rebuilt to a higher standard, still in
+`src/scene.tsx`, still shared by all three views (the first-person view
+stamps come from the same sprite functions, so near things now look
+genuinely good big, not just bigger).
+
+**Art direction, committed:**
+
+- **Warm key, cool shadow.** Every material is painted in three tones —
+  base, shadow, highlight. The key light lives in the upper right and
+  never moves: shadow masses sit on the left of every figure and prop,
+  highlights on the right, and a 1px rim of the phase's light colour
+  (sky-white by day, gold at dawn/dusk, moon-blue at night, rune-blue
+  underground) finishes the lit edge of every actor.
+- **Palette.** Richer and more decided than before: gold dawn
+  (`#e08a54` horizon), bright noon, amber dusk, deep blue night; ground
+  greens `#64914c / #4f7a3a / #7cab5c`, quarry earth
+  `#97836a / #7d6c54 / #ab9878`. One bright accent is allowed per scene
+  and it is the blue scarf (`#3a6ea8`, gold stripe, fringed, waving).
+- **Characters** are distinct silhouettes first, details second: the
+  player is a hooded traveler (cloak with front seam, satchel, belt
+  knife); Mara is long dark hair, plum cloak with gold edging, and a
+  lantern built as its own glowing object — iron frame, guttering
+  glass, warm core; Derren is broader, wide-brim hat, grey beard, work
+  strap; Bramble is a gnarled trunk under a three-mass canopy with a
+  face in the branches and berries; the dog is four-legged with a trot
+  cycle (diagonal pairs), a wagging tail, and a lowered, teeth-out head
+  in a fight. People walk on a four-beat leg cycle with arm swing;
+  every actor casts a soft ellipse shadow.
+- **Environment** carries texture: ground is broad tonal patches under
+  the speckle (gravel beds and two-tone stones at the quarry, tile
+  seams underground, worn path on the road); the shack has plank rows,
+  shingle shading, iron-hinged door and a window that glows at night;
+  trees are three two-tone canopy tiers over a shaded trunk; pillars
+  are strata-banded stone with a crack, capital, plinth and moss; the
+  winch has rope wraps between iron bands and a hanging hook; the rune
+  door is block-coursed with carved runes that wake (halo + pale blue)
+  at night; the altar is tiered with a carved glyph panel.
+- **Depth.** The backdrop is now three receding ridge layers with a
+  haze band between the far and mid layers, matched in the first-person
+  sky; light sources bloom through layered radial glows (sun, moon,
+  lantern pools, the shack window, the quarry lights).
+
+**Load-bearing anchors.** Two rects are measured by the smoke pass and
+were treated as fixed points, with all new shading layered around them:
+the player's cloak base (10×13, `#355c78`) and the dog's body
+(15 wide, `#6e5a49`). All 167 tests pass unchanged.
+
+**Honest note.** The art is still procedural — drawn in code, not from
+hand-authored sprite sheets — but it is now *hand-tuned* procedural:
+every figure and prop above is an individually composed arrangement of
+tones, not a generic shape with a character's name on it. Performance
+is unchanged in shape: figures are a few dozen rects each, first-person
+stamps are prerendered once and cached, and nothing per-frame redraws
+art that could have been baked.
