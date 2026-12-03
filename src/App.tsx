@@ -106,8 +106,11 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     bush.position.set(2.6, 0, -1.2)
     bush.visible = sceneName !== 'quarry'
     world.add(bush)
-    addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
-    addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
+    const bushEyes = [
+      addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
+      addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
+    ]
+    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' })
 
     const player = new THREE.Group()
     const coat = mat('#354a5b')
