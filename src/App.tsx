@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type * as ThreeTypes from 'three'
 import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState, type NPCState } from './engine'
 
 const SAVE_KEY = 'wayward-world-save-v4'
