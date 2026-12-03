@@ -99,7 +99,7 @@ A feature is done when:
 
 ## Deployment handoff (2026-12-03)
 
-- Current source version: `0.7.0`.
+- Current source version: `0.7.1`.
 - Latest verified GitHub Actions build: commit `acfaff7a8e256f4713a69401da49aeb4962313c9`; 32 engine tests passed and the production build completed.
 - Latest ready Vercel production deployment: commit `2259fe9e7a8eeca63de23b79ba43f0a3a862a2df`, alias `https://choices-game-mdp-solo.vercel.app`.
 - Newer commits are committed to `main) and CI-verified, but the Vercel deployment API temporarily rejected additional manual deployments due to its daily deployment limit. Recheck deployment availability after the limit window resets; do not roll back source to match the older live deployment.
@@ -131,3 +131,12 @@ A feature is done when:
 - NPCs maintain relationship values and memories about other residents. The player can carry information between Mara and Derren, changing their relationship.
 - NPC activity, goals, mood, and energy are visible in the resident panel.
 - Save migration merges these new fields with defaults for older saves.
+
+
+## World-registry intent targeting (2026-12-03)
+
+- The intent interpreter now resolves names and aliases against the current world's entity registry.
+- NPC first names, last names, role names, and known aliases can identify an entity without expanding a static keyword list.
+- Scene objects are represented in the same registry with stable IDs and coordinates.
+- Movement resolution uses the resolved entity ID, while the engine still checks scene, proximity, inventory, capabilities, and world-state rules.
+- Automated coverage verifies unfamiliar NPC descriptions resolve to the correct registered entity.
