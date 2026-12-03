@@ -241,7 +241,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       world.background && (world.background as THREE.Color).set(night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
       if (world.fog) world.fog.color.set(night ? '#1b2538' : twilight ? '#4b445b' : sceneName === 'quarry' ? '#77747c' : '#a1a5a0')
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
-      strangeOrbs.forEach((orb, index) => { orb.position.y += Math.sin(frame * 1.8 + index) * 0.0008 })
+      strangeOrbs.forEach((orb, index) => { orb.position.y = (index === 0 ? 1.8 : 1.2) + Math.sin(frame * 1.8 + index) * 0.16 })
       const moveX = playerPositionRef.current.x - player.position.x
       const moveZ = playerPositionRef.current.z - player.position.z
       if (Math.abs(moveX) + Math.abs(moveZ) > 0.01) player.rotation.y = Math.atan2(moveX, moveZ)
