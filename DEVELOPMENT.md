@@ -7,6 +7,7 @@ This file is the durable handoff point for ongoing work on Wayward World. Update
 - **Code and decisions:** this GitHub repository, branch `main`.
 - **Live build:** Vercel production deployment connected to `main`.
 - **Plan:** [ROADMAP.md](./ROADMAP.md).
+- **Continuous integration:** GitHub Actions runs the engine tests and production build on pushes to `main` and pull requests.
 - **Current project state:** the sections below and the latest commit history.
 
 ## Product principles
