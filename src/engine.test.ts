@@ -633,6 +633,56 @@ describe('approach, auto-approach, and the lantern glow (playtest fix round)', (
   })
 })
 
+describe('typo tolerance in the engine', () => {
+  it('approaches in full from a misspelled approach verb', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I approch Old Bramble', world)
+    expect(result.accepted).toBe(true)
+    const distance = Math.hypot(result.state.player.x - 2.6, result.state.player.z - -1.2)
+    expect(distance).toBeLessThanOrEqual(2.1)
+  })
+
+  it('resolves a transposed NPC name at the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const result = resolveScenario('I ask Derern about Tomas', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('derren_tomas_clue')
+  })
+
+  it('routes a doubled-letter name to the right NPC branch', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I talk to Maraa', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/Mara Venn is too far away/)
+  })
+
+  it('examines the drag marks from a misspelled investigate', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I invstigate the drag marks', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/parallel grooves/)
+  })
+
+  it('reaches the shack branch from a transposed search verb', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I serach the shack', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/too far away/)
+    expect(result.message).not.toMatch(/couldn't work out/)
+  })
+
+  it('still rejects gibberish outright', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I xyzzy the flibberty', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/couldn't work out/)
+  })
+})
+
 describe('general-action fallback layer', () => {
   it('resolves waiting and listening with a real outcome and a passing clock', () => {
     const world = createWorld('Rowan', 'Wanderer')

@@ -71,24 +71,137 @@ const manners = [
 const normalizeWords = (value: string) =>
   value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ')
 
+/** Damerau-Levenshtein distance (optimal string alignment): insertions,
+ * deletions, substitutions, and one adjacent-letter transposition each
+ * cost 1, so "derern" is distance 1 from "derren". */
+export const editDistance = (a: string, b: string): number => {
+  const rows = a.length + 1, cols = b.length + 1
+  const d: number[][] = Array.from({ length: rows }, (_, i) => [i, ...Array(cols - 1).fill(0)])
+  for (let j = 0; j < cols; j++) d[0][j] = j
+  for (let i = 1; i < rows; i++) {
+    for (let j = 1; j < cols; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1)
+      }
+    }
+  }
+  return d[a.length][b.length]
+}
+
+/** How far a misspelled token may stray: distance 1 for tokens of
+ * length 4-6, distance 2 for length 7+. Shorter tokens never fuzz. */
+const fuzzyThreshold = (tokenLength: number): number => (tokenLength >= 7 ? 2 : 1)
+
+/** Single-word verb vocabulary per action, in the same order as the
+ * exact patterns above. Multiword phrases ("pick up", "stay quiet")
+ * stay exact-only; fuzzy matching works one token at a time. */
+const actionVerbs: Array<[IntentAction, string[]]> = [
+  ['move', ['walk', 'move', 'run', 'sneak', 'creep', 'approach', 'step', 'head', 'go', 'come', 'visit', 'follow']],
+  ['interact', ['talk', 'speak', 'ask', 'tell', 'greet', 'hello', 'hail', 'question', 'interrogate', 'chat', 'converse', 'address', 'inquire', 'threaten', 'apologize', 'offer', 'help', 'persuade', 'convince']],
+  ['inspect', ['inspect', 'examine', 'investigate', 'study', 'look', 'observe', 'search', 'read', 'check', 'listen', 'peer', 'scan']],
+  ['take', ['take', 'collect', 'grab', 'retrieve', 'loot']],
+  ['give', ['give', 'hand', 'return', 'offer']],
+  ['use', ['use', 'operate', 'activate', 'repair', 'fix', 'turn', 'pull', 'push', 'open', 'unlock', 'insert']],
+  ['attack', ['attack', 'stab', 'slash', 'strike', 'fight', 'swing']],
+  ['defend', ['defend', 'block', 'shield', 'parry', 'dodge', 'evade', 'hide']],
+  ['cast', ['cast', 'enchant', 'heal', 'mend', 'summon']],
+  ['rest', ['rest', 'sleep', 'wait', 'camp']],
+  ['travel', ['travel', 'journey', 'depart', 'leave', 'venture']],
+]
+const verbAction = new Map<string, { action: IntentAction; order: number }>()
+actionVerbs.forEach(([action, verbs], order) => verbs.forEach(verb => {
+  if (!verbAction.has(verb)) verbAction.set(verb, { action, order })
+}))
+
+/** Ordinary words that must never be "corrected" into a verb: function
+ * words, scenery nouns, and words that sit one edit away from a verb
+ * but mean something else ("stay" is one edit from "stab"; "what" is
+ * one edit from "wait"). */
+const contentWords = new Set([
+  'stay', 'keep', 'remain', 'hold', 'pick', 'what', 'when', 'where', 'were', 'will', 'would', 'could', 'should',
+  'have', 'has', 'had', 'been', 'being', 'are', 'was', 'you', 'your', 'yours', 'they', 'their', 'there', 'here',
+  'then', 'than', 'that', 'this', 'with', 'into', 'onto', 'upon', 'about', 'above', 'below', 'under', 'over',
+  'again', 'still', 'just', 'very', 'much', 'many', 'more', 'most', 'some', 'other', 'another', 'thing', 'things',
+  'way', 'ways', 'get', 'got', 'make', 'made', 'see', 'saw', 'one', 'two', 'all', 'any', 'not', 'but', 'and',
+  'for', 'from', 'who', 'why', 'how', 'can', 'may', 'might', 'must', 'without', 'within', 'behind', 'toward',
+  'towards', 'before', 'after', 'while', 'around', 'bush', 'shrub', 'road', 'track', 'mark', 'marks', 'drag',
+  'door', 'light', 'glow', 'stone', 'rock', 'tree', 'trees', 'pine', 'pines', 'grass', 'lantern', 'shack',
+  'house', 'water', 'food', 'night', 'quiet', 'rain', 'sky', 'ground', 'wall', 'walls', 'pit', 'pillar',
+  'pillars', 'scarf', 'cloth', 'knife', 'dagger', 'sword', 'shield', 'spell', 'book', 'pack', 'gear', 'hand',
+  'hands', 'eyes', 'arm', 'arms', 'keeper', 'guard', 'woman', 'person', 'brother', 'sister', 'stranger',
+  'traveler', 'forest', 'river', 'morning', 'evening', 'village', 'town', 'path', 'trail', 'hill', 'hills',
+  'mountain', 'valley', 'bridge', 'fire', 'wind', 'snow', 'moon', 'star', 'stars', 'cloud', 'clouds',
+])
+
+/** Fuzzy entity resolution, used only when no exact name or alias
+ * matched: a token of length 5+ within threshold distance of exactly
+ * one entity's name/alias word resolves to that entity. The length
+ * floor keeps short words like "mark" from ever becoming "Mara", and
+ * a tie between two entities resolves to nothing — never a guess. */
+const fuzzyEntityIn = (text: string, entities: IntentEntity[]): IntentEntity | null => {
+  const tokens = [...text.toLowerCase().matchAll(/[a-z]+/g)].map(match => match[0]).filter(token => token.length >= 5)
+  if (!tokens.length) return null
+  let best: { entity: IntentEntity; dist: number; tokenLength: number } | null = null
+  let secondDist = Infinity
+  for (const entity of entities) {
+    const words = [entity.name, ...(entity.aliases ?? [])].flatMap(word => normalizeWords(word).split(' ')).filter(word => word.length >= 4)
+    let entityBest = Infinity, entityTokenLength = 0
+    for (const token of tokens) {
+      for (const word of words) {
+        const dist = editDistance(token, word)
+        if (dist < entityBest) { entityBest = dist; entityTokenLength = token.length }
+      }
+    }
+    if (entityBest === Infinity) continue
+    if (!best || entityBest < best.dist) { secondDist = best?.dist ?? Infinity; best = { entity, dist: entityBest, tokenLength: entityTokenLength } }
+    else if (entityBest < secondDist) { secondDist = entityBest }
+  }
+  if (best && best.dist <= fuzzyThreshold(best.tokenLength) && best.dist < secondDist) return best.entity
+  return null
+}
+
 type ActionMatch = { action: IntentAction; index: number; order: number }
 
-const findActionMatches = (text: string): ActionMatch[] => {
+const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionMatch[] => {
   const matches: ActionMatch[] = []
   patterns.forEach(([action, pattern], order) => {
     const match = pattern.exec(text)
     if (match) matches.push({ action, index: match.index, order })
   })
+  // Typo tolerance: a token with no exact match may still be one verb,
+  // if it is close to exactly one verb in the vocabulary and that
+  // action was not already matched exactly. Ambiguous tokens (equally
+  // close to two verbs) and known non-verb words are left unmatched.
+  const matchedActions = new Set(matches.map(match => match.action))
+  const entityWords = new Set(entities.flatMap(entity => [entity.name, ...(entity.aliases ?? [])].flatMap(word => normalizeWords(word).split(' '))))
+  for (const tokenMatch of text.toLowerCase().matchAll(/[a-z]+/g)) {
+    const token = tokenMatch[0]
+    if (token.length < 4 || verbAction.has(token) || entityWords.has(token) || contentWords.has(token)) continue
+    let best: { action: IntentAction; order: number } | null = null
+    let bestDist = Infinity, secondDist = Infinity
+    for (const [verb, info] of verbAction) {
+      const dist = editDistance(token, verb)
+      if (dist < bestDist) { secondDist = bestDist; bestDist = dist; best = info }
+      else if (dist < secondDist) { secondDist = dist }
+    }
+    if (best && bestDist <= fuzzyThreshold(token.length) && bestDist < secondDist && !matchedActions.has(best.action)) {
+      matches.push({ action: best.action, index: tokenMatch.index, order: best.order })
+      matchedActions.add(best.action)
+    }
+  }
   return matches.sort((a, b) => a.index - b.index || a.order - b.order)
 }
 
 const findEntityIn = (text: string, entities: IntentEntity[]): IntentEntity | null => {
   const normalizedText = ' ' + normalizeWords(text) + ' '
-  return [...entities]
+  const exact = [...entities]
     .sort((a, b) => Math.max(b.name.length, ...(b.aliases ?? []).map(alias => alias.length)) - Math.max(a.name.length, ...(a.aliases ?? []).map(alias => alias.length)))
     .find(entity => [entity.name, ...(entity.aliases ?? [])].some(alias =>
       normalizedText.includes(' ' + normalizeWords(alias) + ' ')
     )) ?? null
+  return exact ?? fuzzyEntityIn(text, entities)
 }
 
 const targetFor = (entity: IntentEntity | null, text: string): IntentTarget => {
@@ -108,7 +221,7 @@ const targetFor = (entity: IntentEntity | null, text: string): IntentTarget => {
 export function interpretPlayerIntent(raw: string, entities: IntentEntity[] = []): PlayerIntent {
   const text = raw.trim()
   const normalizedText = ' ' + normalizeWords(text) + ' '
-  const actionMatches = findActionMatches(text)
+  const actionMatches = findActionMatches(text, entities)
   const action = actionMatches[0]?.action ?? 'unknown'
   // A secondary action only counts when it appears after an "and" that
   // follows the primary action, which is how players chain two attempts.

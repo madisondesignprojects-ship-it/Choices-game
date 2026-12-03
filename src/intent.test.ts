@@ -103,3 +103,49 @@ describe('player intent interpreter', () => {
     expect(intent.secondaryAction).toBeNull()
   })
 })
+
+describe('typo tolerance', () => {
+  it('resolves a misspelled approach verb', () => {
+    const intent = interpretPlayerIntent('I approch Old Bramble', registry)
+    expect(intent.action).toBe('move')
+    expect(intent.entityId).toBe('old-bramble')
+    expect(intent.target).toBe('bramble')
+  })
+
+  it('resolves a transposed NPC name', () => {
+    const intent = interpretPlayerIntent('I ask Derern about the road', registry)
+    expect(intent.action).toBe('interact')
+    expect(intent.entityId).toBe('derren-holt')
+    expect(intent.target).toBe('derren')
+  })
+
+  it('resolves a misspelled investigate verb', () => {
+    expect(interpretPlayerIntent('I invstigate the drag marks', registry).action).toBe('inspect')
+  })
+
+  it('resolves a transposed search verb and its target', () => {
+    const intent = interpretPlayerIntent('I serach the shack', [
+      { id: 'shack', name: 'the shack', aliases: ['shack'] },
+    ])
+    expect(intent.action).toBe('inspect')
+    expect(intent.entityId).toBe('shack')
+  })
+
+  it('resolves a transposed entity name', () => {
+    const intent = interpretPlayerIntent('I talk to Brambel', registry)
+    expect(intent.action).toBe('interact')
+    expect(intent.entityId).toBe('old-bramble')
+  })
+
+  it('does not resolve a gibberish verb', () => {
+    const intent = interpretPlayerIntent('I xyzzy the bush', registry)
+    expect(intent.action).toBe('unknown')
+    expect(intent.confidence).toBe(0.15)
+  })
+
+  it('does not mistake the word marks for Mara', () => {
+    const intent = interpretPlayerIntent('I examine the drag marks', registry)
+    expect(intent.action).toBe('inspect')
+    expect(intent.entityId).toBeNull()
+  })
+})

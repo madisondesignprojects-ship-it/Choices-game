@@ -1,4 +1,4 @@
-import { interpretPlayerIntent } from './intent'
+import { editDistance, interpretPlayerIntent } from './intent'
 export type NPCScheduleEntry = {
   startHour: number
   endHour: number
@@ -88,6 +88,31 @@ const changeNpcRelationship=(s:GameState,fromId:string,toId:string,amount:number
  recordWorldEvent(s,npc.name+"'s relationship with "+(other?.name??toId)+" changed to "+next+".")
 };
 const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
+/** Deterministic typo tolerance for the engine's own text matching: a
+ * token is rewritten to a known name or verb only when it is at least
+ * four letters long (five for names, so "mark" can never become
+ * "Mara"), within edit distance 1 of exactly one vocabulary word (2
+ * for words of 7+ letters), and not itself a recognized word. Anything
+ * ambiguous is left exactly as typed and falls through to the usual
+ * resolution and rejection paths. */
+const TYPO_NAMES = ['derren', 'bramble', 'mara', 'tomas', 'winch', 'quarry']
+const TYPO_VERBS = ['approach', 'investigate', 'examine', 'inspect', 'question', 'greet', 'travel', 'repair', 'descend', 'search', 'study', 'observe', 'follow', 'listen', 'shout', 'climb', 'throw', 'talk', 'tell', 'rest', 'sleep', 'wait', 'attack', 'threaten', 'apologize', 'offer', 'return', 'insert', 'unlock', 'enter', 'help', 'walk', 'move', 'head', 'leave', 'take', 'give', 'open', 'look', 'check', 'read', 'push', 'pull', 'turn', 'stay']
+const TYPO_KNOWN = new Set([...TYPO_NAMES, ...TYPO_VERBS,
+  'the', 'and', 'with', 'into', 'from', 'your', 'yours', 'what', 'where', 'when', 'about', 'over', 'under', 'down', 'back', 'here', 'there', 'this', 'that', 'have', 'been', 'will', 'would', 'could', 'should', 'again', 'still', 'quite', 'something', 'someone', 'anything', 'nothing', 'myself', 'them', 'then', 'than', 'just', 'very', 'some',
+  'road', 'track', 'grass', 'tree', 'trees', 'pine', 'pines', 'light', 'lights', 'glow', 'lantern', 'shack', 'door', 'stone', 'stones', 'rock', 'rocks', 'scarf', 'blue', 'glass', 'altar', 'rune', 'drag', 'mark', 'marks', 'twig', 'snap', 'sound', 'noise', 'quiet', 'around', 'behind', 'toward', 'towards', 'before', 'after', 'while', 'their', 'they', 'bush', 'keeper', 'guard', 'woman', 'person', 'brother', 'stranger', 'traveler', 'forest', 'night', 'water', 'food', 'knife', 'dagger', 'sword', 'shield', 'spell', 'magic', 'using', 'used', 'make', 'made'])
+const correctCommonTypos = (text: string): string => text.replace(/[a-z]+/g, token => {
+  if (token.length < 4 || TYPO_KNOWN.has(token)) return token
+  const candidates = token.length >= 5 ? [...TYPO_NAMES, ...TYPO_VERBS] : TYPO_VERBS
+  let best: string | null = null, bestDist = Infinity, secondDist = Infinity
+  for (const candidate of candidates) {
+    const dist = editDistance(token, candidate)
+    if (dist < bestDist) { secondDist = bestDist; bestDist = dist; best = candidate }
+    else if (dist < secondDist) { secondDist = dist }
+  }
+  const limit = token.length >= 7 ? 2 : 1
+  return best && bestDist <= limit && bestDist < secondDist ? best : token
+})
+
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
@@ -96,7 +121,7 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
 function resolveScenarioCore(raw:string,current:GameState):Resolution{
- const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
+ const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(input.toLowerCase());
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
  const intent=interpretPlayerIntent(input,getIntentWorldEntities(s));
@@ -241,7 +266,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(s.scene==="lower-passage"||s.scene==="deep-chamber")return {accepted:true,message:"You hold still in the dark, barely breathing. The passage ticks and settles around you, crystal humming faintly, and then the silence is complete. Nothing comes.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
   return {accepted:true,message:"You stay quiet and perfectly still, listening. Leaves shift, an owl calls once, and then the night closes over the sound. Nothing comes into the clearing \u2014 but you are sure something was out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
  }
- if(/look|inspect|examine|study|observe|peer|search/.test(t)){
+ if(/look|inspect|examine|investigate|study|observe|peer|search/.test(t)){
   if(/drag marks|drag mark/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You crouch by the drag marks and study them properly. Two deep, parallel grooves run from the road toward the tree line, close enough together for a stretcher or a sledge, with the grass pressed flat and smooth between them. The cut edges are still crumbling \u2014 whatever was dragged this way passed recently, and it was heavy.",prompt:"The marks end at the tree line. What do you do?",state:s}
   if(/lantern/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You shade your eyes and study the lantern glow. It burns far down the descending branch of the track, bobbing gently now and then \u2014 someone is holding it, or has hung it where the road forks. It does not come any closer while you watch.",prompt:"The lantern is a long walk down the track. What do you do?",state:s}
   if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides \u2014 one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}
