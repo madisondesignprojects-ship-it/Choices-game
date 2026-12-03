@@ -132,6 +132,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
     const trunk = mat('#594535')
     const leaves = [mat('#263e37'), mat('#345044'), mat('#405c45')]
+    // Trees are built from stepped, tile-like clusters rather than smooth primitive cones.
     for (let i = 0; i < 34; i++) {
       const side = i % 2 ? 1 : -1
       const x = side * (4.2 + (i % 5) * 1.65)
@@ -139,12 +140,16 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const h = 1.8 + (i % 4) * 0.45
       const treeTrunk = addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
       treeTrunk.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.25 + (i % 3) * 0.2, 2.6 + (i % 4) * 0.25, 5), leaves[i % leaves.length])
-      crown.position.set(x, h + 1.1, z)
-      crown.rotation.y = (i % 5) * 0.4
-      crown.castShadow = true
-      crown.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
-      world.add(crown)
+      const crownMat = leaves[i % leaves.length]
+      const tiers = [
+        { y: h + 0.45, w: 1.65, d: 1.45 },
+        { y: h + 1.05, w: 1.3, d: 1.2 },
+        { y: h + 1.58, w: 0.82, d: 0.82 },
+      ]
+      for (const [tier, layer] of tiers.entries()) {
+        const crown = addBox(x, layer.y, z, layer.w, 0.9, layer.d, leaves[(i + tier) % leaves.length], (i % 4) * 0.08)
+        crown.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
+      }
     }
 
     const shackWall = mat('#80634b')
@@ -158,13 +163,19 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     shackParts.forEach(part => { part.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' })
 
     const bush = new THREE.Group()
-    const bushMat = mat('#31583c')
-    for (let i = 0; i < 7; i++) {
-      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48 + (i % 3) * 0.12, 0), bushMat)
-      blob.position.set((i % 3 - 1) * 0.38, 0.35 + (i % 2) * 0.28, (Math.floor(i / 3) - 1) * 0.34)
-      blob.castShadow = true
-      bush.add(blob)
-    }
+    const bushMats = [mat('#31583c'), mat('#3c6845'), mat('#294b39')]
+    // A deliberately chunky shrub silhouette, assembled from individual pixel-like blocks.
+    const bushBlocks = [
+      [-0.48, 0.3, 0, 0.72], [0.22, 0.34, 0, 0.78], [0, 0.78, 0, 0.82],
+      [-0.28, 1.02, 0.02, 0.48], [0.38, 0.92, 0.02, 0.5],
+      [-0.62, 0.58, 0.04, 0.42], [0.62, 0.58, 0.04, 0.42],
+    ] as const
+    bushBlocks.forEach(([x, y, z, size], index) => {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), bushMats[index % bushMats.length])
+      block.position.set(x, y, z)
+      block.castShadow = true
+      bush.add(block)
+    })
     bush.position.set(2.6, 0, -1.2)
     bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(bush)
@@ -176,20 +187,38 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
 
     const player = new THREE.Group()
     const coat = mat('#354a5b')
+    const coatDark = mat('#263746')
     const skin = mat('#d2aa86')
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.32), coat)
-    body.position.y = 0.95
+    const hair = mat('#3b302d')
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.34), coat)
+    body.position.y = 1.02
     body.castShadow = true
     player.add(body)
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.4, 0.36), skin)
-    head.position.y = 1.62
+    const shoulderMantle = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.2, 0.4), coatDark)
+    shoulderMantle.position.set(0, 1.35, 0)
+    player.add(shoulderMantle)
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.42, 0.38), skin)
+    head.position.y = 1.66
     head.castShadow = true
     player.add(head)
+    const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.16, 0.4), hair)
+    hairCap.position.set(0, 1.91, -0.015)
+    player.add(hairCap)
     const legs = mat('#272b37')
-    for (const x of [-0.16, 0.16]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.58, 0.2), legs)
-      leg.position.set(x, 0.29, 0)
+    const boots = mat('#493a32')
+    for (const x of [-0.18, 0.18]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.55, 0.22), legs)
+      leg.position.set(x, 0.34, 0)
       player.add(leg)
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.16, 0.3), boots)
+      boot.position.set(x, 0.08, 0.035)
+      player.add(boot)
+    }
+    const armMat = coatDark
+    for (const x of [-0.39, 0.39]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.22), armMat)
+      arm.position.set(x, 1.0, 0)
+      player.add(arm)
     }
     player.position.set(initialPosition.x, 0, initialPosition.z)
     player.rotation.y = Math.PI
@@ -197,17 +226,24 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
 
     // A world resident who exists whether or not the player approaches her.
     const traveler = new THREE.Group()
-    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.25, 5), mat('#66566a'))
+    const cloakMat = mat('#66566a')
+    const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.66, 1.18, 0.42), cloakMat)
     cloak.position.y = 0.72
     cloak.castShadow = true
     traveler.add(cloak)
-    const travelerHead = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.34, 0.3), mat('#c89b78'))
+    const cloakHem = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.22, 0.5), mat('#51465c'))
+    cloakHem.position.y = 0.18
+    traveler.add(cloakHem)
+    const travelerHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.32), mat('#c89b78'))
     travelerHead.position.y = 1.48
     travelerHead.castShadow = true
     traveler.add(travelerHead)
-    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.36, 5), mat('#3e3949'))
-    hood.position.y = 1.78
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, 0.44), mat('#3e3949'))
+    hood.position.y = 1.72
     traveler.add(hood)
+    const travelerPack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.52, 0.22), mat('#493b35'))
+    travelerPack.position.set(0, 0.86, -0.29)
+    traveler.add(travelerPack)
     traveler.position.set(maraPositionRef.current.x, 0, maraPositionRef.current.z)
     traveler.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(traveler)
