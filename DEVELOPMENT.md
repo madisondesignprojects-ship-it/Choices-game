@@ -87,3 +87,11 @@ A feature is done when:
 - It handles invalid input and edge cases.
 - It builds successfully and the deployed version is verified.
 - The roadmap and relevant docs reflect the new reality.
+
+
+## Deployment handoff (2026-12-03)
+
+- Current source version: `0.6.0`.
+- Latest verified GitHub Actions build: commit `acfaff7a8e256f4713a69401da49aeb4962313c9`; 32 engine tests passed and the production build completed.
+- Latest ready Vercel production deployment: commit `2259fe9e7a8eeca63de23b79ba43f0a3a862a2df`, alias `https://choices-game-mdp-solo.vercel.app`.
+- Newer commits are committed to `main) and CI-verified, but the Vercel deployment API temporarily rejected additional manual deployments due to its daily deployment limit. Recheck deployment availability after the limit window resets; do not roll back source to match the older live deployment.
