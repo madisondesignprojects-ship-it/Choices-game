@@ -226,7 +226,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       spriteTextures.push(texture)
       return texture
     }
-    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
+    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makePixelSprite(kind), transparent: true, alphaTest: 0.08, depthWrite: false }))
       sprite.position.set(x, y, z)
       sprite.scale.set(width, height, 1)
