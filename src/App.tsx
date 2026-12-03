@@ -117,6 +117,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       player.add(leg)
     }
     player.position.set(initialPosition.x, 0, initialPosition.z)
+    player.rotation.y = Math.PI
     world.add(player)
 
     // Movement is intentionally handled by the scene, not by rebuilding React/Three state.
