@@ -70,6 +70,7 @@ describe('Wayward World engine', () => {
     expect(clue.accepted).toBe(true)
     expect(clue.state.flags).toContain('bramble_drag_marks_clue')
     expect(clue.state.npcs.find(npc => npc.id === 'old-bramble')?.memories.length).toBe(2)
+    expect(clue.state.events[0].description).toMatch(/Old Bramble described three figures/)
   })
 
   it('requires physical proximity before speaking with Mara', () => {
@@ -95,6 +96,7 @@ describe('Wayward World engine', () => {
     expect(lead.accepted).toBe(true)
     expect(lead.state.flags).toContain('mara_brother_lead')
     expect(lead.state.npcs[0].memories).toContain('Told the player about the old quarry and the blue scarf.')
+    expect(lead.state.events[0].description).toMatch(/Mara revealed/)
   })
 
   it('updates NPC activity when the world clock advances', () => {
@@ -104,6 +106,7 @@ describe('Wayward World engine', () => {
     expect(night.npcs[0].activity).toBe('sleeping beneath the pines')
     expect(night.npcs[0].x).toBe(0.5)
     expect(night.npcs[0].z).toBe(-8.7)
+    expect(night.events[0].description).toMatch(/Mara Venn is now sleeping/)
   })
 
   it('does not allow a novice to regenerate a lost limb', () => {
