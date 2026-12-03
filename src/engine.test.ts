@@ -70,6 +70,8 @@ describe('Wayward World engine', () => {
     const night = advanceWorldTime(world, 180)
     expect(night.time).toBe('21:00')
     expect(night.npcs[0].activity).toBe('sleeping beneath the pines')
+    expect(night.npcs[0].x).toBe(0.5)
+    expect(night.npcs[0].z).toBe(-8.7)
   })
 
   it('does not allow a novice to regenerate a lost limb', () => {
