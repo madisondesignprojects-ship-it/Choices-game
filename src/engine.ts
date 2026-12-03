@@ -1,6 +1,6 @@
 export type GameState = {
   player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number };
-  day: number; time: string; flags: string[]; history: string[]; scene: string;
+  day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string;
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
@@ -8,7 +8,7 @@ const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,p
 export function createWorld(name:string,background:string):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3},day:1,time:"DUSK",flags:[],history:[],scene:"clearing"};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing"};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
