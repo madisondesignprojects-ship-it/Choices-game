@@ -287,6 +287,15 @@ export default function App() {
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
   }
+  useEffect(() => {
+    if (!world) return
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, world, message, prompt }))
+    } catch {
+      setNotice('AUTO-SAVE UNAVAILABLE')
+    }
+  }, [world, message, prompt])
+
   const submit = () => {
     if (!world || !input.trim()) return
     const result = resolveScenario(input, world)
