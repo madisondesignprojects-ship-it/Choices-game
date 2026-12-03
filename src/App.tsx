@@ -168,16 +168,38 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     // Hand-authored low-resolution sprites: the simulation stays 3D, while its
     // visible world uses illustrated pixel-art silhouettes instead of primitive meshes.
     const spriteTextures: ThreeTypes.CanvasTexture[] = []
-    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal') => {
+    const makePixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow') => {
       const canvas = document.createElement('canvas')
-      canvas.width = 64
-      canvas.height = 64
+      canvas.width = 96
+      canvas.height = 96
       const ctx = canvas.getContext('2d')!
+      ctx.scale(1.5, 1.5)
       const px = (x: number, y: number, w: number, h: number, color: string) => {
         ctx.fillStyle = color
         ctx.fillRect(x, y, w, h)
       }
-      if (kind === 'mountains') {
+      if (kind === 'sky') {
+        const gradient = ctx.createLinearGradient(0, 0, 0, 64)
+        gradient.addColorStop(0, '#242d4b'); gradient.addColorStop(0.52, '#6a6178'); gradient.addColorStop(1, '#d29a76')
+        ctx.fillStyle = gradient; ctx.fillRect(0, 0, 64, 64)
+        for (let i = 0; i < 26; i++) { const x = (i * 23 + 7) % 64, y = (i * 13 + 3) % 34; px(x, y, i % 4 === 0 ? 2 : 1, 1, i % 3 ? '#e4c9aa' : '#b8c5d5') }
+        px(45, 10, 5, 5, '#f2d5a4'); px(46, 9, 3, 1, '#f2d5a4')
+      } else if (kind === 'lantern-glow') {
+        for (let r = 20; r > 0; r -= 4) { ctx.globalAlpha = 0.07 + (20-r)*0.004; ctx.fillStyle = '#ffca7c'; ctx.beginPath(); ctx.arc(32, 32, r, 0, Math.PI*2); ctx.fill() }
+        ctx.globalAlpha = 1; px(28, 27, 8, 12, '#ffcf82'); px(30, 25, 4, 2, '#fff0c5')
+      } else if (kind === 'keeper') {
+        // Distinct, hand-clustered guard silhouette: iron helm, rust-red tabard, shield and bright trim.
+        px(17, 54, 13, 8, '#282632'); px(36, 54, 13, 8, '#282632')
+        px(19, 58, 13, 4, '#8c674e'); px(35, 58, 13, 4, '#8c674e')
+        px(18, 29, 29, 29, '#6b3940'); px(14, 34, 9, 19, '#4a343e'); px(43, 33, 8, 20, '#4a343e')
+        px(19, 31, 26, 5, '#b17b58'); px(23, 37, 18, 4, '#d2ad76')
+        px(22, 11, 21, 21, '#bd9274'); px(18, 9, 29, 12, '#777e8c')
+        px(14, 15, 36, 6, '#555d70'); px(24, 17, 16, 4, '#d2c5a5')
+        px(28, 22, 3, 3, '#272d3a'); px(37, 22, 3, 3, '#272d3a')
+        px(47, 34, 12, 25, '#74513e'); px(45, 31, 15, 5, '#c39a65')
+        px(50, 39, 6, 13, '#b88d5a'); px(52, 39, 2, 13, '#e0c18a')
+        px(12, 53, 39, 5, '#383340')
+      } else if (kind === 'mountains') {
         px(0, 35, 64, 29, '#202b43');
         px(0, 42, 64, 22, '#263a49');
         px(0, 34, 8, 9, '#3a4262'); px(8, 25, 8, 18, '#3a4262'); px(16, 34, 8, 9, '#3a4262');
@@ -186,12 +208,18 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         px(30, 17, 5, 5, '#8a79a8'); px(48, 23, 4, 4, '#796e9b');
         px(0, 49, 64, 15, '#172b34');
       } else if (kind === 'tree') {
-        px(27, 36, 10, 28, '#50382f'); px(23, 42, 7, 20, '#694637')
-        px(12, 15, 40, 29, '#183d38'); px(7, 23, 50, 23, '#245347')
-        px(17, 7, 31, 20, '#32684d'); px(23, 2, 20, 13, '#477a52')
-        px(13, 19, 8, 7, '#6b9a62'); px(38, 12, 8, 7, '#5b8956')
-        px(17, 31, 7, 5, '#477a52'); px(43, 30, 7, 6, '#183b35')
-        px(26, 42, 5, 4, '#315e45')
+        // Large clustered canopy with distinct light planes, shadow pockets and bark highlights.
+        px(27, 34, 11, 30, '#49352f'); px(23, 42, 7, 20, '#76513a'); px(34, 45, 5, 15, '#5b4034')
+        px(11, 22, 43, 29, '#193c35'); px(6, 28, 51, 21, '#214b3c')
+        px(15, 13, 37, 25, '#2b5942'); px(21, 5, 25, 19, '#3b704a')
+        px(27, 1, 13, 11, '#56834e'); px(9, 21, 13, 12, '#386d49')
+        px(40, 17, 13, 12, '#326347'); px(17, 32, 12, 8, '#477e4d')
+        px(35, 31, 13, 9, '#2c5c41'); px(10, 39, 12, 7, '#315d40')
+        px(20, 12, 8, 6, '#82a75d'); px(38, 8, 7, 6, '#8caf61')
+        px(8, 27, 6, 5, '#719755'); px(48, 26, 5, 6, '#6e9554')
+        px(22, 26, 5, 4, '#9ab76a'); px(34, 21, 5, 4, '#80a75b')
+        px(29, 40, 5, 3, '#a3b96d'); px(40, 38, 5, 4, '#477a4a')
+        px(24, 50, 5, 10, '#392f2c'); px(36, 50, 4, 10, '#392f2c')
       } else if (kind === 'house') {
         px(7, 23, 50, 37, '#50382f'); px(12, 27, 40, 33, '#9a6848')
         px(5, 19, 54, 10, '#49363a'); px(12, 10, 40, 12, '#65464a')
@@ -199,6 +227,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         px(22, 34, 14, 26, '#342b35'); px(39, 34, 9, 10, '#253c4b')
         px(41, 36, 5, 6, '#e0b66f'); px(14, 30, 5, 25, '#c08a5b')
         px(47, 24, 5, 32, '#684438'); px(19, 13, 8, 5, '#a16e59')
+        // Roof shingles, timber framing, stone footing and warm window light.
+        for (let row = 0; row < 4; row++) for (let col = 0; col < 6; col++) px(10 + col * 7, 12 + row * 3, 5, 2, (row + col) % 2 ? '#98706a' : '#b08068')
+        px(8, 24, 48, 3, '#d0a071'); px(10, 56, 45, 4, '#3b3032')
+        px(14, 29, 4, 25, '#6c493b'); px(49, 29, 4, 25, '#6c493b')
+        px(39, 34, 10, 11, '#e4bd77'); px(41, 36, 6, 7, '#f4d99a')
+        px(23, 36, 12, 24, '#2a2934'); px(27, 40, 4, 16, '#76513d')
+        px(17, 47, 4, 7, '#d6a06a')
       } else if (kind === 'bush') {
         px(10, 34, 44, 22, '#244b37'); px(15, 24, 34, 19, '#356c43')
         px(23, 16, 20, 17, '#4a8950'); px(5, 39, 12, 12, '#2d5a3b')
@@ -245,7 +280,9 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       } else {
         const traveler = kind === 'traveler'
         const coatColor = traveler ? '#65536c' : '#354d63'
+        // Layered clothing, face planes, straps, folds and boot highlights.
         px(20, 47, 9, 13, '#282b38'); px(35, 47, 9, 13, '#282b38')
+        px(20, 57, 10, 3, '#8c6a4e'); px(35, 57, 10, 3, '#8c6a4e')
         px(17, 56, 13, 5, '#493a32'); px(33, 56, 14, 5, '#493a32')
         px(17, 27, 30, 25, coatColor); px(13, 31, 8, 18, traveler ? '#51445b' : '#293d50')
         px(43, 31, 8, 18, traveler ? '#51445b' : '#293d50')
@@ -253,7 +290,18 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         px(17, 15, 7, 12, traveler ? '#393341' : '#3b302d')
         px(25, 20, 3, 3, '#252532'); px(37, 20, 3, 3, '#252532')
         px(24, 37, 7, 4, traveler ? '#9b8054' : '#7d8e91')
-        if (traveler) { px(46, 38, 5, 12, '#d59a50'); px(47, 35, 3, 3, '#f0ca78') }
+        px(21, 31, 5, 13, traveler ? '#b58a69' : '#4c6d80')
+        px(38, 31, 4, 14, traveler ? '#b58a69' : '#4c6d80')
+        px(29, 31, 5, 17, traveler ? '#443a50' : '#263a4a')
+        px(23, 23, 5, 2, '#f0c9a3'); px(37, 23, 4, 2, '#f0c9a3')
+        if (traveler) {
+          px(13, 31, 9, 23, '#493b50'); px(42, 29, 9, 24, '#493b50')
+          px(11, 39, 8, 14, '#876b62'); px(46, 38, 5, 12, '#d59a50'); px(47, 35, 3, 3, '#f0ca78')
+          px(18, 52, 28, 5, '#9b8054'); px(34, 42, 7, 8, '#c19a68')
+        } else {
+          px(15, 36, 5, 13, '#233849'); px(44, 36, 5, 13, '#233849')
+          px(31, 29, 3, 16, '#7c9aa0'); px(23, 45, 7, 4, '#607e8d')
+        }
       }
       const texture = new THREE.CanvasTexture(canvas)
       texture.magFilter = THREE.NearestFilter
@@ -262,7 +310,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       spriteTextures.push(texture)
       return texture
     }
-    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
+    const addPixelSprite = (kind: 'tree' | 'house' | 'bush' | 'player' | 'traveler' | 'mountains' | 'quarry-rock' | 'pillar' | 'winch' | 'cave-wall' | 'door' | 'altar' | 'crystal' | 'keeper' | 'sky' | 'lantern-glow', x: number, y: number, z: number, width: number, height: number, parent?: ThreeTypes.Object3D) => {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makePixelSprite(kind), transparent: true, alphaTest: 0.08, depthWrite: false }))
       sprite.position.set(x, y, z)
       sprite.scale.set(width, height, 1)
@@ -309,6 +357,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
 
     if (sceneName !== 'lower-passage' && sceneName !== 'deep-chamber') {
+      addPixelSprite('sky', 0, 11, -25, 42, 27)
       addPixelSprite('mountains', 0, 6.3, -19, 38, 13)
       for (let i = 0; i < 22; i++) {
         const side = i % 2 ? 1 : -1
@@ -470,6 +519,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     keeper.position.set(derrenPositionRef.current.x, 0, derrenPositionRef.current.z)
     keeper.visible = sceneName === 'quarry'
     world.add(keeper)
+    addPixelSprite('keeper', 0, 1.05, 0, 1.65, 2.05, keeper)
 
     // Movement is intentionally handled by the scene, not by rebuilding React/Three state.
     const movePlayer = (dx: number, dz: number) => {
@@ -643,7 +693,10 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       keeper.position.x = derrenPositionRef.current.x
       keeper.position.z = derrenPositionRef.current.z
       keeper.position.y = sceneName === 'quarry' ? Math.sin(frame * 1.2 + 1) * 0.018 : 0
-      traveler.position.y = Math.sin(frame * 1.7) * 0.025
+      traveler.position.y = Math.sin(frame * 1.7) * 0.045
+      player.children.forEach(child => { if ((child as ThreeTypes.Sprite).isSprite) child.position.y = 1.05 + Math.sin(frame * 5.2) * 0.035 })
+      traveler.children.forEach(child => { if ((child as ThreeTypes.Sprite).isSprite) child.position.y = 1.05 + Math.sin(frame * 4.4 + 1) * 0.025 })
+      keeper.children.forEach(child => { if ((child as ThreeTypes.Sprite).isSprite) child.position.y = 1.05 + Math.sin(frame * 3.8 + 2) * 0.02 })
       lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
       lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
       lanternLight.intensity = 1.45 + Math.sin(frame * 2.8) * 0.22
