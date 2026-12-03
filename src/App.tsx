@@ -6,6 +6,41 @@ const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
 const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
 
+function TitleArt() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const w = 320, h = 180
+    ctx.imageSmoothingEnabled = false
+    const rect = (x:number,y:number,width:number,height:number,color:string) => { ctx.fillStyle=color; ctx.fillRect(x,y,width,height) }
+    const polygon = (points:number[][],color:string) => { ctx.fillStyle=color; ctx.beginPath(); ctx.moveTo(points[0][0],points[0][1]); points.slice(1).forEach(([x,y])=>ctx.lineTo(x,y)); ctx.closePath(); ctx.fill() }
+    const sky = ctx.createLinearGradient(0,0,0,h); sky.addColorStop(0,'#202b49'); sky.addColorStop(.58,'#66536a'); sky.addColorStop(1,'#d18a69'); ctx.fillStyle=sky; ctx.fillRect(0,0,w,h)
+    for(let i=0;i<45;i++){const x=(i*71+19)%w,y=(i*37+11)%78;rect(x,y,i%5===0?2:1,1,i%3===0?'#f2d7b1':'#aebbd0')}
+    rect(252,25,17,17,'#e8c99a');rect(255,22,11,3,'#f2d9b1');rect(257,42,7,2,'#c28e78')
+    polygon([[0,105],[22,78],[38,91],[64,56],[85,84],[109,62],[133,93],[157,71],[184,99],[207,68],[235,95],[259,59],[284,88],[302,72],[320,101],[320,180],[0,180]],'#303953')
+    polygon([[0,121],[34,91],[54,108],[81,78],[105,109],[134,88],[162,118],[190,90],[218,119],[246,84],[275,111],[299,90],[320,112],[320,180],[0,180]],'#39465a')
+    polygon([[0,132],[320,116],[320,180],[0,180]],'#293d3c')
+    // Deep forest silhouettes, each tree built from stepped pixel clusters.
+    for(let i=0;i<17;i++){const x=i*21-8,base=144+(i%3)*5,scale=1+(i%4)*.12;rect(x+7,base-24,5,27,'#493b39');rect(x+1,base-39,17,17,'#183b35');rect(x-3,base-31,25,15,'#214b3c');rect(x+3,base-48,13,14,'#2d6044');rect(x+7,base-54,6,8,'#47784c');rect(x+2,base-38,5,4,'#73975a');rect(x+16,base-30,4,4,'#719154');void scale}
+    // Warm cabin and its timber roof.
+    polygon([[38,120],[66,97],[95,119],[91,145],[40,145]],'#74513f')
+    polygon([[32,120],[65,91],[101,119],[93,124],[65,105],[39,127]],'#453843')
+    rect(46,122,12,22,'#302c35');rect(72,122,12,12,'#e8b77b');rect(75,125,6,7,'#f5d69a');rect(43,117,48,3,'#b17d59')
+    // Winding path, with pixel highlights leading toward the light.
+    polygon([[143,180],[184,180],[171,150],[181,132],[167,123],[153,142],[158,158]],'#9a795d')
+    polygon([[151,180],[171,180],[164,157],[169,143],[162,137],[157,151]],'#c29a70')
+    for(let i=0;i<8;i++){rect(155+(i%3)*5,145+i*4,2,1,'#e1bd8b')}
+    // Lone traveler silhouette and lantern.
+    rect(204,129,9,20,'#343342');rect(201,136,15,13,'#5b4b60');rect(204,119,9,10,'#c99b7b');rect(202,117,12,5,'#383342');rect(199,148,7,3,'#292b36');rect(210,148,7,3,'#292b36');rect(218,135,3,9,'#e5a85f');rect(217,132,5,4,'#f4d39a')
+    // Foreground grass and a vignette in hard pixel steps.
+    for(let i=0;i<90;i++){const x=(i*43+13)%w,y=151+(i*17)%29;rect(x,y,2,2,i%2?'#40533d':'#5a6444')}
+    rect(0,174,w,6,'#1b2830'); rect(0,0,w,3,'#172033'); rect(0,0,3,h,'#172033'); rect(w-3,0,3,h,'#172033')
+  },[])
+  return <canvas ref={ref} width={320} height={180} aria-label="Pixel-art mountain settlement at dusk" />
+}
+
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npcs, worldTime = '18:00', onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npcs?: NPCState[]; worldTime?: string; onPositionChange?: (x: number, z: number) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const firstPreviewRef = useRef<HTMLCanvasElement>(null)
@@ -862,7 +897,7 @@ export default function App() {
     window.addEventListener('keydown', fn)
     return () => window.removeEventListener('keydown', fn)
   }, [screen, world, message, prompt])
-  if (screen === 'title') return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><div className="title-world-backdrop" aria-hidden="true"/></div><nav className="title-menu"><button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={() => setScreen('settings')}>SETTINGS</button></nav><small>3D WORLD / PIXEL-ERA PRESENTATION · BUILD 0.7.1</small></main>
+  if (screen === 'title') return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><TitleArt/></div><nav className="title-menu"><button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={() => setScreen('settings')}>SETTINGS</button></nav><small>3D WORLD / PIXEL-ERA PRESENTATION · BUILD 0.7.1</small></main>
   if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
   if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><label>PERSONAL MOTIVATION<select value={motivation} onChange={e => setMotivation(e.target.value)}><option>Find my own path</option><option>Find someone I lost</option><option>Pay an old debt</option><option>Discover the truth behind strange lights</option><option>Leave my old life behind</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
   if (!world) return null
