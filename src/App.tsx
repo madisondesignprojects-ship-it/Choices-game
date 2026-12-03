@@ -88,12 +88,12 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const z = 7 - Math.floor(i / 2) * 2.35
       const h = 1.8 + (i % 4) * 0.45
       const treeTrunk = addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
-      treeTrunk.visible = sceneName !== 'lower-passage'
+      treeTrunk.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
       const crown = new THREE.Mesh(new THREE.ConeGeometry(1.25 + (i % 3) * 0.2, 2.6 + (i % 4) * 0.25, 5), leaves[i % leaves.length])
       crown.position.set(x, h + 1.1, z)
       crown.rotation.y = (i % 5) * 0.4
       crown.castShadow = true
-      crown.visible = sceneName !== 'lower-passage'
+      crown.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
       world.add(crown)
     }
 
@@ -105,7 +105,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       addBox(-4.1, 0.85, -0.35, 0.9, 1.65, 0.08, mat('#352e2d')),
       addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk),
     ]
-    shackParts.forEach(part => { part.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' })
+    shackParts.forEach(part => { part.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' })
 
     const bush = new THREE.Group()
     const bushMat = mat('#31583c')
@@ -116,13 +116,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       bush.add(blob)
     }
     bush.position.set(2.6, 0, -1.2)
-    bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage'
+    bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(bush)
     const bushEyes = [
       addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
       addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
     ]
-    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' })
+    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' && sceneName !== 'deep-chamber' })
 
     const player = new THREE.Group()
     const coat = mat('#354a5b')
@@ -159,15 +159,15 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     hood.position.y = 1.78
     traveler.add(hood)
     traveler.position.set(maraPositionRef.current.x, 0, maraPositionRef.current.z)
-    traveler.visible = sceneName !== 'lower-passage'
+    traveler.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(traveler)
     const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), mat('#d79a4d'))
     lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
-    lantern.visible = sceneName !== 'lower-passage'
+    lantern.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(lantern)
     const lanternLight = new THREE.PointLight('#e5a85f', 1.7, 7)
     lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
-    lanternLight.visible = sceneName !== 'lower-passage'
+    lanternLight.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     world.add(lanternLight)
 
     const keeper = new THREE.Group()
@@ -320,7 +320,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const stones = mat('#777568')
     for (let i = 0; i < 12; i++) {
       const stone = addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
-      stone.visible = sceneName !== 'lower-passage'
+      stone.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
     }
 
     let frame = 0
