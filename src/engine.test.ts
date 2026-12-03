@@ -95,6 +95,20 @@ describe('Wayward World engine', () => {
     expect(result.state.flags).toContain('visited_quarry')
   })
 
+  it('gives Derren a proximity-gated conversation and a clue about Tomas', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const introduction = resolveScenario('I talk to Derren', world)
+    expect(introduction.accepted).toBe(true)
+    expect(introduction.state.flags).toContain('met_derren')
+    const clue = resolveScenario('I ask Derren about Tomas', introduction.state)
+    expect(clue.accepted).toBe(true)
+    expect(clue.state.flags).toContain('derren_tomas_clue')
+  })
+
   it('requires proximity to study a strange quarry light', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'quarry'
@@ -198,6 +212,9 @@ describe('Wayward World engine', () => {
     expect(night.npcs[0].activity).toBe('sleeping beneath the pines')
     expect(night.npcs[0].x).toBe(0.5)
     expect(night.npcs[0].z).toBe(-8.7)
+    const keeper = night.npcs.find(npc => npc.id === 'derren-holt')
+    expect(keeper?.activity).toBe('resting in the watch hut')
+    expect(keeper?.x).toBe(-4.5)
     expect(night.events[0].description).toMatch(/Mara Venn is now sleeping/)
   })
 
