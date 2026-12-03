@@ -16,6 +16,18 @@ describe('Wayward World engine', () => {
     expect(world.player.motivation).toBe('Find someone I lost')
   })
 
+  it('assigns a keepsake that reflects the character motivation', () => {
+    const cases = [
+      ['Find someone I lost', 'creased family portrait'],
+      ['Pay an old debt', 'debt marker'],
+      ['Discover the truth behind strange lights', 'field notebook'],
+      ['Leave my old life behind', 'sealed letter'],
+    ] as const
+    for (const [motivation, item] of cases) {
+      expect(createWorld('Rowan', 'Wanderer', motivation).player.inventory).toContain(item)
+    }
+  })
+
   it('rejects actions that exceed the character abilities', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I cast a spell to heal myself', world)
