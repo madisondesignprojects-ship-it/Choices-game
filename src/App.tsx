@@ -527,6 +527,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     world.add(traveler)
     traveler.children.forEach(child => { child.visible = false })
     addPixelSprite('traveler', 0, 1.05, 0, 1.55, 2.0, traveler)
+    addPixelSprite('lantern-glow', 0.55, 1.25, 0.08, 1.65, 1.65, traveler)
     const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), mat('#d79a4d'))
     lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
     lantern.visible = sceneName !== 'lower-passage' && sceneName !== 'deep-chamber'
@@ -637,6 +638,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       for (const [x, y, z, color] of [[-1.5, 1.8, -5.5, '#9bbcff'], [3.1, 1.2, -8.2, '#c0a5ef']] as const) {
         const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 6), new THREE.MeshBasicMaterial({ color }))
         orb.position.set(x, y, z)
+        orb.userData.keep3D = true
         world.add(orb)
         strangeOrbs.push(orb)
       }
@@ -652,7 +654,9 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.22 + (i % 2) * 0.1, 0.9 + (i % 3) * 0.25, 5), new THREE.MeshStandardMaterial({ color: '#4d83c5', emissive: '#193f77', emissiveIntensity: 0.7, flatShading: true }))
         crystal.position.set(i % 2 ? 3.9 : -3.9, 0.55, -1.5 - Math.floor(i / 2) * 3.2)
         crystal.rotation.z = i % 2 ? 0.15 : -0.15
+        crystal.userData.keep3D = true
         world.add(crystal)
+        addPixelSprite('lantern-glow', crystal.position.x, 1.05, crystal.position.z, 1.5, 1.5)
       }
       const caveGlow = new THREE.PointLight('#477ec4', 1.1, 10)
       caveGlow.position.set(0, 2.1, -5)
@@ -694,7 +698,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     // hand-painted, camera-facing pixel layers; this is deliberately not a 3D mesh scene.
     world.traverse(object => {
       if ((object as ThreeTypes.Mesh).isMesh) {
-        object.visible = object === ground || object === path
+        object.visible = object === ground || object === path || object.userData.keep3D === true
       }
     })
     let frame = 0
