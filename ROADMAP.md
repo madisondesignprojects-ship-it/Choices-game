@@ -138,3 +138,10 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Persist the motivation in world saves and display it in the player status strip.
 - [x] Preserve compatibility with older saves that do not contain a motivation.
 - [x] Add an engine test for motivation persistence.
+
+
+## Time-of-day presentation (2026-12-02)
+
+- [x] Drive 3D ambient, directional, sky, and fog lighting from the world clock.
+- [x] Distinguish daylight, twilight, and night visually.
+- [x] Keep lighting updates live without rebuilding the Three.js scene.
