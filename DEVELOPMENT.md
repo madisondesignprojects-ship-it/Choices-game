@@ -52,10 +52,10 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Basic rule-based scenario resolver exists.
 - [x] Browser-local save/continue exists, including migration for older saves.
 - [x] Player movement persists in the save.
-- [x] Field journal records accepted actions.
+- [x] Field journal records accepted actions, optional leads, and player commitments.
 - [x] Action-based world clock advances time and days.
 - [x] Bush/shack interactions enforce proximity.
-- [x] Mara Venn exists as a persistent NPC with a daily schedule, position changes, trust, and conversation memories.
+- [x] Mara Venn exists as a persistent NPC with a daily schedule, position changes, trust, conversation memories, branching dialogue, and an optional story lead.
 - [x] NPC position is reflected in the 3D scene without rebuilding the renderer.
 - [x] Production deployment for commit `1e1dc370c7b886cd6ba0c1f6c1e8ac72dd64ed2a` reached Vercel `READY`.
 - [ ] Verify the deployed experience in desktop and mobile browsers.
