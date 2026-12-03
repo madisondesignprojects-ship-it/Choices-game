@@ -24,6 +24,8 @@ const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,p
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
+ const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
+ if(personalItem)inventory.push(personalItem);
  return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
