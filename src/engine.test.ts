@@ -28,6 +28,21 @@ describe('Wayward World engine', () => {
     }
   })
 
+  it('lets the player inspect their personal keepsake', () => {
+    const cases = [
+      ['Find someone I lost', 'portrait'],
+      ['Pay an old debt', 'debt marker'],
+      ['Discover the truth behind strange lights', 'field notebook'],
+      ['Leave my old life behind', 'sealed letter'],
+    ] as const
+    for (const [motivation, phrase] of cases) {
+      const world = createWorld('Rowan', 'Wanderer', motivation)
+      const result = resolveScenario(`I inspect my ${phrase}`, world)
+      expect(result.accepted).toBe(true)
+      expect(result.state.flags).toContain('examined_personal_keepsake')
+    }
+  })
+
   it('rejects actions that exceed the character abilities', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I cast a spell to heal myself', world)
