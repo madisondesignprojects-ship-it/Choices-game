@@ -11,6 +11,14 @@ describe('Wayward World engine', () => {
     expect(world.day).toBe(1)
   })
 
+  it('uses the intent interpreter to clarify an underspecified action', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I inspect', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/clearer target or detail/i)
+    expect(result.state.player.inventory).toEqual(world.player.inventory)
+  })
+
   it('migrates older saves that lack position, NPC, event, and motivation fields', () => {
     const migrated = migrateWorldState({ player: { name: 'Ada', background: 'Soldier' } })
     expect(migrated.player.name).toBe('Ada')
