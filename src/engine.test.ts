@@ -358,6 +358,23 @@ describe('Wayward World engine', () => {
     expect(night.events.some(event => /Mara Venn is now sleeping/.test(event.description))).toBe(true)
   })
 
+  it('records NPC schedule changes crossed during a long offline interval', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const next = advanceWorldTime(world, 8 * 60)
+    expect(next.time).toBe('02:00')
+    expect(next.npcs.find(npc => npc.id === 'mara-venn')?.activity).toBe('sleeping beneath the pines')
+    expect(next.events.some(event => event.time === '21:00' && /Mara Venn is now sleeping/.test(event.description))).toBe(true)
+    expect(next.events.some(event => event.time === '21:00' && /Derren Holt is now resting/.test(event.description))).toBe(true)
+  })
+
+  it('keeps only the twelve most recent events after a multi-day simulation', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const next = advanceWorldTime(world, 4 * 1440)
+    expect(next.day).toBe(5)
+    expect(next.events.length).toBeLessThanOrEqual(12)
+    expect(next.events[0].day).toBe(5)
+  })
+
   it('does not allow a novice to regenerate a lost limb', () => {
     const world = createWorld('Rowan', 'Apprentice')
     world.player.rightArm = false
