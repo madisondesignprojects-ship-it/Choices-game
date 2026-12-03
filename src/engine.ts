@@ -213,10 +213,18 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
   const savedNpcs = Array.isArray(saved.npcs) ? saved.npcs : []
   const npcs = base.npcs.map(defaultNpc => {
     const previous = savedNpcs.find(npc => npc.id === defaultNpc.id)
-    return previous ? { ...defaultNpc, ...previous, memories: Array.isArray(previous.memories) ? previous.memories : [] } : defaultNpc
+    return previous ? { ...defaultNpc, ...previous, memories: Array.isArray(previous.memories) ? previous.memories : [], factionId: previous.factionId ?? defaultNpc.factionId } : defaultNpc
   })
   for (const previous of savedNpcs) {
     if (!npcs.some(npc => npc.id === previous.id)) npcs.push(previous)
+  }
+  const savedFactions = Array.isArray(saved.factions) ? saved.factions : []
+  const factions = base.factions.map(defaultFaction => {
+    const previous = savedFactions.find(faction => faction.id === defaultFaction.id)
+    return previous ? { ...defaultFaction, ...previous } : defaultFaction
+  })
+  for (const previous of savedFactions) {
+    if (!factions.some(faction => faction.id === previous.id)) factions.push(previous)
   }
   return {
     ...base,
@@ -230,6 +238,7 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
     minutesElapsed: saved.minutesElapsed ?? 1080,
     history: Array.isArray(saved.history) ? saved.history : [],
     npcs,
+    factions,
     events: Array.isArray(saved.events) ? saved.events : [],
   }
 }
