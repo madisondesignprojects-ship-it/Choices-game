@@ -138,11 +138,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
           const grove:[number,number,number][]=[[-12,-8,1.05],[-9,-5,.9],[-11,0,1.15],[-8,4,1.2],[-5,-10,.82],[8,-10,.9],[11,-7,1.05],[9,-2,.95],[12,3,1.2],[7,5,1.05],[-12,7,1.25],[12,9,1.3]]
           grove.forEach(([x,z,s])=>drawTree(worldToX(x),worldToY(z)-8,s))
           // The watch hut sits behind the road; its doorway and window share one wall plane.
-          const hx=worldToX(-6),hy=worldToY(-2.8)
+          const hx=worldToX(0.5),hy=worldToY(-1.8)
           rect(hx-17,hy-22,34,23,'#9b704e')
           rect(hx-15,hy-20,30,19,'#c99a68')
           poly([[hx-22,hy-21],[hx,hy-39],[hx+22,hy-21],[hx+17,hy-17],[hx,hy-31],[hx-17,hy-17]],'#713f36')
           rect(hx-5,hy-11,10,12,'#49372e');rect(hx+8,hy-16,6,6,'#b6d4c2');rect(hx+9,hy-15,4,4,'#e6d8a5')
+          // A smaller lean-to marks Derren's watch post on the edge of the clearing.
+          const wx=worldToX(-5),wy=worldToY(-3.2)
+          rect(wx-12,wy-15,24,16,'#806044');poly([[wx-16,wy-15],[wx,wy-28],[wx+16,wy-15]],'#584039');rect(wx-3,wy-9,6,10,'#42362e')
           const sx=worldToX(5),sy=worldToY(-1.5)
           rect(sx-2,sy-28,4,31,'#62452f');rect(sx-15,sy-26,30,5,'#a77b52');rect(sx-12,sy-21,24,4,'#76513e')
         } else {
@@ -184,8 +187,10 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       if(!interactive)return
       const bounds=canvas.getBoundingClientRect()
       const x=(event.clientX-bounds.left)/bounds.width*W
-      const dx=(x-W/2)/5
-      if(Math.abs(dx)>1)move(clamp(dx,-2.5,2.5),0)
+      const y=(event.clientY-bounds.top)/bounds.height*H
+      const dx=(x-W/2)/6
+      const dz=(y-118)/5
+      if(Math.abs(dx)>0.8||Math.abs(dz)>0.8)move(clamp(dx,-2.5,2.5),clamp(dz,-2,2))
     }
     window.addEventListener('keydown',onKeyDown)
     canvas.addEventListener('pointerdown',onPointer)
