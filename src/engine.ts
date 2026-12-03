@@ -220,11 +220,11 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
       const shouldRecover = Boolean(npc.needs && energy <= 18 && !scheduled.resting && restEntry)
       const chosen = shouldRecover && restEntry ? restEntry : scheduled
       const updatedEnergy = npc.needs
-        ? Math.max(0, Math.min(100, energy + (chosen.resting ? 14 : -4)))
+        ? Math.max(0, Math.min(100, energy + (advanceNeeds ? (chosen.resting ? 14 : -4) : 0)))
         : undefined
       const goalProgress = npc.goalProgress === undefined
         ? undefined
-        : Math.max(0, Math.min(100, npc.goalProgress + (chosen.goalAligned ? 1 : 0)))
+        : Math.max(0, Math.min(100, npc.goalProgress + (advanceNeeds && chosen.goalAligned ? 1 : 0)))
 
       return {
         ...npc,
