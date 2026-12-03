@@ -217,6 +217,7 @@ describe('Wayward World engine', () => {
     world.player.z = -7.2
     const met = resolveScenario('I talk to Mara', world)
     const threatened = resolveScenario('I threaten Mara', met.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-2)
     const refused = resolveScenario('I ask Mara about her brother', threatened.state)
     expect(refused.accepted).toBe(false)
     const apology = resolveScenario('I apologize to Mara', threatened.state)
@@ -231,6 +232,7 @@ describe('Wayward World engine', () => {
     world.player.z = -3.2
     const met = resolveScenario('I talk to Derren', world)
     const threatened = resolveScenario('I threaten Derren', met.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-2)
     const refused = resolveScenario('I ask Derren about the winch', threatened.state)
     expect(refused.accepted).toBe(false)
     const apology = resolveScenario('I apologize to Derren', threatened.state)
