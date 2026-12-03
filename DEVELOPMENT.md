@@ -60,6 +60,8 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] World time advances while playing and catches up after the player returns.
 - [x] Natural-language movement attempts can approach named world entities.
 - [x] Action-based world clock advances time and days.
+- [x] Real-time world clock advances while playing and catches up after offline time.
+- [x] Day/night/twilight changes the 3D lighting and fog without rebuilding the scene.
 - [x] Bush/shack interactions enforce proximity.
 - [x] Mara Venn exists as a persistent NPC with a daily schedule, position changes, trust, conversation memories, branching dialogue, and an optional story lead.
 - [x] NPC position is reflected in the 3D scene without rebuilding the renderer.
