@@ -228,9 +228,9 @@ export default function App() {
 
         {overlay && (
           <div className="overlay-veil" onClick={() => setOverlay(null)}>
-            <section className="overlay-card" onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : 'Your pack'}>
+            <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : 'Your pack'}>
               <header>
-                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : 'YOUR PACK'}</h3>
+                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : 'CHARACTER / INVENTORY'}</h3>
                 <button className="close" onClick={() => { playSfx('ui'); setOverlay(null) }} aria-label="Close">✕</button>
               </header>
               {overlay === 'journal' ? (
