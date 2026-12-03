@@ -1932,3 +1932,155 @@ describe('battle testing round: new features', () => {
     })
   })
 })
+
+describe('live playtest fix round', () => {
+  const quarryWorld = () => { const w = createWorld('Rowan', 'Wanderer'); w.scene = 'quarry'; return w }
+  const roadWorld = () => { const w = createWorld('Rowan', 'Wanderer'); w.scene = 'road'; w.player.location = 'The Eastbound Track'; return w }
+  const place = (w: ReturnType<typeof createWorld>, x: number, z: number) => { w.player.x = x; w.player.z = z; return w }
+  const lastNarrativePaces = (message: string) => {
+    const matches = [...message.matchAll(/about (\d+) paces off/g)]
+    return matches.length ? Number(matches[matches.length - 1][1]) : null
+  }
+  const statusPaces = (prompt: string) => Number(/about (\d+) paces off/.exec(prompt)?.[1])
+
+  describe('item 1: narrative and status-line distances agree', () => {
+    it('retreating from the boar windup: the missed charge ends where the text says, and the status line agrees', () => {
+      const world = place(roadWorld(), 5.5, -3.4)
+      const entry = resolveScenario('attack the boar', world)
+      const retreated = resolveScenario('retreat', entry.state)
+      expect(retreated.message).toMatch(/finds nothing there/)
+      expect(retreated.state.combat?.opponents[0].exhausted).toBe(true)
+      expect(retreated.state.player.health).toBe(10)
+      // The last distance the narrative states is the distance the status line reports.
+      expect(lastNarrativePaces(retreated.message)).not.toBeNull()
+      expect(lastNarrativePaces(retreated.message)).toBe(statusPaces(retreated.prompt))
+    })
+
+    it('dodging the charge: the stated distance is the status-line distance', () => {
+      const world = place(roadWorld(), 5.5, -3.4)
+      const entry = resolveScenario('attack the boar', world)
+      const dodged = resolveScenario('dodge', entry.state)
+      expect(dodged.state.player.health).toBe(10)
+      expect(lastNarrativePaces(dodged.message)).toBe(statusPaces(dodged.prompt))
+    })
+
+    it('closing on the dog: narrative distance equals status distance', () => {
+      const world = place(quarryWorld(), 3.4, -0.6)
+      const entry = resolveScenario('attack the dog', world)
+      const closed = resolveScenario('close the distance', entry.state)
+      expect(lastNarrativePaces(closed.message)).toBe(statusPaces(closed.prompt))
+    })
+
+    it('retreating from the dog: the dog closes, restates, and the status line agrees', () => {
+      const world = place(quarryWorld(), 3.4, -0.6)
+      const entry = resolveScenario('attack the dog', world)
+      const retreated = resolveScenario('retreat', entry.state)
+      expect(lastNarrativePaces(retreated.message)).toBe(statusPaces(retreated.prompt))
+    })
+  })
+
+  describe('item 2: creature names lowercase mid-sentence', () => {
+    it('the out-of-range entry text reads "But the territorial boar", never "But The…"', () => {
+      const world = place(roadWorld(), 5.5, -3.4)
+      const entry = resolveScenario('attack the boar', world)
+      expect(entry.message).toMatch(/But the territorial boar is about/)
+      expect(entry.message).not.toMatch(/But The territorial boar/)
+      // The status line keeps the capital in its label position.
+      expect(entry.prompt).toMatch(/The territorial boar: untouched/)
+    })
+
+    it('no combat message puts a capital "The" after a word or an em dash', () => {
+      const world = place(quarryWorld(), 3.4, -0.6)
+      world.player.inventory.push('smooth stone')
+      const script = ['attack the dog', 'throw the smooth stone at the dog', 'close the distance', 'retreat', 'close the distance', 'shove the dog', 'strike the dog']
+      let state = world as ReturnType<typeof createWorld>
+      const texts: string[] = []
+      for (const action of script) {
+        const result = resolveScenario(action, state)
+        texts.push(result.message, result.prompt)
+        state = result.state
+        if (!state.combat) break
+      }
+      const joined = texts.join('\n')
+      expect(joined).not.toMatch(/[a-z—] The (feral dog|territorial boar)/)
+      expect(joined).toMatch(/— the feral dog is now about/)
+    })
+  })
+
+  describe('item 3: the dog flee check', () => {
+    it('a dog at exactly 2 HP (its flee threshold) flees on its turn', () => {
+      const world = place(quarryWorld(), 0, 3)
+      world.creatures.find(c => c.id === 'quarry-dog')!.health = 2
+      const entry = resolveScenario('attack the dog', world)
+      expect(entry.state.combat).toBeNull() // it bolted on its first turn
+      expect(entry.state.flags).toContain('quarry_dog_fled')
+      const dog = entry.state.creatures.find(c => c.id === 'quarry-dog')!
+      expect(dog.alive).toBe(true)
+      expect(dog.health).toBe(2)
+      expect(dog.fledDay).toBe(entry.state.day)
+    })
+
+    it('a dog staggered AT its threshold still flees — the stagger does not spend the flee turn', () => {
+      const world = place(quarryWorld(), 3.4, -0.6)
+      world.creatures.find(c => c.id === 'quarry-dog')!.health = 3
+      world.player.inventory.push('smooth stone')
+      const entry = resolveScenario('attack the dog', world)
+      const thrown = resolveScenario('throw the smooth stone at the dog', entry.state) // 1 damage -> 2 HP, staggered
+      expect(thrown.state.combat).toBeNull() // fled instead of recovering
+      expect(thrown.state.flags).toContain('quarry_dog_fled')
+      expect(thrown.state.creatures.find(c => c.id === 'quarry-dog')!.health).toBe(2)
+    })
+
+    it('the playtest sequence was correct: at 3 HP the dog does NOT flee, and the next strike kills it', () => {
+      // Playtest damage: 1 (throw) + 4 (strike through the off-balance
+      // opening) + 3 (strike) = 8 = the dog's full health. Before the
+      // killing blow the dog stood at 3 HP — above its ≤2 flee
+      // threshold — so fighting on was the designed behavior.
+      const world = place(quarryWorld(), 3.4, -0.6)
+      world.player.inventory.push('smooth stone')
+      let state = resolveScenario('attack the dog', world).state
+      state = resolveScenario('throw the smooth stone at the dog', state).state // dog: 7, staggered -> recovers off-balance
+      state = resolveScenario('close the distance', state).state
+      const bigHit = resolveScenario('strike the dog', state) // 3 blade + 1 opening = 4 -> dog at 3
+      expect(bigHit.state.combat?.opponents[0].health).toBe(3)
+      expect(bigHit.state.combat).not.toBeNull() // 3 HP > threshold: no flee, correctly
+      expect(bigHit.state.flags).not.toContain('quarry_dog_fled')
+      const kill = resolveScenario('strike the dog', bigHit.state) // 3 -> dead
+      expect(kill.state.combat).toBeNull()
+      expect(kill.state.creatures.find(c => c.id === 'quarry-dog')!.alive).toBe(false)
+      expect(kill.state.flags).toContain('quarry_dog_dead')
+    })
+  })
+
+  describe('item 7: look around describes the scene you are standing in', () => {
+    it('at the clearing it describes the shack, the road, and the drag marks', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const result = resolveScenario('look around', world)
+      expect(result.message).toMatch(/shack's door hangs crooked/)
+    })
+
+    it('at the quarry it describes the quarry — no shack, no drag marks', () => {
+      const world = place(quarryWorld(), 0, 3)
+      const result = resolveScenario('look around', world)
+      expect(result.message).toMatch(/Broken pillars ring the wide pit/)
+      expect(result.message).not.toMatch(/shack/)
+      expect(result.message).not.toMatch(/drag marks/)
+    })
+
+    it('on the track it describes the track — no shack', () => {
+      const world = place(roadWorld(), 0, -2)
+      const result = resolveScenario('look around', world)
+      expect(result.message).toMatch(/eastbound track/)
+      expect(result.message).not.toMatch(/shack's door hangs crooked/)
+    })
+
+    it('below ground it describes the passage and the chamber, not the surface', () => {
+      const passage = createWorld('Rowan', 'Wanderer'); passage.scene = 'lower-passage'
+      expect(resolveScenario('look around', passage).message).toMatch(/crystal/)
+      const chamber = createWorld('Rowan', 'Wanderer'); chamber.scene = 'deep-chamber'
+      const chamberLook = resolveScenario('look around', chamber)
+      expect(chamberLook.message).toMatch(/altar/)
+      expect(chamberLook.message).not.toMatch(/shack/)
+    })
+  })
+})

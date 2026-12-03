@@ -101,6 +101,13 @@ export type CombatState = {
   branchHits?: number;
   /** Total damage the player has taken this fight (drives "winded"). */
   playerDamageTaken?: number;
+  /** Where the player stood when the current turn began. A boar's
+   * charge is aimed at this ground: if the player dodges or moves,
+   * the charge spends itself there instead of tracking the player to
+   * their new position (which made the narrative report one distance
+   * and the status line another). */
+  turnStartX?: number;
+  turnStartZ?: number;
 }
 
 export type GameState = {
@@ -483,7 +490,20 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    return {accepted:true,message:"You search the ground around you in a slow spiral, parting the grass and turning the leaf litter. Drag marks, old wagon ruts, your own footprints — and nothing dropped, buried, or hidden that this place hasn't already shown you.",prompt:"What do you do?",state:s}
   }
  }
- if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));return {accepted:true,message:"You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.",prompt:"The drag marks lead toward the tree line. What do you inspect or investigate first?",state:s};}
+ if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));
+  /* A bare "look around" describes the scene the player is actually
+   * standing in. This fallback used to return the clearing's text —
+   * shack, road, drag marks — in EVERY scene, so looking around at
+   * the quarry or on the track described a shack that wasn't there. */
+  const lookAround: Record<string, { message: string; prompt: string }> = {
+   clearing: { message: "You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.", prompt: "The drag marks lead toward the tree line. What do you inspect or investigate first?" },
+   road: { message: "You take a careful look around. The eastbound track runs on under the pines, rutted and grass-grown — one branch descending toward a distant lantern glow, the other climbing into dark timber. Drag marks score the dirt here too, angling away toward the tree line.", prompt: "The track offers two ways on. What do you do?" },
+   quarry: { message: "You take a careful look around. Broken pillars ring the wide pit, and gravel slopes down to a floor of fallen stone. Strange lights drift between the pillars, and a cold draft breathes up from somewhere below the benches.", prompt: "What do you investigate here?" },
+   'lower-passage': { message: "You take a careful look around. Blue veins of crystal pulse faintly in the passage walls, and fresh footprints thread the dust ahead of you, continuing deeper into the dark.", prompt: "What do you inspect?" },
+   'deep-chamber': { message: "You take a careful look around. The chamber is still and cold: a tiered stone altar, crystal veins glowing faintly in the walls, and a silence that feels older than the quarry above.", prompt: "What do you do?" },
+  }
+  const look = lookAround[s.scene] ?? lookAround.clearing
+  return {accepted:true,message:look.message,prompt:look.prompt,state:s};}
  if(/mara|traveler|stranger|woman|person|brother/.test(t)&&!gestureOnly(t)){
   const npc=s.npcs.find(n=>n.id==="mara-venn")
   if(!npc)return reject(s,"There is no traveler here.")
@@ -868,6 +888,11 @@ type CombatOutcome = 'killed' | 'yielded' | 'opponent-fled' | 'negotiated' | 'fl
 const creatureOf = (s: GameState, id: string) => (s.creatures ?? []).find(creature => creature.id === id)
 const combatDistance = (s: GameState, opp: CombatOpponent) => Math.hypot(opp.x - s.player.x, opp.z - s.player.z)
 const pacesBetween = (s: GameState, opp: CombatOpponent) => Math.max(1, Math.round(combatDistance(s, opp) * 5))
+/** Mid-sentence reference to the opponent: creature names carry a
+ * capital "The" for sentence starts, the status line, and titles —
+ * mid-sentence the article lowercases ("you attacked the feral dog",
+ * never "you attacked The feral dog"). NPC names pass through. */
+const midName = (opp: CombatOpponent): string => opp.name.replace(/^The /, 'the ')
 const conditionText = (opp: CombatOpponent): string => {
   const ratio = opp.health / opp.maxHealth
   return ratio >= 1 ? 'untouched' : ratio > 0.75 ? 'scratched' : ratio > 0.5 ? 'hurt' : ratio > 0.25 ? 'badly hurt' : 'at the edge'
@@ -877,7 +902,7 @@ const combatStatusPrompt = (s: GameState): string => {
   if (!combat) return 'What do you do?'
   const opp = combat.opponents[0]
   if (combat.surrenderOffer) return `Round ${combat.round} — You: ${s.player.health}/${s.player.maxHealth} HP · ${opp.name}: ${conditionText(opp)}, weapon down, on their knees. They have yielded and are waiting on your word: accept their surrender, or refuse and press on.`
-  const notes = [opp.staggered ? `${opp.name} is staggered` : '', opp.distracted ? `${opp.name} is distracted` : '', opp.offBalance ? `${opp.name} is off-balance` : '', opp.prone ? `${opp.name} is prone` : '', opp.charging ? `${opp.name} is lined up to CHARGE` : '', combat.playerBraced ? 'you are braced' : '', combat.playerHighGround ? 'you hold the high ground' : ''].filter(Boolean).join(' · ')
+  const notes = [opp.staggered ? `${midName(opp)} is staggered` : '', opp.distracted ? `${midName(opp)} is distracted` : '', opp.offBalance ? `${midName(opp)} is off-balance` : '', opp.prone ? `${midName(opp)} is prone` : '', opp.charging ? `${midName(opp)} is lined up to CHARGE` : '', combat.playerBraced ? 'you are braced' : '', combat.playerHighGround ? 'you hold the high ground' : ''].filter(Boolean).join(' · ')
   return `Round ${combat.round} — You: ${s.player.health}/${s.player.maxHealth} HP · ${opp.name}: ${conditionText(opp)} · about ${pacesBetween(s, opp)} paces off${notes ? ` · ${notes}` : ''}. Your move: strike, shove, throw, close, retreat, defend, observe, shout, negotiate, or flee.`
 }
 const strideToward = (x: number, z: number, tx: number, tz: number, maxStep: number, stopDistance: number) => {
@@ -909,10 +934,16 @@ const buildOpponent = (s: GameState, id: string): CombatOpponent | null => {
  * telegraph can never lie. */
 const decideOpponentIntent = (s: GameState, opp: CombatOpponent): CombatIntent => {
   if (opp.prone) return 'rise'
+  /* A beast at its flee threshold bolts on its turn — before stagger,
+   * distraction, or exhaustion can spend that turn recovering. (With
+   * recovery first, a beast staggered at exactly its threshold lost
+   * the turn shaking off the stagger and could be killed before the
+   * flee check ever ran.) Prone still comes first: it has to rise
+   * before it can run. */
+  if (opp.kind === 'beast' && opp.health < opp.maxHealth && opp.health <= Math.ceil(opp.maxHealth / 4)) return 'flee'
   if (opp.staggered) return 'recover'
   if (opp.exhausted) return 'recover'
   if (opp.distracted) return 'distracted'
-  if (opp.kind === 'beast' && opp.health < opp.maxHealth && opp.health <= Math.ceil(opp.maxHealth / 4)) return 'flee'
   if (opp.kind === 'npc') {
     const standing = standingOf(s, opp.factionId ?? '')
     const ratio = opp.health / opp.maxHealth
@@ -977,10 +1008,10 @@ const endCombat = (s: GameState, outcome: CombatOutcome): { text: string } => {
     case 'killed': {
       if (npc) { npc.alive = false; npc.mood = 'dead'; add(s, `killed_${opp.id}`) }
       if (creature && meta) { creature.alive = false; add(s, meta.killFlag) }
-      addJournal(s, { id: `combat-${opp.id}`, category: 'discovery', title: opp.name.toUpperCase(), text: opp.kind === 'beast' ? (meta?.killJournal ?? `You killed ${opp.name.toLowerCase()} in a fight.`) : `You killed ${opp.name} in a fight. The world will remember it, and so will the people who cared about them.`, status: 'open' })
-      recordWorldEvent(s, `${s.player.name} killed ${opp.name} in a fight.`)
+      addJournal(s, { id: `combat-${opp.id}`, category: 'discovery', title: opp.name.toUpperCase(), text: opp.kind === 'beast' ? (meta?.killJournal ?? `You killed ${midName(opp)} in a fight.`) : `You killed ${opp.name} in a fight. The world will remember it, and so will the people who cared about them.`, status: 'open' })
+      recordWorldEvent(s, `${s.player.name} killed ${midName(opp)} in a fight.`)
       parts.push(opp.kind === 'beast' ? (meta?.killClosing ?? `${opp.name} is dead.`) : `${opp.name} is dead, by your hand. There is no taking that back.`)
-      if (npc && opp.factionId) { const note = changeFactionStanding(s, opp.factionId, -3, `you killed ${opp.name}`); if (note) parts.push(note) }
+      if (npc && opp.factionId) { const note = changeFactionStanding(s, opp.factionId, -3, `you killed ${midName(opp)}`); if (note) parts.push(note) }
       break
     }
     case 'opponent-surrendered': {
@@ -989,7 +1020,7 @@ const endCombat = (s: GameState, outcome: CombatOutcome): { text: string } => {
       addJournal(s, { id: `surrender-${opp.id}`, category: 'discovery', title: 'MERCY', text: `${opp.name} yielded to you at the edge of death, and you let them live. That will travel further than the fight did.`, status: 'open' })
       recordWorldEvent(s, `${opp.name} surrendered to ${s.player.name} in a fight and was spared.`)
       parts.push(`${opp.name} stays down, alive, breathing like a bellows. Being spared will sit with them as long as being beaten will.`)
-      if (npc && opp.factionId) { const note = changeFactionStanding(s, opp.factionId, 1, `you spared ${opp.name} when they surrendered`); if (note) parts.push(note) }
+      if (npc && opp.factionId) { const note = changeFactionStanding(s, opp.factionId, 1, `you spared ${midName(opp)} when they surrendered`); if (note) parts.push(note) }
       break
     }
     case 'yielded': {
@@ -1009,18 +1040,18 @@ const endCombat = (s: GameState, outcome: CombatOutcome): { text: string } => {
     case 'negotiated': {
       add(s, `negotiated_with_${opp.id}`)
       if (npc) { npc.mood = 'wary'; npc.memories.push(`Talked ${s.player.name} down from a fight on day ${s.day} — or was talked down.`) }
-      recordWorldEvent(s, `${s.player.name} and ${opp.name} talked their fight to a stop.`)
+      recordWorldEvent(s, `${s.player.name} and ${midName(opp)} talked their fight to a stop.`)
       break
     }
     case 'fled': {
       add(s, `fled_from_${opp.id}`)
-      recordWorldEvent(s, `${s.player.name} fled a fight with ${opp.name}.`)
+      recordWorldEvent(s, `${s.player.name} fled a fight with ${midName(opp)}.`)
       break
     }
     case 'surrendered': {
       add(s, `surrendered_to_${opp.id}`)
       if (npc) npc.memories.push(`${s.player.name} surrendered to them in a fight on day ${s.day}.`)
-      recordWorldEvent(s, `${s.player.name} surrendered to ${opp.name}.`)
+      recordWorldEvent(s, `${s.player.name} surrendered to ${midName(opp)}.`)
       break
     }
     case 'driven-off': {
@@ -1032,8 +1063,8 @@ const endCombat = (s: GameState, outcome: CombatOutcome): { text: string } => {
     case 'defeat': {
       s.player.health = 2
       add(s, `defeated_by_${opp.id}`)
-      addJournal(s, { id: `defeat-${opp.id}`, category: 'discovery', title: 'A HARD LESSON', text: `You were beaten by ${opp.name} and woke on the ground, alive but taught. The world does not pause for the fallen.`, status: 'open' })
-      recordWorldEvent(s, `${s.player.name} was defeated by ${opp.name}.`)
+      addJournal(s, { id: `defeat-${opp.id}`, category: 'discovery', title: 'A HARD LESSON', text: `You were beaten by ${midName(opp)} and woke on the ground, alive but taught. The world does not pause for the fallen.`, status: 'open' })
+      recordWorldEvent(s, `${s.player.name} was defeated by ${midName(opp)}.`)
       parts.push(`You wake on the ground some time later, alive and hurting (2 HP). ${opp.name} is gone from reach. Whatever you were proving, the answer came back no.`)
       break
     }
@@ -1059,7 +1090,7 @@ const opponentStrike = (s: GameState, opp: CombatOpponent, opts?: { baseDamage?:
   if (opp.kind === 'npc' && opp.factionId && standingOf(s, opp.factionId) >= 1 && s.player.health - damage <= 0) {
     s.player.health = 1
     const end = endCombat(s, 'driven-off')
-    return { text: `${opp.name} ${verb} — and pulls the blow short of killing force. You go down at the edge of blacking out (1 HP), and ${opp.name} steps back. ${end.text}`, ended: true }
+    return { text: `${opp.name} ${verb} — and pulls the blow short of killing force. You go down at the edge of blacking out (1 HP), and ${midName(opp)} steps back. ${end.text}`, ended: true }
   }
   s.player.health -= damage
   if (s.combat) s.combat.playerDamageTaken = (s.combat.playerDamageTaken ?? 0) + damage
@@ -1096,12 +1127,26 @@ const opponentTurn = (s: GameState): { text: string; ended: boolean } => {
   else if (intent === 'windup') { opp.charging = true; text = `${opp.name} paws the ground, head low, breath snorting through its nose — it is lining up a charge. Standing still for that would be a mistake.` }
   else if (intent === 'charge') {
     opp.charging = false
-    const next = strideToward(opp.x, opp.z, s.player.x, s.player.z, 99, 0.9)
-    opp.x = next.x; opp.z = next.z
     if (combat.playerHighGround) { opp.exhausted = true; text = `${opp.name} thunders past beneath you, tusks gouging empty air — it cannot reach you up here. It skids to a stop, spent, sides heaving.` }
-    else if (combat.playerDodged) { opp.exhausted = true; text = `You throw yourself aside as ${opp.name} charges through the space you just left. It crashes past and skids, spent, blowing hard.` }
-    else if (combat.playerMoved) { opp.exhausted = true; text = `${opp.name} charges the ground where you stood a moment ago — and finds nothing there. It wheels around, spent, snorting in frustration.` }
+    else if (combat.playerDodged || combat.playerMoved) {
+      /* The charge is aimed at the ground the player occupied when the
+       * turn began: a dodge or a move vacates it, and the boar spends
+       * itself THERE. It used to stride onto the player's live position
+       * while the text claimed it found nothing — so the retreat text
+       * reported one distance ("about 35 paces off") and the status
+       * line another ("about 5 paces off"). Now the boar ends where
+       * the fiction puts it, and the text states the resulting
+       * distance, which is the one the status line reports. */
+      opp.exhausted = true
+      const next = strideToward(opp.x, opp.z, combat.turnStartX ?? s.player.x, combat.turnStartZ ?? s.player.z, 99, 0.9)
+      opp.x = next.x; opp.z = next.z
+      text = combat.playerDodged
+        ? `You throw yourself aside as ${midName(opp)} charges through the space you just left. It crashes past and skids to a stop, spent, blowing hard — now about ${pacesBetween(s, opp)} paces off.`
+        : `${opp.name} charges the ground where you stood a moment ago — and finds nothing there. It wheels around, spent, snorting in frustration — now about ${pacesBetween(s, opp)} paces off.`
+    }
     else {
+      const next = strideToward(opp.x, opp.z, s.player.x, s.player.z, 99, 0.9)
+      opp.x = next.x; opp.z = next.z
       const strike = opponentStrike(s, opp, { baseDamage: BOAR_CHARGE_DAMAGE, verb: 'hits you like a falling tree, tusks first' })
       if (strike.ended) return { text: strike.text, ended: true }
       text = strike.text
@@ -1126,8 +1171,10 @@ const opponentTurn = (s: GameState): { text: string; ended: boolean } => {
 }
 /** What the player is actually striking with, best weapon first.
  * Tiers are explicit and the outcome text names the weapon: a blade
- * (3), a heavy branch or sturdy stick (2), bare fists (1). */
-const playerWeapon = (s: GameState): { name: string | null; damage: number; kind: 'blade' | 'branch' | 'stick' | 'fists' } => {
+ * (3), a heavy branch or sturdy stick (2), bare fists (1). Exported so
+ * the first-person viewmodel shows exactly what combat would use —
+ * one source of truth for what the character is holding. */
+export const playerWeapon = (s: GameState): { name: string | null; damage: number; kind: 'blade' | 'branch' | 'stick' | 'fists' } => {
   const blade = s.player.inventory.find(item => /knife|dagger|sword/.test(item))
   if (blade) return { name: blade, damage: 3, kind: 'blade' }
   if (s.player.inventory.includes('heavy branch')) return { name: 'heavy branch', damage: 2, kind: 'branch' }
@@ -1170,14 +1217,14 @@ const applyPlayerStrike = (s: GameState, opp: CombatOpponent): { text: string; k
 function startCombat(s: GameState, id: string, aggressor: 'player' | 'opponent', opening: string, openingStrike = false): Resolution {
   const opp = buildOpponent(s, id)
   if (!opp) return reject(s, 'There is no one here to fight.')
-  s.combat = { round: 1, scene: s.scene, aggressor, opponents: [opp], playerBraced: false, playerReadied: false, playerHighGround: false, healUsed: false, thrownWeapon: null, playerDamageDealt: 0, playerDodged: false, playerMoved: false, surrenderOffer: false, branchHits: 0, playerDamageTaken: 0 }
+  s.combat = { round: 1, scene: s.scene, aggressor, opponents: [opp], playerBraced: false, playerReadied: false, playerHighGround: false, healUsed: false, thrownWeapon: null, playerDamageDealt: 0, playerDodged: false, playerMoved: false, surrenderOffer: false, branchHits: 0, playerDamageTaken: 0, turnStartX: s.player.x, turnStartZ: s.player.z }
   const parts = [opening]
   if (aggressor === 'player' && opp.kind === 'npc') {
     const npc = s.npcs.find(person => person.id === id)
     if (npc) { npc.trust = Math.max(-3, npc.trust - 2); npc.mood = 'hostile'; npc.memories.push(`${s.player.name} attacked them on day ${s.day}.`) }
-    const note = changeFactionStanding(s, opp.factionId ?? '', -2, `you attacked ${opp.name}`)
+    const note = changeFactionStanding(s, opp.factionId ?? '', -2, `you attacked ${midName(opp)}`)
     if (note) parts.push(note)
-    recordWorldEvent(s, `${s.player.name} attacked ${opp.name}.`)
+    recordWorldEvent(s, `${s.player.name} attacked ${midName(opp)}.`)
   }
   if (aggressor === 'opponent') {
     /* The boar does not bite on contact — it charges, and a charge is
@@ -1197,7 +1244,7 @@ function startCombat(s: GameState, id: string, aggressor: 'player' | 'opponent',
       parts.push(strike.text)
       if (strike.killed) return { accepted: true, message: parts.join(' '), prompt: 'The fight is over. What do you do next?', state: s }
     } else {
-      parts.push(`But ${opp.name} is about ${pacesBetween(s, opp)} paces off — too far to strike. The fight is on, and closing the distance costs a turn, for you as much as for them.`)
+      parts.push(`But ${midName(opp)} is about ${pacesBetween(s, opp)} paces off — too far to strike. The fight is on, and closing the distance costs a turn, for you as much as for them.`)
     }
   }
   const turn = opponentTurn(s)
@@ -1208,6 +1255,10 @@ function startCombat(s: GameState, id: string, aggressor: 'player' | 'opponent',
 function resolveCombatTurn(s: GameState, t: string): Resolution {
   const combat = s.combat!
   const opp = combat.opponents[0]
+  /* The ground the player occupies as this turn begins: a boar's
+   * charge is aimed here, so moving or dodging vacates it. */
+  combat.turnStartX = s.player.x
+  combat.turnStartZ = s.player.z
   const dist = combatDistance(s, opp)
   const paces = pacesBetween(s, opp)
   const combatReject = (message: string): Resolution => ({ accepted: false, message, prompt: combatStatusPrompt(s), state: s })
@@ -1231,7 +1282,7 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     : /boar|tusker/.test(t) ? 'track-boar'
     : /dog|hound|mutt/.test(t) ? 'quarry-dog' : null
   if (namedOpponentId && namedOpponentId !== opp.id && /attack|strike|stab|slash|\bhit\b|punch|kick|swing|lunge|throw|toss|hurl|fling|shove|push|tackle/.test(t)) {
-    return combatReject(`Your fight is with ${opp.name} — one opponent at a time. ${opp.name} is the one in front of you.`)
+    return combatReject(`Your fight is with ${midName(opp)} — one opponent at a time. ${opp.name} is the one in front of you.`)
   }
   /* A surrender offer pauses the fight on the player's word. Accept
    * ends it with mercy; an explicit refusal — or attacking someone
@@ -1242,7 +1293,7 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     if (/refuse|no mercy|finish (it|them|him|her|this)|not done|keep fighting/.test(t)) {
       combat.surrenderOffer = false
       opp.surrenderRefused = true
-      const note = opp.factionId ? changeFactionStanding(s, opp.factionId, -1, `you refused ${opp.name}'s surrender and pressed the fight`) : null
+      const note = opp.factionId ? changeFactionStanding(s, opp.factionId, -1, `you refused ${midName(opp)}'s surrender and pressed the fight`) : null
       return takeTurn(`You shake your head. "You don't get to choose when this ends." ${opp.name}'s face changes — cornered now, and fighting like it.${note ? ` ${note}` : ''}`)
     }
     if (/accept|mercy|spare|let (them|him|her|you) (go|live)|stand down|lower my|enough|i accept|granted/.test(t)) {
@@ -1254,10 +1305,10 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     combat.surrenderOffer = false
     opp.surrenderRefused = true
     if (hostile) {
-      const note = opp.factionId ? changeFactionStanding(s, opp.factionId, -1, `you struck ${opp.name} after they yielded`) : null
+      const note = opp.factionId ? changeFactionStanding(s, opp.factionId, -1, `you struck ${midName(opp)} after they yielded`) : null
       offerPrefix = `${opp.name} had yielded — and you press the attack anyway. Word of that will travel.${note ? ` ${note}` : ''} `
     } else {
-      offerPrefix = `While you hesitate, ${opp.name} reads the answer in your silence, scrambles back, and takes up their guard again. The moment for mercy has passed. `
+      offerPrefix = `While you hesitate, ${midName(opp)} reads the answer in your silence, scrambles back, and takes up their guard again. The moment for mercy has passed. `
     }
   }
   const finishWithOffer = (text: string): Resolution => finish(offerPrefix ? `${offerPrefix}${text}` : text)
@@ -1292,29 +1343,29 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     const { damage, notes } = incomingDamage(s, opp)
     s.player.health -= damage
     combat.playerDamageTaken = (combat.playerDamageTaken ?? 0) + damage
-    if (s.player.health <= 0) { const end = endCombat(s, 'defeat'); return takeTurnWithOffer(`You turn to run and ${opp.name} brings you down from behind — ${damage} damage${notes.length ? ` (${notes.join('; ')})` : ''}. The flight fails with you. ${end.text}`) }
+    if (s.player.health <= 0) { const end = endCombat(s, 'defeat'); return takeTurnWithOffer(`You turn to run and ${midName(opp)} brings you down from behind — ${damage} damage${notes.length ? ` (${notes.join('; ')})` : ''}. The flight fails with you. ${end.text}`) }
     strideAway(s, opp, 3.2)
     const end = endCombat(s, 'fled')
-    return takeTurnWithOffer(`You turn to run and ${opp.name} catches you a parting blow — ${damage} damage${notes.length ? ` (${notes.join('; ')})` : ''} — but you keep your feet and get clear. ${end.text}`)
+    return takeTurnWithOffer(`You turn to run and ${midName(opp)} catches you a parting blow — ${damage} damage${notes.length ? ` (${notes.join('; ')})` : ''} — but you keep your feet and get clear. ${end.text}`)
   }
   if (/surrender|give up|i yield/.test(t)) {
     if (opp.kind === 'beast') return combatReject(`${opp.name} does not take surrenders. Fight, or run.`)
     if (standingOf(s, opp.factionId ?? '') >= 0) { const end = endCombat(s, 'surrendered'); return takeTurnWithOffer(`You lower your weapon and raise your hands. ${opp.name} holds off, breathing hard, and lets you back away. It is over — on their terms. ${end.text}`) }
-    return takeTurnWithOffer(`You raise your hands — and ${opp.name} only shakes their head. "Now? After all of it?" The answer is in the way they keep coming.`)
+    return takeTurnWithOffer(`You raise your hands — and ${midName(opp)} only shakes their head. "Now? After all of it?" The answer is in the way they keep coming.`)
   }
   if (/negotiat|parley|\btalk\b|reason with|stand down|lower your|truce|peace|stop fighting|hear me/.test(t)) {
-    if (opp.kind === 'beast') return combatReject(`Words mean nothing to ${opp.name}. It only understands distance, pain, and flight.`)
+    if (opp.kind === 'beast') return combatReject(`Words mean nothing to ${midName(opp)}. It only understands distance, pain, and flight.`)
     const standing = standingOf(s, opp.factionId ?? '')
     const ratio = opp.health / opp.maxHealth
     const heard = standing >= 2 || (standing === 1 && (ratio <= 0.75 || combat.playerDamageDealt === 0)) || (standing === 0 && ratio <= 0.25)
-    if (heard) { const end = endCombat(s, 'negotiated'); return takeTurnWithOffer(`You force the words out between breaths — and ${opp.name} listens. Weapons lower by slow degrees. Whatever this was, it ends with talk instead of blood. ${end.text}`) }
-    const reason = standing < 0 ? `${opp.name} has no reason to trust a word you say — your standing with their people is ${standing}` : `you have not hurt ${opp.name} enough for fear to do your arguing`
-    return takeTurnWithOffer(`You try to talk, and ${opp.name} is not listening — ${reason}. The attempt costs you the moment.`)
+    if (heard) { const end = endCombat(s, 'negotiated'); return takeTurnWithOffer(`You force the words out between breaths — and ${midName(opp)} listens. Weapons lower by slow degrees. Whatever this was, it ends with talk instead of blood. ${end.text}`) }
+    const reason = standing < 0 ? `${midName(opp)} has no reason to trust a word you say — your standing with their people is ${standing}` : `you have not hurt ${midName(opp)} enough for fear to do your arguing`
+    return takeTurnWithOffer(`You try to talk, and ${midName(opp)} is not listening — ${reason}. The attempt costs you the moment.`)
   }
   if (/observe|watch|study|assess|examine|inspect|\blook\b/.test(t)) {
     const intent = decideOpponentIntent(s, opp)
     if (intent === 'strike' || intent === 'charge') combat.playerReadied = true
-    return takeTurnWithOffer(`You give up your move to read ${opp.name}. ${intentDescription(opp, intent)}`)
+    return takeTurnWithOffer(`You give up your move to read ${midName(opp)}. ${intentDescription(opp, intent)}`)
   }
   if (/\bwait\b|hold my ground|hold position|do nothing/.test(t)) return takeTurnWithOffer('You hold your ground and let the moment pass, giving nothing away.')
   if (/defend|brace|block|parry|dodge|evade|\bguard\b|shield/.test(t)) {
@@ -1336,8 +1387,8 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     const isFeint = /feint/.test(t)
     if (isFeint) opp.feintExposed = true
     return takeTurnWithOffer(isFeint
-      ? `You feint hard to one side, selling a strike that never comes — ${opp.name} bites on it, guard pulled out of line. ${opp.name} is distracted, and your next strike will find the opening the feint made.`
-      : `You shout at the top of your lungs — ${opp.name} flinches toward the sound, attention torn away from your hands. ${opp.name} is distracted.`)
+      ? `You feint hard to one side, selling a strike that never comes — ${midName(opp)} bites on it, guard pulled out of line. ${opp.name} is distracted, and your next strike will find the opening the feint made.`
+      : `You shout at the top of your lungs — ${midName(opp)} flinches toward the sound, attention torn away from your hands. ${opp.name} is distracted.`)
   }
   if (/throw|toss|hurl|fling/.test(t)) {
     const story = [/scarf/, /portrait/, /debt marker/, /notebook/, /sealed letter/, /fragment/, /tablet/, /field note/].find(pattern => pattern.test(t))
@@ -1355,9 +1406,9 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
       if (named && !throwables.includes(named)) return combatReject(`The ${named} isn't a weapon — throwing it away mid-fight just loses it. A pocketed stone or stick is what you want.`)
       item = throwables.find(carried => s.player.inventory.includes(carried) && (t.includes(carried) || t.includes(carried.split(' ').pop()!)))
         ?? throwables.find(carried => s.player.inventory.includes(carried)) ?? null
-      if (!item) return combatReject(`You have nothing throwable in hand — no pocketed stone or stick. Stooping for a loose one would leave you open, and ${opp.name} is not going to wait.`)
+      if (!item) return combatReject(`You have nothing throwable in hand — no pocketed stone or stick. Stooping for a loose one would leave you open, and ${midName(opp)} is not going to wait.`)
     }
-    if (dist > THROW_RANGE) return combatReject(`Too far to throw — ${opp.name} is about ${paces} paces off, beyond a good throwing arm. Close in first.`)
+    if (dist > THROW_RANGE) return combatReject(`Too far to throw — ${midName(opp)} is about ${paces} paces off, beyond a good throwing arm. Close in first.`)
     s.player.inventory = s.player.inventory.filter(carried => carried !== item)
     if (isBlade) combat.thrownWeapon = item
     const damage = (isBlade ? 2 : 1) + (combat.playerHighGround ? 1 : 0)
@@ -1381,15 +1432,15 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     return takeTurnWithOffer(s.scene === 'quarry' ? 'You scramble up a broken pillar and brace yourself above the pit floor. From here their blows will lose force, and anything you throw will fall hard — but you cannot strike from up here.' : 'You haul yourself into the lowest strong branches of a pine. From here their blows will lose force, and anything you throw will fall hard — but you cannot strike from up here.')
   }
   if (/shove|grapple|tackle|\bpush\b/.test(t)) {
-    if (dist > MELEE_RANGE) return combatReject(`Too far to shove — ${opp.name} is about ${paces} paces off. A shove needs your shoulder in them: close the distance first.`)
-    if (opp.rooted) return takeTurnWithOffer(`You throw your shoulder into ${opp.name} with everything you have — and accomplish nothing at all. Its roots go deeper than your weight. It does not move.`)
+    if (dist > MELEE_RANGE) return combatReject(`Too far to shove — ${midName(opp)} is about ${paces} paces off. A shove needs your shoulder in them: close the distance first.`)
+    if (opp.rooted) return takeTurnWithOffer(`You throw your shoulder into ${midName(opp)} with everything you have — and accomplish nothing at all. Its roots go deeper than your weight. It does not move.`)
     const opening = opp.staggered || opp.distracted || opp.offBalance
     const dx = opp.x - s.player.x, dz = opp.z - s.player.z, d = Math.hypot(dx, dz) || 1
     opp.x = Number(Math.max(-8.5, Math.min(8.5, opp.x + (dx / d) * COMBAT_STRIDE)).toFixed(2))
     opp.z = Number(Math.max(-12, Math.min(8, opp.z + (dz / d) * COMBAT_STRIDE)).toFixed(2))
     let shoveText = opp.kind === 'beast'
-      ? `You drive your shoulder into ${opp.name} and shove it back, scrambling — it is now about ${pacesBetween(s, opp)} paces off.`
-      : `You drive your shoulder into ${opp.name} and shove them back a full stride — now about ${pacesBetween(s, opp)} paces off.`
+      ? `You drive your shoulder into ${midName(opp)} and shove it back, scrambling — it is now about ${pacesBetween(s, opp)} paces off.`
+      : `You drive your shoulder into ${midName(opp)} and shove them back a full stride — now about ${pacesBetween(s, opp)} paces off.`
     if (opening) {
       opp.prone = true; opp.staggered = false; opp.distracted = false; opp.offBalance = false
       shoveText += opp.kind === 'beast' ? ` Caught off-balance, it goes down in a tangle of legs — prone, and a moment from doing anything but getting up.` : ` Caught off-balance, they go down hard — prone, and a moment from doing anything but getting up.`
@@ -1402,20 +1453,20 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     combat.playerHighGround = false
     combat.playerMoved = true
     strideAway(s, opp, COMBAT_STRIDE)
-    return takeTurnWithOffer(`You ${wasHigh ? 'climb down and ' : ''}give ground, a full stride back — ${opp.name} is now about ${pacesBetween(s, opp)} paces off.`)
+    return takeTurnWithOffer(`You ${wasHigh ? 'climb down and ' : ''}give ground, a full stride back — ${midName(opp)} is now about ${pacesBetween(s, opp)} paces off.`)
   }
   if (/close|advance|approach|charge|step (toward|closer|forward|in)|move (toward|closer|in|forward)|walk (toward|closer|up)|get closer|come closer/.test(t)) {
-    if (dist <= MELEE_RANGE) return combatReject(`You are already within striking range of ${opp.name}.`)
+    if (dist <= MELEE_RANGE) return combatReject(`You are already within striking range of ${midName(opp)}.`)
     const next = strideToward(s.player.x, s.player.z, opp.x, opp.z, COMBAT_STRIDE, 0.9)
     s.player.x = next.x
     s.player.z = next.z
     combat.playerMoved = true
     const now = combatDistance(s, opp)
-    return takeTurnWithOffer(`You close in — ${opp.name} is now about ${pacesBetween(s, opp)} paces off${now <= MELEE_RANGE ? ', inside striking range' : ''}.`)
+    return takeTurnWithOffer(`You close in — ${midName(opp)} is now about ${pacesBetween(s, opp)} paces off${now <= MELEE_RANGE ? ', inside striking range' : ''}.`)
   }
   if (/attack|stab|slash|strike|\bhit\b|punch|kick|swing|lunge|\bfight\b/.test(t)) {
     if (combat.playerHighGround) return combatReject("You can't strike from up here — throw something, shout, or climb down first.")
-    if (dist > MELEE_RANGE) return combatReject(`Too far to strike — ${opp.name} is about ${paces} paces off. Close the distance first (try "close the distance").`)
+    if (dist > MELEE_RANGE) return combatReject(`Too far to strike — ${midName(opp)} is about ${paces} paces off. Close the distance first (try "close the distance").`)
     const strike = applyPlayerStrike(s, opp)
     return takeTurnWithOffer(strike.text)
   }

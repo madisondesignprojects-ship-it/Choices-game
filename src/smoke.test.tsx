@@ -15,7 +15,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, dogProwl, playerScreenX } from './scene'
+import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, gazeProfile, gazeStep, playerScreenX, stageFootY, stageScale, STAGE_HORIZON } from './scene'
+import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
 
@@ -92,6 +93,133 @@ describe('cinematic camera math', () => {
       min = Math.min(min, p.dx); max = Math.max(max, p.dx)
     }
     expect(max - min).toBeGreaterThan(1.5) // it paces the full patrol
+  })
+})
+
+describe('creature rendering rules (playtest fix round)', () => {
+  it('a dead dog is collected as a corpse in the quarry — never as a standing figure', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.creatures.find(c => c.id === 'quarry-dog')!.alive = false
+    const dog = collectActors(world).find(a => a.id === 'quarry-dog')
+    expect(dog).toBeDefined()
+    expect(dog!.dead).toBe(true)
+    expect(dog!.alive).toBe(false)
+  })
+
+  it('a dog that fled today is not collected at all while it is gone', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    const dog = world.creatures.find(c => c.id === 'quarry-dog')!
+    dog.fledDay = world.day
+    expect(collectActors(world).some(a => a.id === 'quarry-dog')).toBe(false)
+    // ...and it is back on its ground tomorrow.
+    world.day += 1
+    expect(collectActors(world).some(a => a.id === 'quarry-dog' && a.alive)).toBe(true)
+  })
+
+  it('a boar the PLAYER fled from stays on its ground (only a boar that fled leaves)', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.flags.push('fled_from_track-boar')
+    const boar = collectActors(world).find(a => a.id === 'track-boar')
+    expect(boar).toBeDefined()
+    expect(boar!.alive).toBe(true)
+    expect(boar!.dead).toBeFalsy()
+  })
+
+  it('a dead boar is collected as a corpse on the track', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.creatures.find(c => c.id === 'track-boar')!.alive = false
+    const boar = collectActors(world).find(a => a.id === 'track-boar')
+    expect(boar!.dead).toBe(true)
+  })
+
+  it('the moon is rasterised as a disc of varying row widths, not a square', () => {
+    const rows: Array<{ style: string; x: number; y: number; w: number; h: number }> = []
+    const ctx = {
+      fillStyle: '',
+      fillRect(x: number, y: number, w: number, h: number) { rows.push({ style: String(this.fillStyle), x, y, w, h }) },
+    }
+    drawMoon(ctx as unknown as CanvasRenderingContext2D, 100, 50, 7)
+    const body = rows.filter(r => r.style === '#e8dfc2')
+    expect(body.length).toBe(15) // one row per pixel of diameter
+    expect(Math.max(...body.map(r => r.w))).toBe(15) // widest at the middle row
+    expect(Math.min(...body.map(r => r.w))).toBe(1) // a point at top and bottom
+    // and nothing in the whole drawing is a big filled square
+    expect(rows.some(r => r.w >= 13 && r.h >= 13)).toBe(false)
+  })
+})
+
+describe('ground-level stage + first-person viewmodel (playtest round 2)', () => {
+  it('the stage projection compresses world depth into a shallow band under a high horizon', () => {
+    expect(STAGE_HORIZON).toBeLessThan(110) // horizon high in a 270px frame
+    const spread = stageFootY(8) - stageFootY(-12)
+    expect(spread).toBeGreaterThan(30) // depth still reads...
+    expect(spread).toBeLessThan(60) // ...but the band is shallow (was ~128)
+    expect(stageFootY(-12)).toBeGreaterThan(STAGE_HORIZON + 90) // feet live at the bottom
+    expect(stageScale(-12)).toBeLessThan(stageScale(8)) // far = smaller, near = larger
+    expect(stageScale(-12)).toBeGreaterThan(0.75)
+    expect(stageScale(8)).toBeLessThan(1.2)
+  })
+
+  const fakeCtx = () => {
+    const rows: Array<{ style: string; x: number; y: number; w: number; h: number }> = []
+    const polys: string[] = []
+    const ctx = {
+      fillStyle: '',
+      fillRect(x: number, y: number, w: number, h: number) { rows.push({ style: String(this.fillStyle), x, y, w, h }) },
+      beginPath() { /* noop */ }, moveTo() { /* noop */ }, lineTo() { /* noop */ }, closePath() { /* noop */ },
+      fill() { polys.push(String(this.fillStyle)) },
+    }
+    return { ctx: ctx as unknown as CanvasRenderingContext2D, rows, polys }
+  }
+
+  it('the viewmodel draws the held blade — and loses it when the blade is thrown', () => {
+    const world = createWorld('Rowan', 'Wanderer') // starts holding a hunting knife
+    expect(playerWeapon(world).kind).toBe('blade')
+    const held = fakeCtx()
+    drawViewmodel(held.ctx, 264, 270, playerWeapon(world).kind, false, 0, 0)
+    expect(held.polys).toContain('#c9ced6') // steel in frame
+
+    world.player.inventory = world.player.inventory.filter(i => i !== 'hunting knife')
+    expect(playerWeapon(world).kind).toBe('fists') // thrown: out of the hand
+    const thrown = fakeCtx()
+    drawViewmodel(thrown.ctx, 264, 270, playerWeapon(world).kind, false, 0, 0)
+    expect(thrown.polys).not.toContain('#c9ced6') // no steel in frame
+  })
+
+  it('the viewmodel follows the weapon tiers and the shield only when carried', () => {
+    const world = createWorld('Rowan', 'Soldier') // dented dagger + wooden shield
+    expect(playerWeapon(world).kind).toBe('blade')
+    const withShield = fakeCtx()
+    drawViewmodel(withShield.ctx, 264, 270, 'branch', world.player.inventory.includes('wooden shield'), 0, 0)
+    expect(withShield.rows.some(r => r.style === '#8b8f96')).toBe(true) // shield boss
+    const noShield = fakeCtx()
+    drawViewmodel(noShield.ctx, 264, 270, 'branch', false, 0, 0)
+    expect(noShield.rows.some(r => r.style === '#8b8f96')).toBe(false)
+    const branch = fakeCtx()
+    drawViewmodel(branch.ctx, 264, 270, 'branch', false, 0, 0)
+    expect(branch.polys).toContain('#6d5138') // the club itself
+    world.player.inventory = ['waterskin']
+    expect(playerWeapon(world).kind).toBe('fists')
+  })
+
+  it('the nervous gaze scans wider and faster in combat and at night than in safe daylight', () => {
+    const combat = gazeProfile(true, false), night = gazeProfile(false, true), day = gazeProfile(false, false)
+    expect(combat.amp).toBeGreaterThan(night.amp)
+    expect(night.amp).toBeGreaterThan(day.amp)
+    expect(combat.dwellMax).toBeLessThan(night.dwellMax)
+    expect(night.dwellMax).toBeLessThan(day.dwellMin)
+    // a step eases toward the target without teleporting, and a due
+    // switch picks a new target inside the profile's amplitude
+    const stepped = gazeStep({ offset: 0, target: 0.4, next: 99 }, 1, 0.016, false, false, () => 0.5)
+    expect(stepped.offset).toBeGreaterThan(0)
+    expect(stepped.offset).toBeLessThan(0.4)
+    const switched = gazeStep({ offset: 0, target: 0, next: 0 }, 5, 0.016, true, false, () => 0.999)
+    expect(Math.abs(switched.target)).toBeLessThanOrEqual(gazeProfile(true, false).amp)
+    expect(switched.next).toBeGreaterThan(5)
   })
 })
 

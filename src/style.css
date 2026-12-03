@@ -51,6 +51,11 @@ button { cursor: pointer; }
 .sim-zone {
   flex: 0 0 52%;
   display: flex; gap: 2px;
+  /* The three views pack as one centered unit (each view-box is sized
+     to its canvas by useIntegerFit): only the 2px seams sit between
+     the displays, and any leftover width becomes the outer margins —
+     never black gaps between the views, at any viewport size. */
+  justify-content: center;
   padding: 2px 2px 0;
   background: #05060a;
   min-height: 0;
@@ -58,11 +63,8 @@ button { cursor: pointer; }
 .view-box {
   position: relative;
   overflow: hidden; background: #05060a;
-  min-width: 0;
+  min-width: 0; flex: 0 0 auto;
 }
-.view-box.fp-box { flex: 3 1 0; }
-.view-box.main-box { flex: 5 1 0; }
-.view-box.cine-box { flex: 3 1 0; }
 .view-label {
   position: absolute; top: 6px; left: 7px; z-index: 2;
   font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.6px;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { GameState } from './engine'
+import { playerWeapon } from './engine'
 
 /**
  * The three simulation viewports. All of them draw ONLY what the engine
@@ -118,6 +119,25 @@ const rect = (ctx: Ctx, x: number, y: number, w: number, h: number, c: string) =
 const poly = (ctx: Ctx, pts: number[][], c: string) => {
   ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1])
   pts.slice(1).forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill()
+}
+/** A filled pixel disc, rasterised row by row so it stays crisp at
+ * integer scales. The moon used to be drawn as stacked squares and
+ * read as a broken-image placeholder; it is round now. */
+const disc = (ctx: Ctx, cx: number, cy: number, r: number, c: string) => {
+  ctx.fillStyle = c
+  for (let dy = -r; dy <= r; dy++) {
+    const half = Math.floor(Math.sqrt(r * r - dy * dy))
+    ctx.fillRect(Math.round(cx - half), Math.round(cy + dy), half * 2 + 1, 1)
+  }
+}
+/** The moon: a soft glow, a round pale disc, and darker craters. */
+export const drawMoon = (ctx: Ctx, cx: number, cy: number, r: number) => {
+  disc(ctx, cx, cy, r + 5, 'rgba(232,223,194,0.08)')
+  disc(ctx, cx, cy, r + 3, 'rgba(232,223,194,0.16)')
+  disc(ctx, cx, cy, r, '#e8dfc2')
+  disc(ctx, cx - Math.round(r * 0.35), cy - Math.round(r * 0.25), Math.max(1, Math.round(r * 0.22)), '#cfc39f')
+  disc(ctx, cx + Math.round(r * 0.3), cy + Math.round(r * 0.32), Math.max(1, Math.round(r * 0.16)), '#cfc39f')
+  disc(ctx, cx + Math.round(r * 0.45), cy - Math.round(r * 0.45), Math.max(1, Math.round(r * 0.13)), '#d8cfae')
 }
 
 /* ---- shared set dressing (single source of truth for both third-person
@@ -412,6 +432,41 @@ function drawBoar(ctx: Ctx, x: number, foot: number, bob: number, hostile: boole
   if (flip) ctx.restore()
 }
 
+/** A corpse: a low, slumped form on the ground where the creature or
+ * person fell. This is a persistent world — a kill stays visible as a
+ * body, it does not vanish, and it never stands as a ghost of itself.
+ * The tones are the living animal's, darkened a step toward the dirt. */
+export function drawCorpse(ctx: Ctx, x: number, foot: number, kind: 'dog' | 'boar' | 'person' | 'bush') {
+  ctx.fillStyle = 'rgba(10,10,8,0.30)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 1, kind === 'boar' ? 13 : 10, 2.4, 0, 0, Math.PI * 2); ctx.fill()
+  if (kind === 'dog') {
+    rect(ctx, x - 8, foot - 4, 15, 4, '#5d4c3c')        // body on its side
+    rect(ctx, x - 8, foot - 4, 15, 1, '#6e5a49')        // the lit back, along the top
+    rect(ctx, x + 6, foot - 3, 5, 3, '#544334')         // head slumped forward
+    rect(ctx, x + 9, foot - 1, 3, 1, '#453723')          // muzzle resting on the ground
+    rect(ctx, x - 6, foot - 7, 2, 3, '#544334')         // legs folded stiff
+    rect(ctx, x + 1, foot - 7, 2, 3, '#544334')
+    rect(ctx, x - 11, foot - 3, 3, 1, '#544334')        // tail, still
+  } else if (kind === 'boar') {
+    rect(ctx, x - 11, foot - 6, 21, 6, '#4c4038')       // the heavy body, down
+    rect(ctx, x - 11, foot - 6, 21, 2, '#5d4f43')
+    rect(ctx, x + 9, foot - 4, 6, 4, '#423830')          // head down in the dirt
+    rect(ctx, x + 13, foot - 1, 3, 1, '#d8d2c2')        // a tusk against the ground
+    rect(ctx, x - 8, foot - 9, 2, 3, '#423830')         // legs folded stiff
+    rect(ctx, x + 3, foot - 9, 2, 3, '#423830')
+  } else if (kind === 'bush') {
+    rect(ctx, x - 8, foot - 5, 16, 5, '#3a3226')        // the canopy, collapsed and browning
+    rect(ctx, x - 5, foot - 8, 9, 3, '#443a2a')
+    rect(ctx, x - 10, foot - 2, 4, 1, '#2e281e')        // branches drooped to the ground
+    rect(ctx, x + 6, foot - 2, 4, 1, '#2e281e')
+  } else {
+    rect(ctx, x - 9, foot - 3, 18, 3, '#3d4652')        // a person lying still, cloak gone dark
+    rect(ctx, x - 9, foot - 3, 18, 1, '#4d5866')
+    rect(ctx, x + 8, foot - 3, 4, 3, '#b87f56')         // head
+    rect(ctx, x - 13, foot - 1, 4, 1, '#333c46')        // legs stretched out
+  }
+}
+
 function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
   ctx.fillStyle = 'rgba(10,14,10,0.22)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 10 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill()
@@ -663,6 +718,20 @@ export const CINE_FOLLOW_RATE = 0.09
 export function cineCamStep(camX: number, playerX: number): number {
   return camX + (playerX - camX) * CINE_FOLLOW_RATE
 }
+
+/* =========================================================================
+ * The stage projection — a camera ON the ground, not above it.
+ * The third-person views used to spread feet over ~130px of screen
+ * depth, which read as an aerial tilt no matter how the sprites were
+ * drawn. Now the horizon sits high in the frame, the whole world's
+ * depth compresses into a shallow ground band at the bottom, and
+ * position reads by x and by the y-sorted layering — Octopath-style.
+ * Depth is still honest: a farther z stands higher in the band and a
+ * touch smaller, nearer the horizon; it just never sprawls.
+ * ========================================================================= */
+export const STAGE_HORIZON = 96
+export const stageFootY = (z: number): number => STAGE_HORIZON + 126 + (z + 2) * 2.3
+export const stageScale = (z: number): number => 0.84 + (z + 12) * 0.0135
 /** Where the player lands on screen for a given camera state. With the
  *  cinematic follow this converges to exactly viewW / 2 and stays there. */
 export function playerScreenX(viewW: number, playerX: number, camX: number): number {
@@ -690,22 +759,33 @@ export function dogProwl(time: number): { dx: number; dz: number; moving: boolea
 type Actor = {
   id: string; kind: 'player' | 'mara' | 'derren' | 'bramble' | 'dog' | 'boar'
   x: number; z: number; name?: string; alive: boolean
+  /** Dead, and staying in the world as a corpse (see drawCorpse). */
+  dead?: boolean
 }
 
-/** Every actor the engine places in the current scene — shared by all views. */
-function collectActors(w: GameState): Actor[] {
+/** Every actor the engine places in the current scene — shared by all views.
+ * A creature that fled a fight is gone from its ground for the rest of
+ * the day and is NOT collected; a dead one is collected as a corpse. A
+ * creature the PLAYER fled from never left, so it stays. */
+export function collectActors(w: GameState): Actor[] {
   const actors: Actor[] = []
   for (const npc of w.npcs) {
     if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
     actors.push({
       id: npc.id, kind: npc.id === 'mara-venn' ? 'mara' : npc.id === 'derren-holt' ? 'derren' : 'bramble',
-      x: npc.x, z: npc.z, name: npc.name, alive: npc.alive !== false,
+      x: npc.x, z: npc.z, name: npc.name, alive: npc.alive !== false, dead: npc.alive === false,
     })
   }
   const dog = (w.creatures ?? []).find(c => c.id === 'quarry-dog')
-  if (w.scene === 'quarry' && dog?.alive && dog.fledDay !== w.day) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
+  if (w.scene === 'quarry' && dog) {
+    if (dog.alive && dog.fledDay !== w.day) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
+    else if (!dog.alive) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: false, dead: true })
+  }
   const boar = (w.creatures ?? []).find(c => c.id === 'track-boar')
-  if (w.scene === 'road' && boar?.alive && boar.fledDay !== w.day) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: true })
+  if (w.scene === 'road' && boar) {
+    if (boar.alive && boar.fledDay !== w.day) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: true })
+    else if (!boar.alive) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: false, dead: true })
+  }
   if (w.combat) for (const opp of w.combat.opponents) {
     if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? (opp.id === 'track-boar' ? 'boar' : 'dog') : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
   }
@@ -715,20 +795,38 @@ function collectActors(w: GameState): Actor[] {
 
 type RenderActor = { x: number; z: number; walk: number; moving: boolean }
 
-/** Integer-scale a canvas inside its wrapper — the anti-distortion rule. */
+/** Integer-scale a canvas inside its wrapper — the anti-distortion rule.
+ * In the dashboard the three views pack together as ONE centered unit:
+ * each view-box is sized to exactly its canvas (its 3:5:3 share of the
+ * zone), so leftover horizontal space lands in the outer margins,
+ * evenly, instead of opening black gaps between the displays — the
+ * views sit edge to edge with only the 2px seams between them. */
 function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number) {
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current
     if (!wrap || !canvas) return
+    const zone = wrap.closest('.sim-zone') as HTMLElement | null
+    const box = wrap.closest('.view-box') as HTMLElement | null
     const fit = () => {
-      const r = wrap.getBoundingClientRect()
-      const scale = Math.max(1, Math.floor(Math.min(r.width / W, r.height / H)))
+      let scale: number
+      if (zone && box) {
+        const zr = zone.getBoundingClientRect()
+        const share = box.classList.contains('main-box') ? 5 / 11 : 3 / 11
+        const availW = (zr.width - 8) * share // zone padding + the two 2px seams
+        const availH = zr.height - 4
+        scale = Math.max(1, Math.floor(Math.min(availW / W, availH / H)))
+        box.style.width = `${W * scale}px`
+        box.style.height = `${H * scale}px`
+      } else {
+        const r = wrap.getBoundingClientRect()
+        scale = Math.max(1, Math.floor(Math.min(r.width / W, r.height / H)))
+      }
       canvas.style.width = `${W * scale}px`
       canvas.style.height = `${H * scale}px`
     }
     fit()
     const ro = new ResizeObserver(fit)
-    ro.observe(wrap)
+    ro.observe(zone ?? wrap)
     return () => ro.disconnect()
   }, [wrapRef, canvasRef, W, H])
 }
@@ -766,9 +864,16 @@ export default function SceneView({ world, interactive = false, variant = 'main'
     fg.width = W; fg.height = H
     const fgCtx = fg.getContext('2d')
 
-    /* projection for this instance's internal resolution */
-    const footY = (z: number) => 186 + (z + 2) * 6.4
+    /* projection for this instance's internal resolution — the ground-
+       level stage: feet live in the shallow band under a high horizon */
+    const footY = stageFootY
     const projX = (x: number, camX: number, par: number) => W / 2 + (x - camX * par) * 27
+    /* draw fn with the depth scale applied about the figure's feet, so
+       far things stand a touch smaller toward the horizon line */
+    const atScale = (sx: number, fy: number, s: number, fn: () => void) => {
+      if (Math.abs(s - 1) < 0.01) { fn(); return }
+      ctx.save(); ctx.translate(sx, fy); ctx.scale(s, s); ctx.translate(-sx, -fy); fn(); ctx.restore()
+    }
     const X = (v: number) => v * (W / VIEW_W) // backdrop artwork was composed for 480 wide
 
     const draw = (t: number) => {
@@ -782,7 +887,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       if (sceneChanged) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear() }
       fadeRef.current = Math.max(0, fadeRef.current - 0.018)
       const time = t / 1000
-      const horizon = 118
+      const horizon = STAGE_HORIZON
       const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
       lastTRef.current = t
 
@@ -835,15 +940,13 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       /* -- backdrop (parallax 0.25) -- */
       let cloudPts: Array<[number, number]> = []
       const grad = ctx.createLinearGradient(0, 0, 0, H)
-      grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.55, pal.skyLow); grad.addColorStop(0.56, pal.groundDark); grad.addColorStop(1, pal.groundDark)
+      grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.34, pal.skyLow); grad.addColorStop(0.36, pal.groundDark); grad.addColorStop(1, pal.groundDark)
       ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
       if (!interior) {
         if (night) {
           const rnd = seeded(7)
           for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * 78, 1, 1, 'rgba(230,225,200,0.7)')
-          rect(ctx, W - 90, 20, 17, 17, 'rgba(232,223,194,0.18)'); rect(ctx, W - 93, 17, 23, 23, 'rgba(232,223,194,0.08)')
-          rect(ctx, W - 88, 22, 13, 13, '#e8dfc2'); rect(ctx, W - 92, 19, 6, 5, '#e8dfc2')
-          rect(ctx, W - 84, 26, 3, 3, '#cfc39f'); rect(ctx, W - 79, 30, 2, 2, '#cfc39f')
+          drawMoon(ctx, W - 82, 27, 7)
         } else if (phase === 'day') {
           rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
           rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
@@ -952,20 +1055,20 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const layers: Drawable[] = []
       const P = (x: number, z: number) => ({ sx: projX(x, camX, 1), fy: footY(z) })
       if (w.scene === 'clearing' || w.scene === 'road') {
-        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); drawShack(ctx, sx, fy, night) } })
+        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); atScale(sx, fy, stageScale(SHACK_POS[1]), () => drawShack(ctx, sx, fy, night)) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
-        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); drawTree(ctx, sx, fy, ts, night) } })
+        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); atScale(sx, fy, stageScale(tz), () => drawTree(ctx, sx, fy, ts, night)) } })
         for (let i = 0; i < 8; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight) } }) }
       }
       if (w.scene === 'quarry') {
-        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); drawPillar(ctx, sx, fy, ph, pb) } })
-        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); drawWinch(ctx, sx, fy) } })
+        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); atScale(sx, fy, stageScale(pz), () => drawPillar(ctx, sx, fy, ph, pb)) } })
+        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); atScale(sx, fy, stageScale(WINCH_POS[1]), () => drawWinch(ctx, sx, fy)) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
-          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); drawScarf(ctx, sx, fy, time) } })
+          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); atScale(sx, fy, stageScale(SCARF_POS[1]), () => drawScarf(ctx, sx, fy, time)) } })
         }
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
-          const ly = 128 + Math.cos(time * 0.31 + i * 1.7) * 12 + i * 9
+          const ly = 196 + Math.cos(time * 0.31 + i * 1.7) * 10 + i * 11
           const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
           const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
           const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr)
@@ -976,13 +1079,24 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
       if (w.scene === 'lower-passage') {
-        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night) } })
+        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); atScale(sx, fy, stageScale(DOOR_POS[1]), () => drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night)) } })
       }
       if (w.scene === 'deep-chamber') {
-        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet')) } })
+        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); atScale(sx, fy, stageScale(ALTAR_POS[1]), () => drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet'))) } })
       }
 
       for (const a of actors) {
+        if (a.dead) {
+          /* A corpse, not a ghost: the body stays on the ground where
+           * it fell, in the y-sorted pass like everything else. */
+          layers.push({
+            z: a.z, draw: () => {
+              const sx = projX(a.x, camX, 1), fy = footY(a.z)
+              atScale(sx, fy, stageScale(a.z), () => drawCorpse(ctx, sx, fy, a.kind === 'dog' ? 'dog' : a.kind === 'boar' ? 'boar' : a.kind === 'bramble' ? 'bush' : 'person'))
+            },
+          })
+          continue
+        }
         if (!a.alive && a.kind !== 'player') continue
         const r = rendered.get(a.id)!
         const pw = a.kind === 'dog' ? dogProwl(time) : null
@@ -1002,12 +1116,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             /* rim light: the phase's key colour on the lit edge — cool
                moonlight at night, gold at the day's ends, sky by day */
             const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
-            if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
-            else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
-            else if (a.kind === 'boar') drawBoar(ctx, sx, fy, bob, !!w.combat, r.moving ? r.walk : 0)
-            else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
-            else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
-            else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
+            atScale(sx, fy, stageScale(az), () => {
+              if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
+              else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
+              else if (a.kind === 'boar') drawBoar(ctx, sx, fy, bob, !!w.combat, r.moving ? r.walk : 0)
+              else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
+              else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
+              else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
+            })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 33)
@@ -1103,6 +1219,89 @@ function stamp(key: string, w: number, h: number, draw: (ctx: Ctx) => void): HTM
   return c
 }
 
+/* =========================================================================
+ * The nervous gaze — the first-person camera is a person in an unsure
+ * situation, not a tripod. The gaze drifts in irregular saccades:
+ * quick shifts, a dwell, another shift. In combat or in the dark the
+ * shifts come faster and range wider; in safe daylight they slow and
+ * shrink. The gaze is camera-only: the projection facing is the
+ * engine facing (direction of last real movement) PLUS the gaze
+ * offset, and the offset always eases back toward the facing.
+ * ========================================================================= */
+export type GazeState = { offset: number; target: number; next: number }
+export const gazeProfile = (inCombat: boolean, night: boolean): { amp: number; dwellMin: number; dwellMax: number } =>
+  inCombat ? { amp: 0.55, dwellMin: 0.35, dwellMax: 0.9 }
+    : night ? { amp: 0.42, dwellMin: 0.6, dwellMax: 1.5 }
+      : { amp: 0.18, dwellMin: 1.6, dwellMax: 3.4 }
+export function gazeStep(g: GazeState, time: number, dt: number, inCombat: boolean, night: boolean, rand: () => number): GazeState {
+  let { target, next } = g
+  if (time >= next) {
+    const p = gazeProfile(inCombat, night)
+    target = (rand() * 2 - 1) * p.amp
+    next = time + p.dwellMin + rand() * (p.dwellMax - p.dwellMin)
+  }
+  /* a saccade: most of the way there in a few frames, never instant */
+  const offset = g.offset + (target - g.offset) * Math.min(1, dt * 11)
+  return { offset, target, next }
+}
+
+/* =========================================================================
+ * The viewmodel — what the character's own hands hold, in frame.
+ * The weapon is whatever the ENGINE says is in hand (playerWeapon:
+ * the same pick combat strikes with), so it tracks state honestly:
+ * throw the knife and it is gone from the frame until the fight ends
+ * and it is recovered; the heavy branch vanishes the blow it breaks.
+ * The wooden shield rides in the off hand when — and only when — the
+ * engine counts it as carried. The whole rig sways a beat behind the
+ * gaze, the way a held thing lags a turning head.
+ * ========================================================================= */
+export function drawViewmodel(ctx: Ctx, W: number, H: number, kind: 'blade' | 'branch' | 'stick' | 'fists', shield: boolean, swayX: number, bobY: number) {
+  if (shield) {
+    /* the off hand, lower left: the shield's upper arc in frame */
+    const sx = 6 + swayX * 0.6, sy = H - 44 + bobY
+    rect(ctx, sx + 4, sy, 44, 4, '#4c3a2a')
+    rect(ctx, sx, sy + 4, 52, 40, '#6d5138')
+    rect(ctx, sx, sy + 4, 52, 3, '#7d5f42')
+    for (const px of [12, 25, 38]) rect(ctx, sx + px, sy + 7, 1, 37, '#543e29')
+    rect(ctx, sx + 20, sy + 16, 12, 12, '#8b8f96')
+    rect(ctx, sx + 20, sy + 16, 12, 2, '#a9adb5'); rect(ctx, sx + 24, sy + 20, 4, 4, '#c3c7cd')
+  }
+  /* the weapon hand, lower right, entering from the corner */
+  const gx = W - 74 + swayX, gy = H - 2 + bobY
+  if (kind === 'fists') {
+    /* a lowered empty hand — knuckles and a cuff, mostly out of frame */
+    rect(ctx, gx + 16, gy - 12, 26, 14, '#355c78')
+    rect(ctx, gx + 16, gy - 12, 26, 3, '#24425c')
+    rect(ctx, gx + 6, gy - 20, 15, 11, '#e2ab7d')
+    rect(ctx, gx + 6, gy - 20, 15, 3, '#c68c5c')
+    for (const fx of [9, 13, 17]) rect(ctx, gx + fx, gy - 22, 3, 3, '#e2ab7d')
+    return
+  }
+  /* forearm: a stepped diagonal from the corner up to the grip */
+  poly(ctx, [[gx + 20, gy - 30], [gx + 34, gy - 26], [gx + 62, gy + 4], [gx + 44, gy + 8]], '#355c78')
+  poly(ctx, [[gx + 20, gy - 30], [gx + 26, gy - 22], [gx + 50, gy + 6], [gx + 44, gy + 8]], '#24425c')
+  /* the weapon itself, rising from the grip */
+  if (kind === 'blade') {
+    poly(ctx, [[gx + 12, gy - 78], [gx + 19, gy - 80], [gx + 24, gy - 40], [gx + 15, gy - 38]], '#c9ced6')
+    poly(ctx, [[gx + 12, gy - 78], [gx + 15, gy - 76], [gx + 18, gy - 40], [gx + 15, gy - 38]], '#eef1f5')
+    rect(ctx, gx + 16, gy - 74, 1, 30, '#9aa1ad')
+    rect(ctx, gx + 11, gy - 40, 13, 3, '#8a6d3b')
+    rect(ctx, gx + 14, gy - 37, 6, 11, '#5d4630')
+    rect(ctx, gx + 14, gy - 28, 6, 2, '#4c3a2a')
+  } else if (kind === 'branch') {
+    poly(ctx, [[gx + 10, gy - 84], [gx + 22, gy - 86], [gx + 24, gy - 38], [gx + 14, gy - 36]], '#6d5138')
+    poly(ctx, [[gx + 10, gy - 84], [gx + 15, gy - 85], [gx + 17, gy - 37], [gx + 14, gy - 36]], '#7d5f42')
+    rect(ctx, gx + 17, gy - 66, 3, 3, '#543e29'); rect(ctx, gx + 13, gy - 50, 2, 2, '#543e29')
+  } else {
+    poly(ctx, [[gx + 13, gy - 82], [gx + 19, gy - 83], [gx + 22, gy - 38], [gx + 15, gy - 37]], '#7a5c3e')
+    poly(ctx, [[gx + 13, gy - 82], [gx + 16, gy - 82], [gx + 18, gy - 38], [gx + 15, gy - 37]], '#8f6d49')
+  }
+  /* the gripping hand over the haft */
+  rect(ctx, gx + 11, gy - 38, 13, 10, '#e2ab7d')
+  rect(ctx, gx + 11, gy - 31, 13, 3, '#c68c5c')
+  for (const fx of [13, 17, 21]) rect(ctx, gx + fx, gy - 40, 3, 4, '#e2ab7d')
+}
+
 export function FirstPersonView({ world }: { world: GameState }) {
   const W = SIDE_W, H = SIDE_H
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -1110,6 +1309,8 @@ export function FirstPersonView({ world }: { world: GameState }) {
   const worldRef = useRef(world)
   worldRef.current = world
   const facingRef = useRef(0) // radians; 0 = north (-z), + = toward east
+  const gazeRef = useRef<GazeState>({ offset: 0, target: 0, next: 0 })
+  const lastTRef = useRef(0)
   const lastPosRef = useRef<{ x: number; z: number } | null>(null)
   const fadeRef = useRef(1)
   const sceneRef = useRef(world.scene)
@@ -1150,7 +1351,14 @@ export function FirstPersonView({ world }: { world: GameState }) {
           lastPosRef.current = { x: px, z: pz }
         }
       } else lastPosRef.current = { x: px, z: pz }
-      const a = facingRef.current
+      /* the nervous gaze: render facing = engine facing + gaze offset.
+         The engine facing still turns only with real movement; the gaze
+         is a camera layer over it that eases back to its target. */
+      const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
+      lastTRef.current = t
+      gazeRef.current = gazeStep(gazeRef.current, time, dt, !!w.combat, night, Math.random)
+      const gaze = gazeRef.current
+      const a = facingRef.current + gaze.offset
       const fx = Math.sin(a), fz = -Math.cos(a) // forward
       const rx = Math.cos(a), rz = Math.sin(a)  // right
 
@@ -1177,7 +1385,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
         if (night) {
           const rnd = seeded(7)
           for (let i = 0; i < 30; i++) rect(ctx, ((rnd() * (W + 90) + drift) % (W + 90) + W + 90) % (W + 90) - 45, rnd() * 70, 1, 1, 'rgba(230,225,200,0.7)')
-          rect(ctx, W / 2 - a * 60 - 7, 20, 13, 13, '#e8dfc2')
+          drawMoon(ctx, W / 2 - a * 60, 26, 6)
         } else if (phase === 'day') {
           rect(ctx, W / 2 - a * 60 - 8, 16, 15, 15, '#ffedb5')
           const rnd = seeded(13)
@@ -1301,7 +1509,13 @@ export function FirstPersonView({ world }: { world: GameState }) {
       }
 
       for (const act of collectActors(w)) {
-        if (act.kind === 'player' || !act.alive) continue
+        if (act.kind === 'player') continue
+        if (act.dead) {
+          const kind = act.kind === 'dog' ? 'dog' : act.kind === 'boar' ? 'boar' : act.kind === 'bramble' ? 'bush' : 'person'
+          stampAt(stamp(`corpse-${kind}`, 38, 26, c => drawCorpse(c, 19, 22, kind)), act.x, act.z)
+          continue
+        }
+        if (!act.alive) continue
         const bob = Math.sin(time * 1.7 + act.x) * 0.6
         if (act.kind === 'bramble') stampAt(stamp('bramble', 44, 38, c => drawBramble(c, 22, 34, bob)), act.x, act.z, act.name)
         else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
@@ -1310,6 +1524,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
         else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
       }
       items.sort((m, n) => n.fwd - m.fwd).forEach(i => i.draw())
+
+      /* -- the viewmodel: the character's own held weapon (and shield),
+            swaying a beat behind the gaze like a real held thing -- */
+      drawViewmodel(ctx, W, H, playerWeapon(w).kind, w.player.inventory.includes('wooden shield'), (gaze.target - gaze.offset) * 30, Math.sin(time * 1.7) * 1.1)
 
       /* -- grade, vignette, fade — same light as the diorama -- */
       if (pal.dark > 0) { ctx.fillStyle = `rgba(10,16,38,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
