@@ -267,7 +267,7 @@ h1 span{color:#54794a}
 .camera-composite .camera-hud{left:auto;right:10px;bottom:10px}
 .camera-composite .movement-pad{display:none!important}
 .world-frame .scene-caption span:last-child{font-size:0}
-.world-frame .scene-caption span:last-child:after{content:"WASD / TAP TO MOVE";font-size:inherit}
+.world-frame .scene-caption span:last-child:after{content:"WASD / TAP TO MOVE";font-size:8px}
 @media(min-width:900px){
   .game-shell{width:100%;max-width:none}
   .world-frame .viewport.camera-composite{width:100%;margin:0}
