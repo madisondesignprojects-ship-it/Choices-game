@@ -454,6 +454,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         movePlayerRef.current = () => {}
         renderer.dispose()
         previewRenderers.forEach(previewRenderer => previewRenderer.dispose())
+        pixelTextures.forEach(texture => texture.dispose())
+        pixelTextures.clear()
       }
     }).catch(error => {
       console.error('Unable to load the 3D renderer', error)
