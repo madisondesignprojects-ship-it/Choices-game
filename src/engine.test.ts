@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario } from './engine'
+import { advanceWorldTime, createWorld, hearRumor, migrateWorldState, resolveScenario, resolveRumor, RUMOR_CATALOG } from './engine'
 
 describe('Wayward World engine', () => {
   it('creates a wanderer with a valid starting kit and position', () => {
@@ -420,5 +420,140 @@ describe('Wayward World engine', () => {
     const result = resolveScenario('I cast a spell to regrow my arm', world)
     expect(result.accepted).toBe(false)
     expect(result.state.player.rightArm).toBe(false)
+  })
+})
+
+describe('validator suggested actions and specific rejections', () => {
+  it('accepts the investigate and stay-quiet choices the rest prompt itself offers', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const rested = resolveScenario('I rest', world)
+    expect(rested.accepted).toBe(true)
+    expect(rested.prompt).toMatch(/investigate, stay quiet/i)
+    const investigated = resolveScenario('I investigate the twig snap', rested.state)
+    expect(investigated.accepted).toBe(true)
+    const quiet = resolveScenario('I stay quiet', rested.state)
+    expect(quiet.accepted).toBe(true)
+  })
+
+  it('accepts greeting and questioning the bush in natural phrasing when close', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const greeted = resolveScenario('I greet the bush politely and ask who it is', world)
+    expect(greeted.accepted).toBe(true)
+    const questioned = resolveScenario('I question the bush', greeted.state)
+    expect(questioned.accepted).toBe(true)
+  })
+
+  it('explains a too-far rejection with distance, direction, and the fix', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I greet the bush politely and ask who it is and where the Old North Road leads', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/too far away/i)
+    expect(result.message).toMatch(/paces/i)
+    expect(result.message).toMatch(/north|south|east|west/i)
+    expect(result.message).toMatch(/approach/i)
+  })
+
+  it('names the missing item when the rune door cannot be opened', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.player.x = 0
+    world.player.z = -10
+    const result = resolveScenario('I insert something into the stone door', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/fragment from the strange quarry light/i)
+  })
+
+  it('gives Derren a specific wrong-place rejection before the player reaches the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I greet Derren Holt and ask what he is doing out here', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/quarry/i)
+    expect(result.message).not.toMatch(/can't validate/i)
+  })
+})
+
+describe('field journal categories and rumors', () => {
+  const nearMara = () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    return world
+  }
+
+  it('records a Lead when Mara shares what she knows', () => {
+    const met = resolveScenario('I talk to Mara', nearMara())
+    const lead = resolveScenario('I ask Mara about her missing brother', met.state)
+    const entry = lead.state.journal.find(item => item.id === 'lead-tomas-venn')
+    expect(entry?.category).toBe('lead')
+    expect(entry?.day).toBe(1)
+  })
+
+  it('records a Commitment when the player offers Mara help', () => {
+    const result = resolveScenario('I offer to help Mara find her brother', nearMara())
+    expect(result.state.journal.some(item => item.category === 'commitment' && item.title === 'MARA VENN')).toBe(true)
+  })
+
+  it('records Old Bramble’s rumor as a Rumor in both the journal and the rumor model', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const met = resolveScenario('I talk to the bush', world)
+    const clue = resolveScenario('I ask Old Bramble about the road', met.state)
+    expect(clue.state.journal.some(item => item.category === 'rumor' && item.id === 'rumor-bramble-three-figures')).toBe(true)
+    const rumor = clue.state.rumors.find(item => item.id === 'bramble-three-figures')
+    expect(rumor?.source).toBe('Old Bramble')
+    expect(rumor?.status).toBe('open')
+    expect(rumor?.dayHeard).toBe(1)
+  })
+
+  it('confirms the quarry-lights rumor once the player studies a light, and records the Discovery', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const heard = resolveScenario('I ask Derren about the strange lights', met.state)
+    expect(heard.state.rumors.find(item => item.id === 'quarry-lights-storm')?.status).toBe('open')
+    heard.state.player.x = -1.5
+    heard.state.player.z = -5.5
+    const studied = resolveScenario('I study the strange light', heard.state)
+    expect(studied.accepted).toBe(true)
+    expect(studied.state.rumors.find(item => item.id === 'quarry-lights-storm')?.status).toBe('confirmed')
+    expect(studied.state.journal.find(item => item.id === 'rumor-quarry-lights-storm')?.status).toBe('confirmed')
+    expect(studied.state.journal.some(item => item.category === 'discovery' && item.id === 'discovery-blue-glass')).toBe(true)
+  })
+
+  it('resolves the scarf lead when the scarf is returned to Mara', () => {
+    const world = nearMara()
+    world.player.inventory.push('blue scarf')
+    world.journal.push({ id: 'lead-tomass-scarf', category: 'lead', title: "TOMAS'S SCARF", text: 'Return the blue scarf to Mara near the eastbound track.', day: 1, time: '18:00', status: 'open' })
+    const result = resolveScenario('I give Mara the blue scarf', world)
+    expect(result.state.journal.find(item => item.id === 'lead-tomass-scarf')?.status).toBe('resolved')
+  })
+
+  it('lets story code resolve a rumor as false through the shared helper', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    hearRumor(world, RUMOR_CATALOG['bramble-three-figures'])
+    resolveRumor(world, 'bramble-three-figures', 'false')
+    expect(world.rumors[0].status).toBe('false')
+    expect(world.journal[0].status).toBe('false')
+  })
+
+  it('rebuilds journal categories for older saves that only have flags', () => {
+    const migrated = migrateWorldState({ player: { name: 'Ada', background: 'Wanderer' }, flags: ['mara_brother_lead', 'bramble_drag_marks_clue', 'studied_quarry_light'] })
+    expect(migrated.journal.some(item => item.category === 'lead')).toBe(true)
+    expect(migrated.journal.some(item => item.category === 'rumor')).toBe(true)
+    expect(migrated.journal.some(item => item.category === 'discovery')).toBe(true)
+    expect(migrated.rumors).toHaveLength(1)
+  })
+
+  it('persists journal and rumors through a save-shaped round trip', () => {
+    const met = resolveScenario('I talk to Mara', nearMara())
+    const lead = resolveScenario('I ask Mara about her missing brother', met.state)
+    const restored = migrateWorldState(JSON.parse(JSON.stringify(lead.state)))
+    expect(restored.journal).toEqual(lead.state.journal)
+    expect(restored.rumors).toEqual(lead.state.rumors)
   })
 })
