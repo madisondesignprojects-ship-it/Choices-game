@@ -293,7 +293,7 @@ export default function App() {
   const start = () => {
     setWorld(createWorld(name, background, motivation))
     setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.')
-    setPrompt('The bush is watching you from beside the broken shack. What do you do?')
+    setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
     setInput(''); setNotice(''); setScreen('game')
   }
   const continueGame = () => {
