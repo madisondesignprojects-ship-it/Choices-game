@@ -145,3 +145,12 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [x] Drive 3D ambient, directional, sky, and fog lighting from the world clock.
 - [x] Distinguish daylight, twilight, and night visually.
 - [x] Keep lighting updates live without rebuilding the Three.js scene.
+
+
+## Quarry discovery extension (2026-12-02)
+
+- [x] Add visible, drifting strange-light orbs between the quarry pillars.
+- [x] Require proximity before studying a light.
+- [x] Turn the light into a persistent blue glass fragment.
+- [x] Record the discovery in the world-event log and field journal.
+- [x] Add automated coverage for the proximity and reward rules.
