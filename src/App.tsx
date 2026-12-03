@@ -113,19 +113,32 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       for(let i=0;i<150;i++){const x=(i*47+13)%W,y=108+(i*31)%70;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%2?'#88b85c':'#547f43'))}
       // Keep the player centered and move the world around them. The old offset
       // pushed the player to the left edge and made every landmark drift off-screen.
-      const worldToX=(wx:number)=>Math.round((wx-pos.x)*5+160)
+      const worldToX=(wx:number)=>Math.round((wx-pos.x)*6+160)
+      // A shallow top-down projection gives north/south movement real screen depth.
+      // Objects farther north sit higher; foreground objects overlap the player naturally.
+      const worldToY=(wz:number)=>Math.round(138+(wz-pos.z)*4.6)
+      const drawRoad=(points:[number,number][],color:string)=>poly(points.map(([x,z])=>[worldToX(x),worldToY(z)]),color)
       if(!underground){
         if(!quarry){
-          poly([[0,145],[320,132],[320,180],[0,180]],road?'#76634f':'#314b3a')
-          if(road){poly([[130,180],[194,180],[181,132],[163,118],[147,134]],'#9b805e');poly([[146,180],[176,180],[168,140],[158,133]],'#c4a27a')}
-          else {poly([[144,180],[180,180],[174,145],[165,125],[153,140]],'#857259')}
-          for(let i=0;i<13;i++){const x=worldToX(-12+i*2.4);drawTree(x,128+(i%3)*7,0.8+(i%3)*0.15)}
-          // Small timber cottage and roadside marker are painted pixel clusters.
-          const hx=worldToX(-6)
-          poly([[hx-23,111],[hx,91],[hx+25,111],[hx+22,137],[hx-21,137]],'#8c6045')
-          poly([[hx-28,111],[hx,84],[hx+29,111],[hx+22,116],[hx,96],[hx-22,117]],'#49383c')
-          rect(hx-7,117,13,20,'#302b34');rect(hx+9,115,8,9,'#e7bd79');rect(hx+11,117,4,5,'#f7dda0')
-          const sx=worldToX(9);rect(sx-2,99,4,42,'#5b4032');rect(sx-15,103,30,5,'#a77b52');rect(sx-12,108,24,4,'#76513e')
+          // A continuous dirt lane winds through the clearing rather than floating over it.
+          if(road){
+            drawRoad([[-2,12],[2,12],[1.7,6],[1.1,1],[-0.2,-4],[-1.4,-9]],'#a98b61')
+            drawRoad([[-0.8,12],[0.9,12],[0.8,6],[0.5,1],[-0.6,-4],[-1.8,-9]],'#d2b17b')
+          } else {
+            drawRoad([[-1.8,12],[1.8,12],[1.1,5],[0.7,0],[-0.5,-5],[-1.6,-9]],'#897454')
+            drawRoad([[-0.7,12],[0.8,12],[0.2,5],[0.1,0],[-1.1,-5],[-2.1,-9]],'#b49a6d')
+          }
+          // Trees occupy fixed world coordinates and are depth-sorted with people.
+          const grove:[number,number,number][]=[[-12,-8,1.05],[-9,-5,.9],[-11,0,1.15],[-8,4,1.2],[-5,-10,.82],[8,-10,.9],[11,-7,1.05],[9,-2,.95],[12,3,1.2],[7,5,1.05],[-12,7,1.25],[12,9,1.3]]
+          grove.forEach(([x,z,s])=>drawTree(worldToX(x),worldToY(z)-8,s))
+          // The watch hut sits behind the road; its doorway and window share one wall plane.
+          const hx=worldToX(-6),hy=worldToY(-2.8)
+          rect(hx-17,hy-22,34,23,'#9b704e')
+          rect(hx-15,hy-20,30,19,'#c99a68')
+          poly([[hx-22,hy-21],[hx,hy-39],[hx+22,hy-21],[hx+17,hy-17],[hx,hy-31],[hx-17,hy-17]],'#713f36')
+          rect(hx-5,hy-11,10,12,'#49372e');rect(hx+8,hy-16,6,6,'#b6d4c2');rect(hx+9,hy-15,4,4,'#e6d8a5')
+          const sx=worldToX(5),sy=worldToY(-1.5)
+          rect(sx-2,sy-28,4,31,'#62452f');rect(sx-15,sy-26,30,5,'#a77b52');rect(sx-12,sy-21,24,4,'#76513e')
         } else {
           for(let i=0;i<12;i++){const x=worldToX(-12+i*2.5);poly([[x-15,145],[x-8,115],[x+2,103],[x+17,119],[x+24,145]],'#5e5961');poly([[x-8,118],[x+2,103],[x+10,118]],'#8b8287')}
           rect(worldToX(0)-28,132,56,7,'#393844')
@@ -138,9 +151,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         for(let i=0;i<9;i++){const x=(i*41+17)%W;rect(x,45+(i%3)*15,2,5,'#6a9ed0');rect(x-2,48+(i%3)*15,6,2,'#a7d3f4')}
       }
       const residents=npcRef.current
-      for(const npc of residents){const x=worldToX(npc.x);if(x>-20&&x<W+20){const y=quarry?129:underground?132:139;drawPerson(x,y,npc.id==='mara-venn'?'mara':npc.id==='derren-holt'?'keeper':'player');text(npc.name.toUpperCase(),x,y-18,'#e6d4b8')}}
-      const px=worldToX(pos.x)
-      drawPerson(px,quarry||underground?132:143,'player')
+      const actors=[...residents.map(npc=>({id:npc.id,name:npc.name,x:npc.x,z:npc.z,kind:npc.id==='mara-venn'?'mara' as const:npc.id==='derren-holt'?'keeper' as const:'player' as const})),{id:'player',name:'',x:pos.x,z:pos.z,kind:'player' as const}]
+      // Draw from far to near so foreground trees and characters overlap correctly.
+      actors.sort((a,b)=>a.z-b.z)
+      for(const actor of actors){
+        const x=worldToX(actor.x),y=quarry||underground?132:worldToY(actor.z)
+        if(x>-20&&x<W+20){drawPerson(x,y,actor.kind);if(actor.id!=='player')text(actor.name.toUpperCase(),x,y-18,'#f4e4c8')}
+      }
       // Pixelated foreground grass and vignette frame.
       if(!underground&&!quarry){for(let i=0;i<75;i++){const x=(i*43+7)%W,y=154+(i*17)%24;rect(x,y,2,2,i%2?'#506345':'#71804c')}}
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
@@ -173,7 +190,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
 
   return <div className="viewport">
     <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Hand-drawn 2D SNES-style pixel-art fantasy world" />
-    <div className="camera-hud"><span>PIXEL ART WORLD</span><span>{interactive?'PLAYER CONTROL':'SCENE VIEW'}</span></div>
+    <div className="camera-hud"><span>2D WORLD VIEW</span><span>{interactive?'PLAYER CONTROL':'SCENE VIEW'}</span></div>
     {interactive && <div className="movement-pad" aria-label="Movement controls">
       <button type="button" aria-label="Move forward" onClick={() => movePlayerRef.current(0, -0.65)}>▲</button>
       <div><button type="button" aria-label="Move left" onClick={() => movePlayerRef.current(-0.65, 0)}>◀</button><button type="button" aria-label="Move backward" onClick={() => movePlayerRef.current(0, 0.65)}>▼</button><button type="button" aria-label="Move right" onClick={() => movePlayerRef.current(0.65, 0)}>▶</button></div>
@@ -265,7 +282,7 @@ export default function App() {
     window.addEventListener('keydown', fn)
     return () => window.removeEventListener('keydown', fn)
   }, [screen, world, message, prompt])
-  if (screen === 'title') return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><TitleArt/></div><nav className="title-menu"><button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={() => setScreen('settings')}>SETTINGS</button></nav><small>3D WORLD / PIXEL-ERA PRESENTATION · BUILD 0.7.1</small></main>
+  if (screen === 'title') return <main className="title-shell"><div className="stars">✦　 ·　 ✧　 ·　 ✦</div><p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p><h1>WAYWARD<br/><span>WORLD</span></h1><p className="tagline">The world does not wait for you.</p><div className="title-art"><TitleArt/></div><nav className="title-menu"><button onClick={() => setScreen('create')}>NEW GAME <b>▶</b></button><button disabled={!canContinue} onClick={continueGame}>CONTINUE <b>↵</b></button><button onClick={() => setScreen('settings')}>SETTINGS</button></nav><small>2D PIXEL WORLD · A LIVING MEDIEVAL FRONTIER</small></main>
   if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
   if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><label>PERSONAL MOTIVATION<select value={motivation} onChange={e => setMotivation(e.target.value)}><option>Find my own path</option><option>Find someone I lost</option><option>Pay an old debt</option><option>Discover the truth behind strange lights</option><option>Leave my old life behind</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
   if (!world) return null
