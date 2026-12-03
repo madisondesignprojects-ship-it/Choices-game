@@ -108,7 +108,42 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       }
       return new THREE.MeshLambertMaterial({ map: texture, color: '#ffffff', flatShading: true })
     }
-    const groundMat = mat(sceneName === 'deep-chamber' ? '#29243c' : sceneName === 'lower-passage' ? '#242631' : sceneName === 'quarry' ? '#55535a' : '#53634a')
+    const makeGroundMaterial = (base: string, colors: string[]) => {
+      const tile = document.createElement('canvas')
+      tile.width = 64
+      tile.height = 64
+      const ctx = tile.getContext('2d')!
+      ctx.fillStyle = base
+      ctx.fillRect(0, 0, 64, 64)
+      // Repeating hand-placed pixel clusters: textured, readable ground rather than static noise.
+      for (let i = 0; i < 34; i++) {
+        const x = (i * 19 + (i % 4) * 7) % 60
+        const y = (i * 29 + (i % 5) * 3) % 60
+        ctx.fillStyle = colors[i % colors.length]
+        ctx.fillRect(x, y, 2 + (i % 3), 1 + (i % 2))
+        if (i % 3 === 0) ctx.fillRect(x + 2, y + 1, 2, 1)
+      }
+      if (sceneName === 'clearing' || sceneName === 'road') {
+        for (let i = 0; i < 12; i++) {
+          const x = (i * 23 + 5) % 58, y = (i * 17 + 9) % 58
+          ctx.fillStyle = '#82905a'; ctx.fillRect(x, y, 1, 3)
+          ctx.fillRect(x - 1, y + 1, 3, 1)
+        }
+      }
+      const texture = new THREE.CanvasTexture(tile)
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+      texture.repeat.set(12, 12)
+      texture.magFilter = THREE.NearestFilter
+      texture.minFilter = THREE.NearestFilter
+      texture.generateMipmaps = false
+      spriteTextures.push(texture)
+      return new THREE.MeshLambertMaterial({ map: texture, color: '#ffffff' })
+    }
+    const groundMat = sceneName === 'quarry'
+      ? makeGroundMaterial('#494751', ['#5b5860', '#393946', '#6a6264', '#55515d'])
+      : sceneName === 'lower-passage' || sceneName === 'deep-chamber'
+        ? makeGroundMaterial('#242633', ['#303648', '#1c2433', '#414052', '#303044'])
+        : makeGroundMaterial('#344b3c', ['#405b42', '#263f37', '#536746', '#30483a'])
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat)
     ground.rotation.x = -Math.PI / 2
     ground.position.y = -0.08
@@ -217,6 +252,28 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
         const x = side * (4.5 + (i % 5) * 1.7)
         const z = 7 - Math.floor(i / 2) * 2.35
         addPixelSprite('tree', x, 2.2, z, 3.3, 4.4)
+      }
+    }
+
+    // Layered timber fence, a readable landmark framing the clearing like an illustrated RPG scene.
+    if (sceneName === 'clearing' || sceneName === 'road') {
+      const fenceWood = mat('#76513c')
+      const fenceLight = mat('#a1744e')
+      for (let i = 0; i < 9; i++) {
+        const x = 0.2 + i * 0.62
+        const post = addBox(x, 0.58, -5.0, 0.16, 1.15, 0.16, fenceWood)
+        post.position.y = 0.58
+        addBox(x, 0.86, -5.0, 0.2, 0.12, 0.2, fenceLight)
+      }
+      addBox(2.65, 0.78, -5.0, 5.0, 0.13, 0.14, fenceWood)
+      addBox(2.65, 0.42, -5.0, 5.0, 0.13, 0.14, fenceWood)
+      // Small flower pixels provide scale and color accents in the foreground.
+      const flowerColors = ['#e8d7a6', '#c8a8d8', '#e6c47c']
+      for (let i = 0; i < 18; i++) {
+        const x = -3.8 + ((i * 17) % 75) / 10
+        const z = -0.2 - ((i * 11) % 29) / 10
+        addBox(x, 0.09, z, 0.07, 0.07, 0.07, mat(flowerColors[i % flowerColors.length]))
+        addBox(x, 0.045, z, 0.035, 0.09, 0.035, mat('#587348'))
       }
     }
 
