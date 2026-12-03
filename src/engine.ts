@@ -161,7 +161,6 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  if(/inventory|check my|what do i have|look at my gear/.test(t))return {accepted:true,message:"You check what you're carrying: "+s.player.inventory.join(", ")+".",prompt:"With your gear in mind, what do you do?",state:s};
  if(/eat|drink|waterskin|food/.test(t)){if(!s.player.inventory.includes("waterskin")&&!/food/.test(t))return reject(s,"You don't have water in your inventory.");return {accepted:true,message:"You take a measured drink from your waterskin. It tastes faintly of leather, but it is clean.",prompt:"The bush waits, apparently unimpressed. What next?",state:s};}
  if(intent.needsClarification&&intent.action!=="unknown")return reject(s,`I understand that you want to ${intent.action}, but I need a clearer target or detail before the world can resolve it. Describe what you are acting on and how.`);
- if(intent.needsClarification&&intent.action!=="unknown")return reject(s,`I understand that you want to ${intent.action}, but I need a clearer target or detail before the world can resolve it. Describe what you are acting on and how.`);
  return reject(s,"I can't validate that action in this situation yet. Try a concrete action—look around, question the bush, check your gear, rest, or head down the road. Your character's skills and inventory limit what is possible.");
 }
 
