@@ -34,6 +34,14 @@ describe('Wayward World engine', () => {
     expect(result.message).toMatch(/bush rustles/i)
   })
 
+  it('supports natural-language movement toward a nearby character', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I sneak toward Mara carefully', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.x).toBeGreaterThan(0)
+    expect(result.state.player.z).toBeLessThan(3)
+  })
+
   it('moves the player to the eastbound track when they travel', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I head down the road', world)
