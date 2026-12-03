@@ -131,7 +131,7 @@ class WaywardAudio {
     if (!this.ctx || !this.ambientGain) return
     if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
     if (this.ambientFilter) this.ambientFilter.disconnect()
-    if (mode === 'title' || mode === 'village' || mode === 'field') {
+    {
       const length = this.ctx.sampleRate * 3
       const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate)
       const data = buffer.getChannelData(0)
@@ -141,8 +141,9 @@ class WaywardAudio {
       const filter = this.ctx.createBiquadFilter()
       const gain = this.ctx.createGain()
       source.buffer = buffer; source.loop = true
-      filter.type = 'lowpass'; filter.frequency.value = mode === 'village' ? 680 : 420
-      gain.gain.value = mode === 'village' ? 0.14 : 0.09
+      filter.type = 'lowpass'
+      filter.frequency.value = mode === 'dungeon' ? 165 : mode === 'quarry' ? 255 : mode === 'village' ? 680 : 420
+      gain.gain.value = mode === 'dungeon' ? 0.2 : mode === 'quarry' ? 0.12 : mode === 'village' ? 0.14 : 0.09
       source.connect(filter); filter.connect(gain); gain.connect(this.ambientGain); source.start()
       this.ambient = source; this.ambientFilter = filter
     }
