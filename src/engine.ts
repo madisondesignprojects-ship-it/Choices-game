@@ -1,4 +1,14 @@
 import { interpretPlayerIntent } from './intent'
+export type NPCScheduleEntry = {
+  startHour: number
+  endHour: number
+  activity: string
+  x: number
+  z: number
+  resting?: boolean
+  goalAligned?: boolean
+}
+
 export type NPCState = {
   id: string
   name: string
@@ -11,6 +21,10 @@ export type NPCState = {
   trust: number
   memories: string[]
   factionId: string
+  needs?: { energy: number }
+  relationships?: Record<string, number>
+  schedule?: NPCScheduleEntry[]
+  goalProgress?: number
 }
 
 export type FactionState = { id: string; name: string; goal: string; standing: number }
@@ -24,13 +38,23 @@ export type Resolution = { accepted: boolean; message: string; prompt: string; s
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
 const changeFactionStanding=(s:GameState,id:string,amount:number)=>{const faction=s.factions.find(f=>f.id===id);if(faction){const previous=faction.standing;faction.standing=Math.max(-5,Math.min(5,faction.standing+amount));if(faction.standing!==previous)recordWorldEvent(s,`Your standing with ${faction.name} is now ${faction.standing>0?"+":""}${faction.standing}.`)}};
 const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
+const changeNpcRelationship=(s:GameState,fromId:string,toId:string,amount:number,memory:string)=>{
+ const npc=s.npcs.find(person=>person.id===fromId)
+ if(!npc)return
+ const previous=npc.relationships?.[toId]??0
+ const next=Math.max(-5,Math.min(5,previous+amount))
+ npc.relationships={...(npc.relationships??{}),[toId]:next}
+ if(!npc.memories.includes(memory))npc.memories.push(memory)
+ const other=s.npcs.find(person=>person.id===toId)
+ recordWorldEvent(s,npc.name+"'s relationship with "+(other?.name??toId)+" changed to "+next+".")
+};
 const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk"},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road"},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers"}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
@@ -85,6 +109,7 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,"Derren is too far away. Find the keeper near the quarry entrance and approach him.")
   if(/threaten|lie to|intimidate/.test(t)){npc.trust=Math.max(-3,npc.trust-2);changeFactionStanding(s,"quarry-keepers",-2);npc.mood="hostile";npc.memories.push(`${s.player.name} threatened him on day ${s.day}.`);recordWorldEvent(s,`${s.player.name} threatened Derren at the quarry.`);return {accepted:true,message:"Derren plants his boots in the gravel. “You don't want trouble in this place. The stones make enough of it on their own.”",prompt:"The keeper's hand rests on the haft of his tool. What do you do?",state:s};}
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);return {accepted:true,message:"Derren lets out a slow breath. “Fine. We keep this practical from here on.”",prompt:"What do you need to know about the quarry?",state:s};}
+  if(/mara|traveler/.test(t)&&s.flags.includes("mara_helped")){changeNpcRelationship(s,"derren-holt","mara-venn",1,"Learned that Mara is searching for her missing brother Tomas.");return {accepted:true,message:"Derren's expression softens a fraction. “Mara's been on that road every day. Tomas shouldn't have gone below alone. If you see her, tell her the quarry keeper hasn't forgotten.”",prompt:"Derren has begun to see Mara's search differently. What do you ask him?",state:s};}
   if(/winch|mechanism|lower passage/.test(t)&&npc.trust<0)return reject(s,"Derren won't explain the winch after the way you treated him. Apologize or earn back his trust.")
   if(/winch|mechanism|lower passage/.test(t)){add(s,"derren_winch_hint");recordWorldEvent(s,"Derren explained how the old winch opens the lower passage.");return {accepted:true,message:"“The winch is on the north wall. The lower gear is jammed with stone. Clear it, brace the wheel, then turn slowly. Don't stand beneath the slab.”",prompt:"You know how to operate the winch. What do you do?",state:s};}
   if(/tomas|brother|scarf/.test(t)){add(s,"derren_tomas_clue");if(!npc.memories.includes("saw_tomas"))npc.memories.push("Saw a traveler wearing a blue scarf enter the lower passage.");recordWorldEvent(s,"Derren confirmed that Tomas entered the quarry's lower passage.");return {accepted:true,message:"Derren nods toward the broken pillars. “A young man came through wearing a blue scarf. Asked about the lights. Went down into the lower passage. I heard stone grind shut after him.”",prompt:"The lower passage is blocked by something heavy. What do you investigate?",state:s};}
@@ -144,6 +169,7 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);return {accepted:true,message:"Mara studies you, then gives a small nod. “All right. We can start again. Just don't make me regret it.”",prompt:"What do you want to ask Mara?",state:s};}
   if(/threaten|lie to|steal from|attack/.test(t)){npc.trust=Math.max(-3,npc.trust-2);changeFactionStanding(s,"roadfolk",-2);npc.mood="hostile";npc.memories.push(`Felt threatened by ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"Mara steps back, one hand closing around the lantern handle. “Careful. I don't know you, and I don't owe you anything.”",prompt:"Mara watches your hands. How do you respond?",state:s};}
   if(/help|offer|look for|find him|search for/.test(t)){npc.trust=Math.min(5,npc.trust+2);changeFactionStanding(s,"roadfolk",1);npc.mood="hopeful";npc.memories.push(`${s.player.name} offered to help find her brother.`);add(s,"mara_helped");recordWorldEvent(s,`${s.player.name} offered to help Mara find Tomas.`);return {accepted:true,message:"Mara's expression softens, though the worry doesn't leave her eyes. “Then start at the old quarry. He was following a line of strange lights when he vanished. If you find his blue scarf, bring it back to me.”",prompt:"The old quarry lies beyond the pine ridge. What preparations do you make before heading there?",state:s};}
+  if(/derren|keeper/.test(t)&&s.flags.includes("derren_tomas_clue")){changeNpcRelationship(s,"mara-venn","derren-holt",1,"Learned that Derren confirmed Tomas entered the lower passage.");return {accepted:true,message:"Mara looks toward the quarry ridge. “Derren told you what he saw? He can be difficult, but he watches that place more closely than anyone. If he says Tomas went below, I believe him.”",prompt:"Mara's opinion of Derren has warmed. What do you do next?",state:s};}
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)&&npc.trust<0)return reject(s,"Mara doesn't trust you enough to share more about Tomas. You may need to make amends.")
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");if(!npc.memories.includes("shared_quarry_lead")){npc.memories.push("Told the player about the old quarry and the blue scarf.");recordWorldEvent(s,"Mara revealed that her brother Tomas vanished near the old quarry.");}return {accepted:true,message:"“His name is Tomas. He was last seen near the old quarry, chasing strange lights between the stones. He wore a blue scarf. That's all I know.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
   if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines.” She studies you for a moment, weighing whether to trust you.",prompt:"What do you say or ask Mara?",state:s};}
@@ -178,30 +204,30 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
     return { day: Math.floor(totalMinutes / 1440) + 1, time: `${hours}:${mins}`, hour: Math.floor(minuteOfDay / 60) }
   }
 
-  const applySchedules = (hour: number) => {
+  const applySchedules = (hour: number, advanceNeeds = false) => {
     next.npcs = (next.npcs ?? []).map(npc => {
-      if (npc.id === 'derren-holt') {
-        const resting = hour >= 21 || hour < 6
-        const activity = resting ? 'resting in the watch hut' : hour < 18 ? 'checking the quarry stones' : 'watching the quarry entrance'
-        const position = resting ? { x: -4.5, z: -1.5 } : hour < 18 ? { x: -2.8, z: -6.5 } : { x: -4, z: -3.2 }
-        return { ...npc, activity, ...position }
+      const scheduled = npc.schedule?.find(entry => hour >= entry.startHour && hour < entry.endHour)
+      if (!scheduled) return npc
+
+      const energy = npc.needs?.energy ?? 100
+      const restEntry = npc.schedule?.find(entry => entry.resting)
+      const shouldRecover = Boolean(advanceNeeds && npc.needs && energy <= 18 && !scheduled.resting && restEntry)
+      const chosen = shouldRecover && restEntry ? restEntry : scheduled
+      const updatedEnergy = npc.needs
+        ? Math.max(0, Math.min(100, energy + (chosen.resting ? 14 : -4)))
+        : undefined
+      const goalProgress = npc.goalProgress === undefined
+        ? undefined
+        : Math.max(0, Math.min(100, npc.goalProgress + (chosen.goalAligned ? 1 : 0)))
+
+      return {
+        ...npc,
+        activity: chosen.activity,
+        x: chosen.x,
+        z: chosen.z,
+        ...(npc.needs ? { needs: { ...npc.needs, energy: updatedEnergy ?? energy } } : {}),
+        ...(goalProgress === undefined ? {} : { goalProgress }),
       }
-      if (npc.id !== 'mara-venn') return npc
-      const activity = hour >= 21 || hour < 6
-        ? 'sleeping beneath the pines'
-        : hour < 12
-          ? 'searching the roadside'
-          : hour < 18
-            ? 'trading news at the crossroads'
-            : 'watching the road'
-      const position = hour >= 21 || hour < 6
-        ? { x: 0.5, z: -8.7 }
-        : hour < 12
-          ? { x: -1.2, z: -6.5 }
-          : hour < 18
-            ? { x: 3.2, z: -5.5 }
-            : { x: 1.5, z: -7.2 }
-      return { ...npc, activity, ...position }
     })
   }
 
@@ -210,7 +236,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   for (let hourMark = Math.floor(startMinutes / 60) + 1; hourMark <= Math.floor(endMinutes / 60); hourMark++) {
     const stamp = clockAt(hourMark * 60)
     const before = new Map((next.npcs ?? []).map(npc => [npc.id, npc.activity]))
-    applySchedules(stamp.hour)
+    applySchedules(stamp.hour, true)
     for (const npc of next.npcs) {
       if (before.get(npc.id) !== npc.activity) {
         next.events.unshift({
