@@ -56,3 +56,19 @@
   .camera-pip span{font-size:5px;padding:3px 1px 1px}
   .camera-hud{bottom:7px;left:6px;padding:4px 5px;font-size:5px}
 }
+
+
+/* Living resident panel: visible proof that NPCs have schedules, goals, and needs. */
+.npc-frame{margin-top:14px;padding:12px 16px;background:#151a28}
+.npc-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.npc-grid article{min-width:0;padding:10px;border:1px solid #454158;background:rgba(9,13,24,.42)}
+.npc-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.npc-heading b{font:8px 'Press Start 2P';line-height:1.7;color:#e1d4c1}
+.npc-heading span{font-size:16px;color:#b7c99d;text-transform:uppercase}
+.npc-grid article p{margin:7px 0;color:#e4d9c9;font-size:19px;text-transform:capitalize}
+.npc-grid article small{display:block;color:#8f879b;font-size:15px;line-height:1.15}
+.npc-energy{display:grid;grid-template-columns:1fr auto;gap:5px;margin-top:9px;color:#9fbd89;font:7px 'Press Start 2P'}
+.npc-energy b{color:#d6cabb}
+.npc-energy i{grid-column:1/-1;display:block;height:5px;background:#292b3d;border:1px solid #4d4960}
+.npc-energy em{display:block;height:100%;background:#8eaa76}
+@media(max-width:620px){.npc-grid{grid-template-columns:1fr}.npc-grid article{padding:8px}.npc-heading b{font-size:7px}}
