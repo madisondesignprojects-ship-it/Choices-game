@@ -147,7 +147,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
 }
 
 
-export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { player?: Partial<GameState['player'] }): GameState {
+export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { player?: Partial<GameState['player']> }): GameState {
   const base = createWorld(
     saved.player?.name ?? 'Wanderer',
     saved.player?.background ?? 'Wanderer',
