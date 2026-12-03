@@ -96,3 +96,15 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 - [x] Add automated tests for NPC proximity, schedule, and movement.
 
 Next simulation work: multiple NPCs, causal events, relationships between NPCs, and off-screen simulation that remains consistent when the player is elsewhere.
+
+
+## Emergent character story slice (2026-12-02)
+
+- [x] Mara's location changes with the in-world time of day.
+- [x] Her schedule affects both her activity and her physical position in the 3D scene.
+- [x] Her conversations require proximity and persist trust and memories.
+- [x] Dialogue branches based on player intent: ask about her brother, offer help, or threaten her.
+- [x] An optional lead and commitment appear in the field journal.
+- [x] Automated tests cover the NPC conversation and lead flow.
+
+The next narrative milestone is generalizing this from one hand-authored NPC to reusable data-driven NPCs and world events.
