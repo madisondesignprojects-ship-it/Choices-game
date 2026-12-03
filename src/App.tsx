@@ -118,15 +118,21 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       frame++
       const pos=playerPositionRef.current
       const hour=Number(worldTimeRef.current.slice(0,2))
-      const night=hour>=21||hour<5, twilight=!night&&(hour<7||hour>=18)
+      const night=hour>=21||hour<5, twilight=!night&&(hour<7||hour>=20)
       const underground=sceneName==='lower-passage'||sceneName==='deep-chamber'
       const quarry=sceneName==='quarry'
       const road=sceneName==='road'
       const sky=underground?'#263c50':night?'#6e9bb1':twilight?'#e3b978':quarry?'#b8b0a0':'#82b8d0'
       rect(0,0,W,H,sky)
       if(!underground){
-        for(let i=0;i<36;i++){const x=(i*73+19)%W,y=(i*29+7)%75;if(night||twilight)rect(x,y, i%5===0?2:1,1,'#e4d2b2')}
-        if(twilight){rect(244,27,15,15,'#e8c18d');rect(247,24,9,3,'#f5d7a5')}
+        for(let i=0;i<36;i++){const x=(i*73+19)%W,y=(i*29+7)%75;if(night)rect(x,y, i%5===0?2:1,1,'#e4d2b2')}
+        if(night||twilight){rect(244,27,15,15,'#e8c18d');rect(247,24,9,3,'#f5d7a5')}
+        else {
+          // A clear daytime sky, blocky clouds and a warm sun keep the frontier bright.
+          rect(244,25,13,13,'#fff0b3');rect(248,22,6,3,'#fff7d5')
+          rect(32,28,24,3,'#e8f2e5');rect(38,24,15,4,'#f8f6e8');rect(42,31,17,2,'#dce9dc')
+          rect(180,44,21,3,'#e8f2e5');rect(185,40,13,4,'#fff8e8');rect(192,47,13,2,'#dce9dc')
+        }
         poly([[0,90],[35,50],[59,75],[91,38],[120,75],[155,45],[185,76],[218,43],[251,73],[286,46],[320,80],[320,180],[0,180]],quarry?'#56525a':'#66859a')
         poly([[0,108],[40,75],[69,95],[102,65],[134,103],[170,72],[202,106],[241,70],[278,101],[320,76],[320,180],[0,180]],quarry?'#69636a':'#729b62')
       } else {
