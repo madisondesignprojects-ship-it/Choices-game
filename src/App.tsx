@@ -226,7 +226,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       rect(0,0,W,3,'#161a29');rect(0,H-3,W,3,'#161a29')
       if(underground)text(sceneName==='lower-passage'?'THE LOWER PASSAGE':'THE DEEP CHAMBER',160,16,'#a9c8e6')
       else text(quarry?'THE OLD QUARRY':road?'THE NORTH ROAD':'THE WOODLAND CLEARING',160,16,'#ead6b6')
-      if(interactive)text('WASD / ARROWS TO MOVE',160,171,'#e8d9bd')
+      if(interactive)text('WASD / TAP TO MOVE',160,171,'#e8d9bd')
     }
     const move=(dx:number,dz:number)=>{const next={x:clamp(playerPositionRef.current.x+dx,-18,18),z:clamp(playerPositionRef.current.z+dz,-18,18)};playerPositionRef.current=next;onPositionChange?.(next.x,next.z);draw()}
     movePlayerRef.current=move
@@ -253,15 +253,60 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     return ()=>{disposed=true;cancelAnimationFrame(raf);window.removeEventListener('keydown',onKeyDown);canvas.removeEventListener('pointerdown',onPointer);movePlayerRef.current=()=>{}}
   },[sceneName,interactive,onPositionChange])
 
-  return <div className="viewport">
-    <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Hand-drawn 2D SNES-style pixel-art fantasy world" />
-    <div className="camera-hud"><span>2D WORLD VIEW</span><span>{interactive?'PLAYER CONTROL':'SCENE VIEW'}</span></div>
-    {interactive && <div className="movement-pad" aria-label="Movement controls">
-      <button type="button" aria-label="Move forward" onClick={() => movePlayerRef.current(0, -0.65)}>▲</button>
-      <div><button type="button" aria-label="Move left" onClick={() => movePlayerRef.current(-0.65, 0)}>◀</button><button type="button" aria-label="Move backward" onClick={() => movePlayerRef.current(0, 0.65)}>▼</button><button type="button" aria-label="Move right" onClick={() => movePlayerRef.current(0.65, 0)}>▶</button></div>
-    </div>}
+  return <div className="viewport camera-composite">
+    <FirstPersonView sceneName={sceneName} worldTime={worldTime}/>
+    <div className="cinematic-panel">
+      <canvas className="main-world-canvas" ref={canvasRef} width={320} height={180} aria-label="Rotating cinematic 2D pixel-art world view" />
+      <div className="camera-hud"><span>CINEMATIC WORLD VIEW</span><span>{interactive?'LIVE CAMERA':'SCENE VIEW'}</span></div>
+    </div>
   </div>
 }
+function FirstPersonView({ sceneName, worldTime }: { sceneName: string; worldTime: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas=ref.current,ctx=canvas?.getContext('2d')
+    if(!canvas||!ctx)return
+    const W=160,H=180
+    const r=(x:number,y:number,w:number,h:number,color:string)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+    const p=(pts:number[][],color:string)=>{ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();ctx.fill()}
+    const underground=sceneName==='lower-passage'||sceneName==='deep-chamber'
+    const quarry=sceneName==='quarry'
+    const hour=Number(worldTime.slice(0,2))
+    const night=hour>=21||hour<5
+    const sky=underground?'#283343':night?'#536f83':quarry?'#a6a095':'#82b8d0'
+    r(0,0,W,H,sky)
+    if(!underground){
+      r(113,20,14,14,night?'#e5d4b2':'#fff0b2')
+      p([[0,83],[24,46],[42,68],[67,34],[92,72],[119,43],[143,73],[160,55],[160,120],[0,120]],quarry?'#66636a':'#6d8994')
+      p([[0,100],[35,74],[63,95],[93,69],[126,97],[160,77],[160,125],[0,125]],quarry?'#827b75':'#6e995d')
+      p([[0,117],[160,117],[160,180],[0,180]],quarry?'#92816a':'#6b984e')
+      // A first-person path narrows toward the horizon, with nearby grass and verge detail.
+      p([[61,180],[99,180],[88,117],[79,94],[74,94],[68,117]],'#a58a62')
+      p([[68,180],[92,180],[84,119],[78,101],[76,101],[73,119]],'#c5a777')
+      // Close tree trunks and canopy frame the view like a walkable woodland trail.
+      for(const [x,y,s] of [[8,105,1],[143,96,.9],[35,87,.55],[124,84,.6]] as number[][]){
+        r(x-3*s,y-22*s,6*s,25*s,'#65482f')
+        r(x-15*s,y-37*s,30*s,20*s,'#214b38')
+        r(x-11*s,y-47*s,22*s,14*s,'#397044')
+        r(x-7*s,y-50*s,13*s,7*s,'#5c8a4d')
+      }
+      // The abandoned shack sits ahead-left in the clearing.
+      if(!quarry){p([[15,104],[34,88],[55,104],[52,126],[18,126]],'#a77b52');p([[11,104],[35,83],[59,104],[52,108],[35,91],[17,110]],'#754638');r(30,110,8,16,'#49382d')}
+      for(let i=0;i<40;i++){const x=(i*37+11)%W,y=124+(i*19)%54;r(x,y,1+(i%2),2,i%3?'#88ad59':'#d0c477')}
+    } else {
+      p([[0,0],[25,0],[44,35],[64,23],[82,52],[108,24],[134,43],[160,16],[160,180],[0,180]],'#202a39')
+      p([[0,112],[160,112],[160,180],[0,180]],'#535963')
+      p([[53,180],[107,180],[92,112],[68,112]],'#303747')
+      p([[61,112],[99,112],[88,93],[72,93]],'#416b91')
+      r(75,87,10,20,'#a5d5f1')
+    }
+    // Pixel-art vignette and restrained first-person frame marks.
+    r(0,0,W,4,'#20202b');r(0,H-4,W,4,'#20202b')
+    r(0,0,5,H,'#20202b');r(W-5,0,5,H,'#20202b')
+  },[sceneName,worldTime])
+  return <div className="first-person-panel"><div className="camera-label">FIRST PERSON</div><canvas ref={ref} width={160} height={180} aria-label="First-person view along the current path"/></div>
+}
+
 function Portrait() { return <div className="portrait"><i/><i/><i/></div> }
 
 export default function App() {
