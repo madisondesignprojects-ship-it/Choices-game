@@ -3,7 +3,6 @@ import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
-const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
 
 function TitleArt() {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -79,20 +78,41 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     }
     const drawPerson = (x:number,y:number,kind:'player'|'mara'|'keeper'|'bramble') => {
       if(kind==='bramble'){
-        // Old Bramble is a sentient shrub, not a human-shaped NPC.
-        rect(x-2,y-2,4,9,'#684b32');rect(x-10,y-13,20,13,'#28563a');rect(x-7,y-20,14,10,'#3d7446');rect(x-3,y-25,7,8,'#65914f');
-        rect(x-7,y-12,4,3,'#a1b96a');rect(x+3,y-17,4,3,'#8fb35c');rect(x-3,y-9,2,2,'#f3d88a');rect(x+3,y-9,2,2,'#f3d88a');
+        // Old Bramble is an animated hedge: layered leaf clusters, twig legs and bright eyes.
+        rect(x-9,y+2,18,3,'#4b5438');rect(x-2,y-1,4,8,'#684b32')
+        rect(x-10,y-12,20,13,'#1f4d36');rect(x-13,y-8,7,8,'#285b3b');rect(x+7,y-9,7,9,'#285b3b')
+        rect(x-8,y-19,16,10,'#347044');rect(x-5,y-25,11,8,'#54864b')
+        rect(x-8,y-14,5,3,'#82a958');rect(x+4,y-20,5,3,'#8eaf5b');rect(x-3,y-10,2,2,'#f3d88a');rect(x+3,y-10,2,2,'#f3d88a')
         return
       }
       const bob=Math.sin(frame*(kind==='player'?0.22:0.12)+(kind==='mara'?1:0))*1.2
       const py=y+bob
-      rect(x-4,py+7,3,5,'#292b36');rect(x+1,py+7,3,5,'#292b36')
-      rect(x-5,py-2,10,11,kind==='player'?'#344e65':kind==='mara'?'#68536d':'#713d43')
-      rect(x-6,py,3,7,kind==='mara'?'#51445b':'#293d50');rect(x+3,py,3,7,kind==='mara'?'#51445b':'#49383c')
-      rect(x-4,py-9,8,8,'#c99b7b');rect(x-5,py-11,10,4,kind==='keeper'?'#7c8290':'#3c3542')
-      rect(x-3,py-6,2,1,'#252b35');rect(x+2,py-6,2,1,'#252b35')
-      if(kind==='player'){rect(x+6,py+1,2,7,'#d59a55');rect(x+5,py-1,4,4,'#f5d18e')}
-      if(kind==='mara'){rect(x+6,py+1,2,7,'#b47a4d');rect(x+5,py-1,4,4,'#f4c978')}
+      const tunic=kind==='player'?'#355c78':kind==='mara'?'#76516d':'#8b493b'
+      const shadow='#2b302d',outline='#332e32'
+      // Ground shadow and boots establish a shared foot plane for every character.
+      poly([[x-7,py+11],[x,py+8],[x+8,py+11],[x,py+14]],'#45513c')
+      rect(x-5,py+7,4,5,shadow);rect(x+1,py+7,4,5,shadow)
+      rect(x-6,py-3,12,12,outline);rect(x-5,py-2,10,10,tunic)
+      rect(x-5,py+2,3,6,kind==='mara'?'#573c59':kind==='keeper'?'#63362f':'#29475f')
+      rect(x+2,py-1,3,7,kind==='mara'?'#9a6d83':kind==='keeper'?'#b0644b':'#527e91')
+      rect(x-4,py+6,8,2,'#b18a56');rect(x-1,py+5,2,3,'#e0bf78')
+      // Arms, neck, face and a hood/helmet silhouette.
+      rect(x-8,py-1,3,8,outline);rect(x+5,py-1,3,8,outline)
+      rect(x-7,py,2,6,kind==='mara'?'#76516d':kind==='keeper'?'#8b493b':'#355c78')
+      rect(x+6,py,2,6,kind==='mara'?'#76516d':kind==='keeper'?'#8b493b':'#355c78')
+      rect(x-4,py-12,8,9,'#c99b7b');rect(x-5,py-14,10,5,kind==='keeper'?'#777d82':kind==='mara'?'#493748':'#514238')
+      rect(x-5,py-10,2,5,'#9d705e');rect(x+3,py-10,2,5,'#9d705e')
+      rect(x-3,py-8,2,1,'#252b35');rect(x+2,py-8,2,1,'#252b35')
+      if(kind==='player'){
+        rect(x+7,py+1,2,8,'#725039');rect(x+6,py-1,4,4,'#e3bd75');rect(x+7,py-5,2,5,'#b7c4c4')
+      }
+      if(kind==='mara'){
+        rect(x+7,py+1,2,8,'#76513b');rect(x+6,py-1,4,4,'#e8c77d')
+        rect(x-6,py-13,12,2,'#493748');rect(x-7,py-8,2,8,'#493748')
+      }
+      if(kind==='keeper'){
+        rect(x-6,py-15,12,3,'#7d8588');rect(x-4,py-18,8,4,'#626d75');rect(x-2,py-13,4,2,'#b1a18b')
+      }
     }
     const draw = () => {
       frame++
