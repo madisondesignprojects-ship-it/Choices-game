@@ -2,21 +2,28 @@ import { useEffect, useRef } from 'react'
 import type { GameState } from './engine'
 
 /**
- * The diorama renderer. One canvas, one composed shot per location.
+ * The three simulation viewports. All of them draw ONLY what the engine
+ * state places in the world — same actors, same props, same clock.
  *
- * Rules it lives by (see docs/octopath-overhaul-design.md):
- *  - internal resolution is fixed at 480x270 and the canvas is displayed at
- *    the largest INTEGER scale that fits — pixels are never stretched;
- *  - three depth layers (backdrop / midground / blurred foreground) with
- *    gentle parallax — the HD-2D tilt-shift grammar;
- *  - the camera rests. Actors stand at their engine positions and walk
- *    (interpolated) when the engine moves them. Nothing drifts on its own;
- *  - light comes from the engine clock: dawn / day / dusk / night grading,
- *    lantern pools at night, the quarry lights as soft glows.
+ *  - SceneView (main): the composed third-person diorama. The camera rests;
+ *    actors stand at their engine positions.
+ *  - SceneView (cine): the same diorama under a slow cinematic orbit — a
+ *    gentle parallax sweep + scale breathing over the true scene. It eases
+ *    to a stop when a fight is active or an overlay is open.
+ *  - FirstPersonView: what the character sees, projected from the player's
+ *    engine position and facing (facing is renderer view-state derived from
+ *    the player's real movement; it is never written to the save).
+ *
+ * Every canvas has a fixed internal resolution and is displayed at the
+ * largest INTEGER scale that fits its box, letterboxed. Pixels are never
+ * stretched — fractional/non-uniform scaling was the old build's distortion
+ * bug and it does not come back.
  */
 
 export const VIEW_W = 480
 export const VIEW_H = 270
+export const SIDE_W = 264
+export const SIDE_H = 270
 
 const NPC_SCENES: Record<string, string[]> = {
   'mara-venn': ['clearing', 'road'],
@@ -97,36 +104,34 @@ const poly = (ctx: Ctx, pts: number[][], c: string) => {
   pts.slice(1).forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fill()
 }
 
-/* ---- projection ---------------------------------------------------------
- * Engine space: x east, z south (larger z = nearer the viewer). The camera
- * follows the player only part-way, so the frame breathes instead of locking.
- */
-const footY = (z: number) => 186 + (z + 2) * 6.4
-const projX = (x: number, camX: number, par: number) => VIEW_W / 2 + (x - camX * par) * 27
+/* ---- shared set dressing (single source of truth for both third-person
+ *      and first-person views — if it isn't listed here, it isn't drawn) -- */
+const TREES: Array<[number, number, number]> = [[-9, -6, 1.1], [-7, 1, 1.25], [8.5, -7, 1.05], [10, 0, 1.3], [-11, -2, 0.95], [6.5, 3.5, 1.15], [-6, -9.5, 0.9], [11.5, -4, 1.0]]
+const PILLARS: Array<[number, number, number, boolean]> = [[-7.5, -8.5, 52, true], [-3.5, -9.5, 66, false], [1.5, -9, 44, true], [6, -9.5, 58, false], [9.5, -8, 38, true]]
+const SHACK_POS: [number, number] = [-4.1, -1.8]
+const WINCH_POS: [number, number] = [-2.8, -2.5]
+const SCARF_POS: [number, number] = [1.4, -3.5]
+const DOG_POS: [number, number] = [3.4, -5.2]
+const DOOR_POS: [number, number] = [0, -10]
+const ALTAR_POS: [number, number] = [0, -5]
 
 function drawPerson(ctx: Ctx, x: number, foot: number, opts: {
   tunic: string; trim: string; skin: string; hair: string; bob: number; walk: number; lantern?: boolean; cap?: boolean
 }) {
-  const s = 1 // sprites are drawn at native pixel size; depth lives in placement, not scaling
   const y = foot + opts.bob
-  // soft ground shadow
   ctx.fillStyle = 'rgba(10,14,10,0.28)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 8, 2.4, 0, 0, Math.PI * 2); ctx.fill()
   const legSwing = opts.walk > 0 ? Math.round(Math.sin(opts.walk) * 2) : 0
-  // legs / boots
-  rect(ctx, x - 4, y - 7, 3, 6 + Math.max(0, legSwing) * 0, '#3a3230')
   rect(ctx, x - 4, y - 7 + Math.max(0, legSwing), 3, 7 - Math.max(0, legSwing), '#4a3f36')
   rect(ctx, x + 1, y - 7 + Math.max(0, -legSwing), 3, 7 - Math.max(0, -legSwing), '#4a3f36')
   rect(ctx, x - 4, y - 1 + Math.max(0, legSwing), 4, 2, '#2c2521')
   rect(ctx, x + 0, y - 1 + Math.max(0, -legSwing), 4, 2, '#2c2521')
-  // tunic + belt + arms
-  rect(ctx, x - 5 * s, y - 19, 10, 13, opts.tunic)
+  rect(ctx, x - 5, y - 19, 10, 13, opts.tunic)
   rect(ctx, x - 5, y - 9, 10, 2, opts.trim)
   rect(ctx, x - 7, y - 18, 2, 9, opts.tunic)
   rect(ctx, x + 5, y - 18, 2, 9, opts.tunic)
   rect(ctx, x - 7, y - 10, 2, 2, opts.skin)
   rect(ctx, x + 5, y - 10, 2, 2, opts.skin)
-  // head + hair/cap
   rect(ctx, x - 3, y - 26, 7, 7, opts.skin)
   if (opts.cap) { rect(ctx, x - 4, y - 28, 9, 3, opts.hair); rect(ctx, x - 4, y - 26, 9, 1, opts.hair) }
   else { rect(ctx, x - 3, y - 28, 7, 3, opts.hair); rect(ctx, x - 3, y - 25, 1, 4, opts.hair); rect(ctx, x + 3, y - 25, 1, 4, opts.hair) }
@@ -180,7 +185,7 @@ function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
   poly(ctx, [[x - 23, foot - 25], [x, foot - 38], [x + 23, foot - 25], [x + 17, foot - 22], [x, foot - 32], [x - 17, foot - 22]], '#7a4a38')
   rect(ctx, x - 5, foot - 17, 10, 17, '#453325')
   rect(ctx, x + 10, foot - 19, 8, 7, night ? '#ffca7a' : '#5d7a80')
-  rect(ctx, x + 20, foot - 34, 3, 12, '#6e5136') // broken beam
+  rect(ctx, x + 20, foot - 34, 3, 12, '#6e5136')
 }
 
 function drawWinch(ctx: Ctx, x: number, foot: number) {
@@ -199,38 +204,84 @@ function drawPillar(ctx: Ctx, x: number, foot: number, h: number, broken: boolea
   rect(ctx, x - 8, foot - 2, 16, 2, '#6b6359')
 }
 
+function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean) {
+  rect(ctx, x - 15, foot - 52, 30, 52, open ? '#2c3e57' : '#4c5462')
+  rect(ctx, x - 15, foot - 52, 30, 3, '#39424f')
+  rect(ctx, x - 2, foot - 34, 4, 4, '#7fb2e8')
+  rect(ctx, x - 11, foot - 44, 2, 20, '#39424f'); rect(ctx, x + 9, foot - 44, 2, 20, '#39424f')
+}
+
+function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean) {
+  rect(ctx, x - 16, foot - 12, 32, 12, '#5d5d6a')
+  rect(ctx, x - 20, foot - 15, 40, 4, '#6d6d7a')
+  rect(ctx, x - 10, foot - 20, 20, 5, '#55555f')
+  if (tablet) { rect(ctx, x - 4, foot - 24, 8, 4, '#8fa8c8'); rect(ctx, x - 2, foot - 25, 4, 1, '#c8d8ee') }
+}
+
 type Actor = {
   id: string; kind: 'player' | 'mara' | 'derren' | 'bramble' | 'dog'
   x: number; z: number; name?: string; alive: boolean
 }
 
+/** Every actor the engine places in the current scene — shared by all views. */
+function collectActors(w: GameState): Actor[] {
+  const actors: Actor[] = []
+  for (const npc of w.npcs) {
+    if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
+    actors.push({
+      id: npc.id, kind: npc.id === 'mara-venn' ? 'mara' : npc.id === 'derren-holt' ? 'derren' : 'bramble',
+      x: npc.x, z: npc.z, name: npc.name, alive: npc.alive !== false,
+    })
+  }
+  const dog = (w.creatures ?? []).find(c => c.id === 'quarry-dog')
+  if (w.scene === 'quarry' && dog?.alive) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
+  if (w.combat) for (const opp of w.combat.opponents) {
+    if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? 'dog' : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
+  }
+  actors.push({ id: 'player', kind: 'player', x: w.player.x, z: w.player.z, alive: true })
+  return actors
+}
+
 type RenderActor = { x: number; z: number; walk: number; moving: boolean }
 
-export default function SceneView({ world, interactive = false }: { world: GameState; interactive?: boolean }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
-  const worldRef = useRef(world)
-  worldRef.current = world
-  const actorsRef = useRef<Map<string, RenderActor>>(new Map())
-  const fadeRef = useRef(1)
-  const sceneRef = useRef(world.scene)
-  const camRef = useRef({ x: world.player.x })
-
-  /* Integer-scale the canvas to its frame. */
+/** Integer-scale a canvas inside its wrapper — the anti-distortion rule. */
+function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number) {
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current
     if (!wrap || !canvas) return
     const fit = () => {
       const r = wrap.getBoundingClientRect()
-      const scale = Math.max(1, Math.floor(Math.min(r.width / VIEW_W, r.height / VIEW_H)))
-      canvas.style.width = `${VIEW_W * scale}px`
-      canvas.style.height = `${VIEW_H * scale}px`
+      const scale = Math.max(1, Math.floor(Math.min(r.width / W, r.height / H)))
+      canvas.style.width = `${W * scale}px`
+      canvas.style.height = `${H * scale}px`
     }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(wrap)
     return () => ro.disconnect()
-  }, [])
+  }, [wrapRef, canvasRef, W, H])
+}
+
+/* =========================================================================
+ * SceneView — the diorama, as the main view or under the cinematic orbit.
+ * ========================================================================= */
+export default function SceneView({ world, interactive = false, variant = 'main', paused = false, width = VIEW_W, height = VIEW_H }: {
+  world: GameState; interactive?: boolean; variant?: 'main' | 'cine'; paused?: boolean; width?: number; height?: number
+}) {
+  const W = width, H = height
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef(world)
+  worldRef.current = world
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
+  const actorsRef = useRef<Map<string, RenderActor>>(new Map())
+  const fadeRef = useRef(1)
+  const sceneRef = useRef(world.scene)
+  const camRef = useRef({ x: world.player.x })
+  const cineRef = useRef({ phase: 0, vel: 0 })
+
+  useIntegerFit(wrapRef, canvasRef, W, H)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -240,8 +291,13 @@ export default function SceneView({ world, interactive = false }: { world: GameS
     let raf = 0
     let disposed = false
     const fg = document.createElement('canvas')
-    fg.width = VIEW_W; fg.height = VIEW_H
+    fg.width = W; fg.height = H
     const fgCtx = fg.getContext('2d')
+
+    /* projection for this instance's internal resolution */
+    const footY = (z: number) => 186 + (z + 2) * 6.4
+    const projX = (x: number, camX: number, par: number) => W / 2 + (x - camX * par) * 27
+    const X = (v: number) => v * (W / VIEW_W) // backdrop artwork was composed for 480 wide
 
     const draw = (t: number) => {
       const w = worldRef.current
@@ -252,82 +308,77 @@ export default function SceneView({ world, interactive = false }: { world: GameS
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
       if (sceneRef.current !== w.scene) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear() }
       fadeRef.current = Math.max(0, fadeRef.current - 0.018)
+
+      /* cinematic orbit: phase advances only while unpaused, easing in/out */
+      const cine = cineRef.current
+      if (variant === 'cine') {
+        cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03
+        cine.phase += cine.vel * 0.0021
+      } else { cine.vel = 0; cine.phase = 0 }
+      const orbit = variant === 'cine' ? Math.sin(cine.phase) * 2.3 : 0
+      const zoom = variant === 'cine' ? 1 + 0.045 * Math.sin(cine.phase * 0.63 + 1.3) : 1
+
       camRef.current.x += (w.player.x * 0.45 - camRef.current.x) * 0.06
-      const camX = camRef.current.x
+      const camX = camRef.current.x + orbit
       const time = t / 1000
+      const horizon = 118
+
+      ctx.save()
+      if (zoom !== 1) { ctx.translate(W / 2, H * 0.55); ctx.scale(zoom, zoom); ctx.translate(-W / 2, -H * 0.55) }
 
       /* -- backdrop (parallax 0.25) -- */
-      const grad = ctx.createLinearGradient(0, 0, 0, VIEW_H)
+      const grad = ctx.createLinearGradient(0, 0, 0, H)
       grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.55, pal.skyLow); grad.addColorStop(0.56, pal.groundDark); grad.addColorStop(1, pal.groundDark)
-      ctx.fillStyle = grad; ctx.fillRect(0, 0, VIEW_W, VIEW_H)
-      const horizon = 118
+      ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
       if (!interior) {
-        // stars + moon / sun
         if (night) {
           const rnd = seeded(7)
-          for (let i = 0; i < 42; i++) rect(ctx, rnd() * VIEW_W, rnd() * 78, 1, 1, 'rgba(230,225,200,0.7)')
-          rect(ctx, 392, 22, 13, 13, '#e8dfc2'); rect(ctx, 388, 19, 6, 5, '#e8dfc2')
+          for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * 78, 1, 1, 'rgba(230,225,200,0.7)')
+          rect(ctx, W - 88, 22, 13, 13, '#e8dfc2'); rect(ctx, W - 92, 19, 6, 5, '#e8dfc2')
         } else if (phase === 'day') {
-          rect(ctx, 388, 18, 15, 15, '#ffedb5'); rect(ctx, 384, 14, 8, 6, '#fff6d8')
+          rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
           const rnd = seeded(11)
-          for (let i = 0; i < 5; i++) { const cx = rnd() * 420 + 20, cy = 16 + rnd() * 42; rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)') }
+          for (let i = 0; i < 5; i++) { const cx = rnd() * (W - 60) + 20, cy = 16 + rnd() * 42; rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)') }
         } else {
-          rect(ctx, phase === 'dawn' ? 60 : 386, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : 383, 71, 7, 5, '#ffc79a')
+          rect(ctx, phase === 'dawn' ? 60 : W - 94, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, 71, 7, 5, '#ffc79a')
         }
-        // far ridge + treeline
         const off = -camX * 27 * 0.25
-        poly(ctx, [[0, horizon], [60 + off, 66], [128 + off, 92], [196 + off, 58], [268 + off, 90], [338 + off, 64], [408 + off, 94], [480, 72], [480, horizon]], pal.far)
-        poly(ctx, [[0, horizon], [44 + off, 88], [110 + off, 102], [188 + off, 82], [262 + off, 104], [330 + off, 86], [404 + off, 100], [480, 88], [480, horizon]], pal.farSoft)
+        poly(ctx, [[0, horizon], [X(60) + off, 66], [X(128) + off, 92], [X(196) + off, 58], [X(268) + off, 90], [X(338) + off, 64], [X(408) + off, 94], [W, 72], [W, horizon]], pal.far)
+        poly(ctx, [[0, horizon], [X(44) + off, 88], [X(110) + off, 102], [X(188) + off, 82], [X(262) + off, 104], [X(330) + off, 86], [X(404) + off, 100], [W, 88], [W, horizon]], pal.farSoft)
         if (w.scene === 'quarry') {
-          poly(ctx, [[0, horizon], [0, 40], [52, 58], [66, horizon]], '#6b6359')
-          poly(ctx, [[480, horizon], [480, 34], [424, 54], [408, horizon]], '#655d54')
+          poly(ctx, [[0, horizon], [0, 40], [X(52), 58], [X(66), horizon]], '#6b6359')
+          poly(ctx, [[W, horizon], [W, 34], [W - X(56), 54], [W - X(72), horizon]], '#655d54')
         }
       } else {
-        // interior: stone wall, crystal veins, arch of the way back
-        rect(ctx, 0, 0, VIEW_W, horizon + 30, '#202839')
+        rect(ctx, 0, 0, W, horizon + 30, '#202839')
         const rnd = seeded(sceneSeed(w.scene))
-        for (let i = 0; i < 130; i++) rect(ctx, rnd() * VIEW_W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
-        for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * 420, cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
-        poly(ctx, [[196, horizon + 26], [196, 52], [240, 34], [284, 52], [284, horizon + 26]], '#171e2c')
+        for (let i = 0; i < 130; i++) rect(ctx, rnd() * W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
+        for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * (W - 60), cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
+        poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#171e2c')
       }
 
       /* -- midground ground -- */
-      rect(ctx, 0, horizon, VIEW_W, VIEW_H - horizon, pal.ground)
+      rect(ctx, 0, horizon, W, H - horizon, pal.ground)
       {
         const rnd = seeded(sceneSeed(w.scene) + 3)
         for (let i = 0; i < 240; i++) {
-          const gx = rnd() * VIEW_W, gy = horizon + 6 + rnd() * (VIEW_H - horizon - 10)
+          const gx = rnd() * W, gy = horizon + 6 + rnd() * (H - horizon - 10)
           rect(ctx, gx, gy, 2, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
-          poly(ctx, [[236 - camX * 27, VIEW_H], [252 - camX * 27, VIEW_H], [246 - camX * 27, horizon + 6], [240 - camX * 27, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
-          poly(ctx, [[240 - camX * 27, VIEW_H], [247 - camX * 27, VIEW_H], [244 - camX * 27, horizon + 6], [242 - camX * 27, horizon + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          poly(ctx, [[X(236) - camX * 27, H], [X(252) - camX * 27, H], [X(246) - camX * 27, horizon + 6], [X(240) - camX * 27, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+          poly(ctx, [[X(240) - camX * 27, H], [X(247) - camX * 27, H], [X(244) - camX * 27, horizon + 6], [X(242) - camX * 27, horizon + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
         }
         if (w.scene === 'quarry') {
           ctx.fillStyle = 'rgba(30,26,22,0.20)'
-          ctx.beginPath(); ctx.ellipse(240 - camX * 20, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill() // the pit
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
-          ctx.beginPath(); ctx.ellipse(240 - camX * 20, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
         }
       }
 
-      /* -- collect actors -- */
-      const actors: Actor[] = []
-      for (const npc of w.npcs) {
-        if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
-        actors.push({
-          id: npc.id, kind: npc.id === 'mara-venn' ? 'mara' : npc.id === 'derren-holt' ? 'derren' : 'bramble',
-          x: npc.x, z: npc.z, name: npc.name, alive: npc.alive !== false,
-        })
-      }
-      const dog = (w.creatures ?? []).find(c => c.id === 'quarry-dog')
-      if (w.scene === 'quarry' && dog?.alive) actors.push({ id: 'quarry-dog', kind: 'dog', x: 3.4, z: -5.2, name: 'Feral dog', alive: true })
-      if (w.combat) for (const opp of w.combat.opponents) {
-        if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? 'dog' : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
-      }
-      actors.push({ id: 'player', kind: 'player', x: w.player.x, z: w.player.z, alive: true })
-
-      /* interpolate actor render positions */
+      /* -- actors, interpolated toward their engine positions -- */
+      const actors = collectActors(w)
       const rendered = new Map<string, RenderActor>()
       for (const a of actors) {
         const prev = actorsRef.current.get(a.id)
@@ -347,22 +398,19 @@ export default function SceneView({ world, interactive = false }: { world: GameS
       const layers: Drawable[] = []
       const P = (x: number, z: number) => ({ sx: projX(x, camX, 1), fy: footY(z) })
       if (w.scene === 'clearing' || w.scene === 'road') {
-        layers.push({ z: -1.8, draw: () => { const { sx, fy } = P(-4.1, -1.8); drawShack(ctx, sx, fy, night) } })
+        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); drawShack(ctx, sx, fy, night) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
-        const trees: Array<[number, number, number]> = [[-9, -6, 1.1], [-7, 1, 1.25], [8.5, -7, 1.05], [10, 0, 1.3], [-11, -2, 0.95], [6.5, 3.5, 1.15], [-6, -9.5, 0.9], [11.5, -4, 1.0]]
-        for (const [tx, tz, ts] of trees) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); drawTree(ctx, sx, fy, ts, night) } })
+        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); drawTree(ctx, sx, fy, ts, night) } })
         for (let i = 0; i < 8; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); rect(ctx, sx, fy - 3, 1, 3, pal.groundLight); rect(ctx, sx + 2, fy - 2, 1, 2, pal.groundLight) } }) }
       }
       if (w.scene === 'quarry') {
-        const pillars: Array<[number, number, number, boolean]> = [[-7.5, -8.5, 52, true], [-3.5, -9.5, 66, false], [1.5, -9, 44, true], [6, -9.5, 58, false], [9.5, -8, 38, true]]
-        for (const [px, pz, ph, pb] of pillars) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); drawPillar(ctx, sx, fy, ph, pb) } })
-        layers.push({ z: -2.5, draw: () => { const { sx, fy } = P(-2.8, -2.5); drawWinch(ctx, sx, fy) } })
+        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); drawPillar(ctx, sx, fy, ph, pb) } })
+        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); drawWinch(ctx, sx, fy) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
-          layers.push({ z: -3.5, draw: () => { const { sx, fy } = P(1.4, -3.5); rect(ctx, sx - 4, fy - 2, 9, 3, '#3f6ea6'); rect(ctx, sx + 1, fy - 4, 4, 2, '#5484bd') } })
+          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); rect(ctx, sx - 4, fy - 2, 9, 3, '#3f6ea6'); rect(ctx, sx + 1, fy - 4, 4, 2, '#5484bd') } })
         }
-        // the strange lights — soft drifting glows, brighter after dark
         for (let i = 0; i < 3; i++) {
-          const lx = 240 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
+          const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
           const ly = 128 + Math.cos(time * 0.31 + i * 1.7) * 12 + i * 9
           const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, night ? 26 : 15)
           g.addColorStop(0, night ? 'rgba(150,200,255,0.85)' : 'rgba(150,200,255,0.4)')
@@ -372,10 +420,10 @@ export default function SceneView({ world, interactive = false }: { world: GameS
         }
       }
       if (w.scene === 'lower-passage') {
-        layers.push({ z: -10, draw: () => { const { sx, fy } = P(0, -10); rect(ctx, sx - 15, fy - 52, 30, 52, w.flags.includes('stone_door_open') ? '#2c3e57' : '#4c5462'); rect(ctx, sx - 15, fy - 52, 30, 3, '#39424f'); rect(ctx, sx - 2, fy - 34, 4, 4, '#7fb2e8'); rect(ctx, sx - 11, fy - 44, 2, 20, '#39424f'); rect(ctx, sx + 9, fy - 44, 2, 20, '#39424f') } })
+        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open')) } })
       }
       if (w.scene === 'deep-chamber') {
-        layers.push({ z: -5, draw: () => { const { sx, fy } = P(0, -5); rect(ctx, sx - 16, fy - 12, 32, 12, '#5d5d6a'); rect(ctx, sx - 20, fy - 15, 40, 4, '#6d6d7a'); rect(ctx, sx - 10, fy - 20, 20, 5, '#55555f'); if (!w.flags.includes('found_ancient_tablet')) { rect(ctx, sx - 4, fy - 24, 8, 4, '#8fa8c8'); rect(ctx, sx - 2, fy - 25, 4, 1, '#c8d8ee') } } })
+        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet')) } })
       }
 
       for (const a of actors) {
@@ -390,7 +438,6 @@ export default function SceneView({ world, interactive = false }: { world: GameS
             else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: r.walk, lantern: true })
             else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: r.walk, cap: true })
             else drawPerson(ctx, sx, fy, { tunic: '#355c78', trim: '#b18a56', skin: '#c99b7b', hair: '#514238', bob, walk: r.walk })
-            // name labels only for actors near the player — the frame stays quiet
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 33)
@@ -400,17 +447,17 @@ export default function SceneView({ world, interactive = false }: { world: GameS
         })
       }
       layers.sort((a, b) => a.z - b.z).forEach(l => l.draw())
+      ctx.restore()
 
-      /* -- lighting grade -- */
-      if (pal.dark > 0) { ctx.fillStyle = `rgba(10,16,38,${pal.dark})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H) }
-      if (pal.warmAlpha > 0) { ctx.fillStyle = pal.warm; ctx.globalAlpha = pal.warmAlpha; ctx.fillRect(0, 0, VIEW_W, VIEW_H); ctx.globalAlpha = 1 }
+      /* -- lighting grade (full frame, unzoomed) -- */
+      if (pal.dark > 0) { ctx.fillStyle = `rgba(10,16,38,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
+      if (pal.warmAlpha > 0) { ctx.fillStyle = pal.warm; ctx.globalAlpha = pal.warmAlpha; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
       if (interior) {
-        const g = ctx.createRadialGradient(240, 130, 10, 240, 150, 190)
+        const g = ctx.createRadialGradient(W / 2, 130, 10, W / 2, 150, 190)
         g.addColorStop(0, 'rgba(110,160,230,0.10)'); g.addColorStop(1, 'rgba(4,6,12,0.42)')
-        ctx.fillStyle = g; ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
       }
       if (night && !interior) {
-        // warm pools: the player's small light, and Mara's lantern when she is here
         const pool = (sx: number, fy: number, r: number, a: number) => {
           const g = ctx.createRadialGradient(sx, fy - 8, 2, sx, fy - 8, r)
           g.addColorStop(0, `rgba(255,196,110,${a})`); g.addColorStop(1, 'rgba(255,196,110,0)')
@@ -421,21 +468,20 @@ export default function SceneView({ world, interactive = false }: { world: GameS
         const mr = rendered.get('mara-venn')
         if (mr) pool(projX(mr.x, camX, 1), footY(mr.z), 44, 0.26)
       }
-      // vignette — always, gently
-      const v = ctx.createRadialGradient(240, 128, 120, 240, 140, 300)
+      const v = ctx.createRadialGradient(W / 2, H / 2 - 12, 120, W / 2, H / 2, 300)
       v.addColorStop(0, 'rgba(8,8,14,0)'); v.addColorStop(1, 'rgba(8,8,14,0.34)')
-      ctx.fillStyle = v; ctx.fillRect(0, 0, VIEW_W, VIEW_H)
+      ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
 
       /* -- foreground (parallax 1.35, blurred) -- */
       if (fgCtx) {
-        fgCtx.clearRect(0, 0, VIEW_W, VIEW_H)
+        fgCtx.clearRect(0, 0, W, H)
         const rnd = seeded(sceneSeed(w.scene) + 99)
         fgCtx.fillStyle = interior ? '#10141f' : pal.groundDark
         for (let i = 0; i < 26; i++) {
-          const gx = ((rnd() * VIEW_W - camX * 27 * 0.35) % (VIEW_W + 30) + VIEW_W + 30) % (VIEW_W + 30) - 15
+          const gx = ((rnd() * W - camX * 27 * 0.35) % (W + 30) + W + 30) % (W + 30) - 15
           const gh = 8 + rnd() * 16
-          if (interior) { fgCtx.fillRect(gx, VIEW_H - gh - 4, 10 + rnd() * 16, gh + 4) }
-          else { fgCtx.beginPath(); fgCtx.moveTo(gx, VIEW_H); fgCtx.lineTo(gx + 3, VIEW_H - gh); fgCtx.lineTo(gx + 6, VIEW_H); fgCtx.fill() }
+          if (interior) { fgCtx.fillRect(gx, H - gh - 4, 10 + rnd() * 16, gh + 4) }
+          else { fgCtx.beginPath(); fgCtx.moveTo(gx, H); fgCtx.lineTo(gx + 3, H - gh); fgCtx.lineTo(gx + 6, H); fgCtx.fill() }
         }
         try { ctx.filter = 'blur(2px)' } catch { /* older engines: unblurred band is acceptable */ }
         ctx.drawImage(fg, 0, 6)
@@ -443,17 +489,229 @@ export default function SceneView({ world, interactive = false }: { world: GameS
       }
 
       /* -- scene fade -- */
-      if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H) }
+      if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
     }
 
-    const loop = (t: number) => { if (disposed) return; draw(t); if (interactive || true) raf = requestAnimationFrame(loop) }
+    const loop = (t: number) => { if (disposed) return; draw(t); raf = requestAnimationFrame(loop) }
     raf = requestAnimationFrame(loop)
     return () => { disposed = true; cancelAnimationFrame(raf) }
-  }, [interactive])
+  }, [interactive, variant, W, H])
 
   return (
     <div className="scene-wrap" ref={wrapRef}>
-      <canvas ref={canvasRef} width={VIEW_W} height={VIEW_H} className="scene-canvas" aria-label={`${sceneName(world.scene)} — a quiet pixel diorama of where you stand`} />
+      <canvas ref={canvasRef} width={W} height={H} className="scene-canvas" aria-label={`${sceneName(world.scene)} — a quiet pixel diorama of where you stand`} />
+    </div>
+  )
+}
+
+/* =========================================================================
+ * FirstPersonView — what the character sees.
+ *
+ * A true projection from engine state: the player's (x, z) is the camera,
+ * facing is the direction of the player's last real movement (default:
+ * north, into the scene). Everything drawn is placed by the same engine
+ * coordinates the diorama uses — forward distance sets size and height in
+ * frame, lateral offset sets screen x. Nothing is invented: if it is not
+ * in the engine's scene, it is not in this view.
+ * ========================================================================= */
+
+/* Sprites are rendered once to stamps at native size, then stamped at a
+ * depth-honest scale with smoothing off — pixel shapes stay pixel shapes. */
+const stampCache = new Map<string, HTMLCanvasElement>()
+function stamp(key: string, w: number, h: number, draw: (ctx: Ctx) => void): HTMLCanvasElement | null {
+  const hit = stampCache.get(key)
+  if (hit) return hit
+  const c = document.createElement('canvas')
+  c.width = w; c.height = h
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  draw(ctx)
+  stampCache.set(key, c)
+  return c
+}
+
+export function FirstPersonView({ world }: { world: GameState }) {
+  const W = SIDE_W, H = SIDE_H
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const worldRef = useRef(world)
+  worldRef.current = world
+  const facingRef = useRef(0) // radians; 0 = north (-z), + = toward east
+  const lastPosRef = useRef<{ x: number; z: number } | null>(null)
+  const fadeRef = useRef(1)
+  const sceneRef = useRef(world.scene)
+
+  useIntegerFit(wrapRef, canvasRef, W, H)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    ctx.imageSmoothingEnabled = false
+    let raf = 0
+    let disposed = false
+    const horizon = 116
+
+    const draw = (t: number) => {
+      const w = worldRef.current
+      const hour = Number(w.time.slice(0, 2)) || 0
+      const phase = DAY_PHASE(hour)
+      const night = phase === 'night'
+      const pal = palette(w.scene, hour)
+      const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
+      if (sceneRef.current !== w.scene) { sceneRef.current = w.scene; fadeRef.current = 1; lastPosRef.current = null }
+      fadeRef.current = Math.max(0, fadeRef.current - 0.018)
+      const time = t / 1000
+
+      /* facing follows the player's real movement, turning smoothly */
+      const px = w.player.x, pz = w.player.z
+      const last = lastPosRef.current
+      if (last) {
+        const dx = px - last.x, dz = pz - last.z
+        if (Math.hypot(dx, dz) > 0.02) {
+          const target = Math.atan2(dx, -dz)
+          let diff = target - facingRef.current
+          while (diff > Math.PI) diff -= Math.PI * 2
+          while (diff < -Math.PI) diff += Math.PI * 2
+          facingRef.current += diff * 0.12
+          lastPosRef.current = { x: px, z: pz }
+        }
+      } else lastPosRef.current = { x: px, z: pz }
+      const a = facingRef.current
+      const fx = Math.sin(a), fz = -Math.cos(a) // forward
+      const rx = Math.cos(a), rz = Math.sin(a)  // right
+
+      /* project a world point: returns null when behind the eye */
+      const project = (x: number, z: number) => {
+        const dx = x - px, dz = z - pz
+        const fwd = dx * fx + dz * fz
+        if (fwd < 0.35) return null
+        const right = dx * rx + dz * rz
+        return {
+          fwd,
+          sx: W / 2 + (right / fwd) * 132,
+          groundY: horizon + 148 / fwd,
+          scale: Math.min(3.4, Math.max(0.1, 2.7 / fwd)),
+        }
+      }
+
+      /* -- sky / wall -- */
+      const grad = ctx.createLinearGradient(0, 0, 0, H)
+      grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.44, pal.skyLow); grad.addColorStop(0.45, pal.ground); grad.addColorStop(1, pal.groundDark)
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H)
+      if (!interior) {
+        const drift = -a * 46
+        if (night) {
+          const rnd = seeded(7)
+          for (let i = 0; i < 30; i++) rect(ctx, ((rnd() * (W + 90) + drift) % (W + 90) + W + 90) % (W + 90) - 45, rnd() * 70, 1, 1, 'rgba(230,225,200,0.7)')
+          rect(ctx, W / 2 - a * 60 - 7, 20, 13, 13, '#e8dfc2')
+        } else if (phase === 'day') {
+          rect(ctx, W / 2 - a * 60 - 8, 16, 15, 15, '#ffedb5')
+        } else {
+          rect(ctx, W / 2 - a * 60 - 7, 66, 13, 13, '#ffb37a')
+        }
+        poly(ctx, [[0, horizon], [36 + drift, 74], [88 + drift, 94], [140 + drift, 68], [196 + drift, 92], [238 + drift, 76], [W, 96], [W, horizon]], pal.far)
+        poly(ctx, [[0, horizon], [30 + drift, 92], [84 + drift, 100], [150 + drift, 86], [210 + drift, 102], [W, 90], [W, horizon]], pal.farSoft)
+      } else {
+        rect(ctx, 0, 0, W, horizon + 26, '#202839')
+        const rnd = seeded(sceneSeed(w.scene))
+        for (let i = 0; i < 90; i++) rect(ctx, rnd() * W, rnd() * (horizon + 20), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
+        for (let i = 0; i < 6; i++) { const cx = 24 + rnd() * (W - 48), cy = 24 + rnd() * 84; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
+      }
+
+      /* -- ground: perspective bands + world-anchored speckle -- */
+      rect(ctx, 0, horizon, W, H - horizon, pal.ground)
+      ctx.fillStyle = pal.groundDark
+      for (const d of [14, 9, 6, 4, 2.8, 2, 1.4, 1]) {
+        const y = horizon + 148 / d
+        ctx.globalAlpha = 0.25; ctx.fillRect(0, Math.round(y), W, 1); ctx.globalAlpha = 1
+      }
+      {
+        const R = 13
+        for (let gx = Math.floor(px) - R; gx <= Math.floor(px) + R; gx++) {
+          for (let gz = Math.floor(pz) - R; gz <= Math.floor(pz) + R; gz++) {
+            const hsh = seeded((gx * 73856093) ^ (gz * 19349663) ^ sceneSeed(w.scene))()
+            if (hsh < 0.45) continue
+            const p = project(gx + hsh * 0.7, gz + ((hsh * 7) % 1) * 0.7)
+            if (!p || p.sx < -4 || p.sx > W + 4) continue
+            rect(ctx, p.sx, p.groundY - 1, Math.max(1, 3 * p.scale * 0.4), 1, hsh > 0.75 ? pal.groundLight : pal.groundDark)
+          }
+        }
+      }
+
+      /* -- things in the world, far to near -- */
+      type FPItem = { fwd: number; draw: () => void }
+      const items: FPItem[] = []
+      const stampAt = (s: HTMLCanvasElement | null, x: number, z: number, name?: string) => {
+        const p = project(x, z)
+        if (!p || !s) return
+        const dw = s.width * p.scale, dh = s.height * p.scale
+        if (p.sx + dw / 2 < -10 || p.sx - dw / 2 > W + 10) return
+        items.push({
+          fwd: p.fwd, draw: () => {
+            ctx.drawImage(s, Math.round(p.sx - dw / 2), Math.round(p.groundY - dh + 3 * p.scale), Math.round(dw), Math.round(dh))
+            if (name && p.fwd < 3) {
+              ctx.font = '7px monospace'; ctx.textAlign = 'center'
+              ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(name.toUpperCase(), p.sx + 1, p.groundY - dh - 3)
+              ctx.fillStyle = '#f0e6cf'; ctx.fillText(name.toUpperCase(), p.sx, p.groundY - dh - 4)
+            }
+          },
+        })
+      }
+
+      if (w.scene === 'clearing' || w.scene === 'road') {
+        stampAt(stamp(`shack-${night}`, 66, 48, c => drawShack(c, 33, 44, night)), SHACK_POS[0], SHACK_POS[1])
+        for (const [tx, tz, ts] of TREES) stampAt(stamp(`tree-${night}-${ts}`, 48, 62, c => drawTree(c, 24, 58, ts, night)), tx, tz)
+      }
+      if (w.scene === 'quarry') {
+        for (const [pxx, pzz, ph, pb] of PILLARS) stampAt(stamp(`pillar-${ph}-${pb}`, 30, ph + 10, c => drawPillar(c, 14, ph + 6, ph, pb)), pxx, pzz)
+        stampAt(stamp('winch', 30, 32, c => drawWinch(c, 15, 28)), WINCH_POS[0], WINCH_POS[1])
+        if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
+          const p = project(SCARF_POS[0], SCARF_POS[1])
+          if (p) items.push({ fwd: p.fwd, draw: () => { rect(ctx, p.sx - 4 * p.scale, p.groundY - 2 * p.scale, 9 * p.scale, 3 * p.scale, '#3f6ea6'); rect(ctx, p.sx + 1 * p.scale, p.groundY - 4 * p.scale, 4 * p.scale, 2 * p.scale, '#5484bd') } })
+        }
+      }
+      if (w.scene === 'lower-passage') {
+        const open = w.flags.includes('stone_door_open')
+        stampAt(stamp(`door-${open}`, 36, 58, c => drawDoor(c, 18, 54, open)), DOOR_POS[0], DOOR_POS[1])
+      }
+      if (w.scene === 'deep-chamber') {
+        const tablet = !w.flags.includes('found_ancient_tablet')
+        stampAt(stamp(`altar-${tablet}`, 44, 30, c => drawAltar(c, 22, 26, tablet)), ALTAR_POS[0], ALTAR_POS[1])
+      }
+
+      for (const act of collectActors(w)) {
+        if (act.kind === 'player' || !act.alive) continue
+        const bob = Math.sin(time * 1.7 + act.x) * 0.6
+        if (act.kind === 'bramble') stampAt(stamp('bramble', 30, 32, c => drawBramble(c, 15, 28, bob)), act.x, act.z, act.name)
+        else if (act.kind === 'dog') stampAt(stamp(`dog-${!!w.combat}`, 30, 22, c => drawDog(c, 14, 18, bob, !!w.combat)), act.x, act.z, act.name)
+        else if (act.kind === 'mara') stampAt(stamp('mara', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#76516d', trim: '#e8c77d', skin: '#c99b7b', hair: '#493748', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
+        else if (act.kind === 'derren') stampAt(stamp('derren', 24, 38, c => drawPerson(c, 12, 34, { tunic: '#8b493b', trim: '#b18a56', skin: '#c99b7b', hair: '#626d75', bob, walk: 0, cap: true })), act.x, act.z, act.name)
+      }
+      items.sort((m, n) => n.fwd - m.fwd).forEach(i => i.draw())
+
+      /* -- grade, vignette, fade — same light as the diorama -- */
+      if (pal.dark > 0) { ctx.fillStyle = `rgba(10,16,38,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
+      if (pal.warmAlpha > 0) { ctx.fillStyle = pal.warm; ctx.globalAlpha = pal.warmAlpha; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
+      if (night && !interior) {
+        const g = ctx.createRadialGradient(W / 2, H - 6, 4, W / 2, H - 6, 120)
+        g.addColorStop(0, 'rgba(255,196,110,0.16)'); g.addColorStop(1, 'rgba(255,196,110,0)')
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+      }
+      const v = ctx.createRadialGradient(W / 2, H / 2 - 10, 90, W / 2, H / 2, 240)
+      v.addColorStop(0, 'rgba(8,8,14,0)'); v.addColorStop(1, 'rgba(8,8,14,0.36)')
+      ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
+      if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
+    }
+
+    const loop = (t: number) => { if (disposed) return; draw(t); raf = requestAnimationFrame(loop) }
+    raf = requestAnimationFrame(loop)
+    return () => { disposed = true; cancelAnimationFrame(raf) }
+  }, [])
+
+  return (
+    <div className="scene-wrap" ref={wrapRef}>
+      <canvas ref={canvasRef} width={W} height={H} className="scene-canvas" aria-label={`${sceneName(world.scene)} — what your character sees`} />
     </div>
   )
 }

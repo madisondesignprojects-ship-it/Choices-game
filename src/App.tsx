@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, directionName, migrateWorldState, pacesFrom, resolveScenario, type GameState } from './engine'
-import SceneView, { sceneName } from './scene'
+import SceneView, { FirstPersonView, sceneName } from './scene'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -152,8 +152,21 @@ export default function App() {
   const hp = world.player.health, maxHp = world.player.maxHealth
   return (
     <main className="game-shell">
-      <div className="stage">
-        <SceneView world={world} interactive />
+      <div className="sim-zone">
+        <div className="view-box fp-box">
+          <span className="view-label">FIRST PERSON</span>
+          <FirstPersonView world={world} />
+        </div>
+        <div className="view-box main-box">
+          <span className="view-label">{sceneName(world.scene).toUpperCase()}</span>
+          <SceneView world={world} interactive />
+        </div>
+        <div className="view-box cine-box">
+          <span className="view-label">CINEMATIC</span>
+          <SceneView world={world} variant="cine" width={264} paused={!!world.combat || overlay !== null} />
+        </div>
+      </div>
+      <div className="dash-zone">
         <header className="top-strip">
           <span className="loc">{sceneName(world.scene)}</span>
           <span className="daytime">DAY {world.day} · {world.time}</span>

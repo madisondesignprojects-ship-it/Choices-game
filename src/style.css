@@ -37,20 +37,49 @@ button { cursor: pointer; }
   display: block;
 }
 
-/* ---------- game stage ---------- */
-.game-shell { position: fixed; inset: 0; }
-.stage { position: absolute; inset: 0; }
+/* ---------- game stage: dashboard layout ----------
+   Top half: the simulation zone — three viewports side by side
+   (first person / main diorama / cinematic), deliberately wide and
+   letterboxed. Bottom half: status strip + story panel. Every canvas
+   keeps its fixed internal resolution at an integer display scale. */
+.game-shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.sim-zone {
+  flex: 0 0 52%;
+  display: flex; gap: 10px;
+  padding: 10px 10px 0;
+  min-height: 0;
+}
+.view-box {
+  position: relative;
+  border: 1px solid var(--glass-edge); border-radius: 10px;
+  overflow: hidden; background: #05060a;
+  min-width: 0;
+}
+.view-box.fp-box { flex: 3 1 0; }
+.view-box.main-box { flex: 5 1 0; }
+.view-box.cine-box { flex: 3 1 0; }
+.view-label {
+  position: absolute; top: 8px; left: 10px; z-index: 2;
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: 2px;
+  color: var(--ink-dim);
+  background: rgba(5, 6, 10, 0.55); border-radius: 4px;
+  padding: 3px 7px; pointer-events: none;
+}
+.dash-zone {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  position: relative;
+}
 
 .top-strip {
-  position: absolute; top: 0; left: 0; right: 0;
   display: flex; align-items: center; gap: 18px;
-  padding: 10px 16px;
+  padding: 9px 16px; margin-top: 10px;
   font-family: var(--mono); font-size: 12px; letter-spacing: 1.6px;
   color: var(--ink);
-  background: linear-gradient(180deg, rgba(5, 6, 10, 0.66), rgba(5, 6, 10, 0));
-  pointer-events: none;
+  background: rgba(10, 11, 17, 0.88);
+  border-top: 1px solid var(--glass-edge);
+  border-bottom: 1px solid var(--glass-edge);
 }
-.top-strip > * { pointer-events: auto; }
 .top-strip .loc { font-size: 13px; color: #fff3da; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
 .top-strip .daytime { color: var(--ink-dim); }
 .top-strip .hp { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-dim); }
@@ -71,8 +100,8 @@ button { cursor: pointer; }
 
 /* ---------- story panel ---------- */
 .story-panel {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  bottom: 14px; width: min(760px, calc(100% - 28px));
+  position: relative;
+  margin: 12px auto; width: min(760px, calc(100% - 28px));
   background: var(--glass);
   border: 1px solid var(--glass-edge); border-radius: 12px;
   padding: 14px 18px 10px;
@@ -105,7 +134,7 @@ button { cursor: pointer; }
 
 /* ---------- overlays ---------- */
 .overlay-veil {
-  position: absolute; inset: 0; z-index: 5;
+  position: fixed; inset: 0; z-index: 5;
   background: rgba(4, 5, 9, 0.55);
   display: flex; align-items: center; justify-content: center;
   padding: 18px;
@@ -192,7 +221,7 @@ button { cursor: pointer; }
 /* ---------- rotate prompt / small screens ---------- */
 .rotate-prompt { display: none; }
 @media (orientation: portrait) and (max-width: 700px) {
-  .stage { display: none; }
+  .sim-zone, .dash-zone { display: none; }
   .rotate-prompt {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 4px; text-align: center;
@@ -203,8 +232,9 @@ button { cursor: pointer; }
   .rotate-prompt p:first-child { font-size: 40px; }
   .rotate-prompt small { color: var(--ink-dim); letter-spacing: 1px; }
 }
-@media (max-height: 480px) {
-  .story-panel { bottom: 8px; padding: 10px 14px 8px; }
+@media (max-height: 560px) {
+  .sim-zone { flex-basis: 46%; padding: 6px 6px 0; gap: 6px; }
+  .story-panel { margin: 8px auto; padding: 10px 14px 8px; }
   .story-panel .speech { font-size: 16.5px; }
-  .top-strip { padding: 6px 12px; }
+  .top-strip { padding: 6px 12px; margin-top: 6px; }
 }

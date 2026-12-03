@@ -109,3 +109,33 @@ screen unless you ask for it.**
 - Weather is not simulated by the engine, so none is faked on screen.
 - The foreground blur uses a canvas filter pass; on browsers without
   `ctx.filter` it degrades to a darker, unblurred foreground band.
+
+## Addendum (2026-12-03): the three-viewport dashboard
+
+Jacob liked the diorama but asked for the dashboard layout back — done
+right this time. The screen is now two zones:
+
+- **Top half — the simulation zone.** Three viewports in a row, in a wide
+  letterbox band (odd proportions are intended):
+  - **Left — FIRST PERSON** (internal 264×270). A true projection from
+    engine state: the player's (x, z) is the camera; facing is the
+    direction of the player's last real movement (renderer view-state,
+    never saved; default north, into the scene). Forward distance sets a
+    thing's size and height in frame; only scenes/props/NPCs the engine
+    places in the location are drawn, via the same coordinate tables the
+    diorama uses.
+  - **Center — the main diorama** (480×270), the primary view, exactly as
+    shipped in the overhaul.
+  - **Right — CINEMATIC** (264×270). The same diorama under a slow orbit:
+    the camera's follow-point sweeps gently side to side with a subtle
+    scale breathing — a move over the true scene, never a fake yaw. The
+    orbit eases to a full stop while a fight is active or an overlay is
+    open, so decisions are made over a still frame.
+- **Bottom half — the dashboard.** Status strip as a solid bar, then the
+  one dark-glass story/prompt/input panel; Journal/Pack remain overlays.
+
+The anti-distortion rule is unchanged and now applies per box: each
+canvas has a fixed internal resolution and displays at the largest
+integer scale that fits its box, letterboxed. All three views share the
+engine clock's time-of-day grade and fade together on scene change
+(each view runs the same fade on the same scene-change signal).
