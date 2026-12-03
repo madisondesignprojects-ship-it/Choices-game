@@ -65,6 +65,13 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   s.player.inventory.push("blue glass fragment");add(s,"studied_quarry_light");recordWorldEvent(s,"You studied a strange light and recovered a humming blue glass fragment.")
   return {accepted:true,message:"The light hangs in the air like a drop of liquid moonlight. When you reach toward it, it collapses into a small blue glass fragment that hums against your palm. The pillars answer with a distant ringing.",prompt:"You found something that does not belong in an ordinary quarry. What do you do with it?",state:s};
  }
+ if(/portrait|debt marker|field notebook|notebook|sealed letter/.test(t)){
+  const keepsake=s.player.inventory.find(item=>/creased family portrait|debt marker|field notebook|sealed letter/.test(item))
+  if(!keepsake||!t.includes(keepsake.split(" ")[0])&&!/keepsake|personal item/.test(t))return reject(s,"You don't have that keepsake. Check your inventory to see what you brought from home.")
+  const detail=keepsake==="creased family portrait"?"The portrait is worn soft at the folds. Two figures stand in front of a summer house, but the face of the person beside you has been rubbed almost blank.":keepsake==="debt marker"?"The brass marker bears a merchant's stamp and a number scratched into the back. Whoever holds it is owed a favor—or expects one.":keepsake==="field notebook"?"The notebook is full of careful sketches: drifting lights, compass bearings, and dates from places far beyond this road. One symbol matches the strange glow you saw at the quarry.":"The letter is sealed with dark red wax. The name on the front is yours, written in a hand you haven't seen in years."
+  add(s,"examined_personal_keepsake");recordWorldEvent(s,`${s.player.name} examined their ${keepsake}.`)
+  return {accepted:true,message:detail,prompt:"The keepsake reminds you why you left home. What do you do with that memory?",state:s};
+ }
  if(/scarf|blue cloth/.test(t)&&s.scene==="quarry"){
   const distance=Math.hypot(s.player.x-1.4,s.player.z+3.5)
   if(distance>1.5)return reject(s,"The blue scarf is still a few steps away. Approach it before picking it up.")
