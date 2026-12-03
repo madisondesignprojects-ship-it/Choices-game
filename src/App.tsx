@@ -86,10 +86,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
 
     const shackWall = mat('#80634b')
     const roof = mat('#4b3d38')
-    addBox(-4.1, 1.05, -1.8, 3.6, 2.1, 2.8, shackWall)
-    addBox(-4.1, 2.35, -1.8, 4.1, 0.45, 3.25, roof, 0.08)
-    addBox(-4.1, 0.85, -0.35, 0.9, 1.65, 0.08, mat('#352e2d'))
-    addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk)
+    const shackParts = [
+      addBox(-4.1, 1.05, -1.8, 3.6, 2.1, 2.8, shackWall),
+      addBox(-4.1, 2.35, -1.8, 4.1, 0.45, 3.25, roof, 0.08),
+      addBox(-4.1, 0.85, -0.35, 0.9, 1.65, 0.08, mat('#352e2d')),
+      addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk),
+    ]
+    shackParts.forEach(part => { part.visible = sceneName !== 'quarry' })
 
     const bush = new THREE.Group()
     const bushMat = mat('#31583c')
