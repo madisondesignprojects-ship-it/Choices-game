@@ -16,7 +16,8 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 ## Next — Milestone 1: inhabiting the world
 
 - [ ] Player movement (keyboard/controller-ready architecture).
-- [x] Camera follows player direction and preserves all three automatic 15-second perspectives.
+- [x] One large player-controlled camera with two live selectable picture-in-picture perspectives.
+- [x] Save and restore the preferred main camera.
 - [ ] Collision boundaries and basic terrain navigation.
 - [ ] Interactable objects and NPCs with clear proximity/interaction feedback.
 - [x] World clock advances according to action duration.
@@ -69,7 +70,7 @@ This is a living plan, not a promise that every feature ships in one release. Pr
 ## Non-goals / guardrails
 
 - Do not turn the core experience into a fixed four-choice adventure.
-- Do not fake 3D with a flat scene or split the three cameras into separate screens.
+- Do not fake 3D with a flat scene or give three equal viewports; keep one dominant view with two small selectable previews.
 - Do not let a language model invent inventory, skills, world facts, or successful outcomes.
 - Do not build a giant feature list before movement, simulation, and persistence are reliable.
 
@@ -226,3 +227,26 @@ The next narrative milestone is generalizing this from one hand-authored NPC to 
 - [ ] Add narration as a separate output stage that receives only validated outcomes.
 
 Next: generalize NPC goal pursuit and event reactions, then connect the optional server-side interpreter and narration layer without giving either authority over game state.
+
+
+## Player-owned three-view camera (2026-12-03)
+
+- [x] Keep third-person as the default large primary viewport.
+- [x] Render first-person and cinematic orbit simultaneously in two small picture-in-picture windows.
+- [x] Let the player tap/click either preview to promote it to the main view.
+- [x] Remove automatic camera cycling and countdowns.
+- [x] Persist the chosen main camera across sessions.
+- [x] Render preview cameras at lower internal resolution and reduced frame rate.
+
+## Autonomous NPC simulation foundation (2026-12-03)
+
+- [x] Move daily routines into per-NPC schedule data resolved by one shared simulation function.
+- [x] Add persistent energy needs to Mara and Derren.
+- [x] Allow low-energy NPCs to break routine and recover through rest.
+- [x] Track progress toward an NPC's stated goal during goal-aligned activities.
+- [x] Add persistent NPC-to-NPC relationship values and memories.
+- [x] Let player-mediated information change relationships between Mara and Derren.
+- [x] Display NPC mood, activity, goal, and energy in the resident panel.
+- [ ] Add needs beyond energy (safety, social contact, resources) with consequences in the simulation.
+- [ ] Let NPCs choose among competing goals based on needs, relationships, and current events.
+- [ ] Add NPC-to-NPC encounters and world events that arise without player involvement.
