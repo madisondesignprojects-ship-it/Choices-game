@@ -232,3 +232,47 @@ h1 span{color:#54794a}
 .npc-energy i{background:#d3c39e;border-color:#b79a68}.npc-energy em{background:#769653}
 .frame:before,.frame:after,.title-art:before,.title-art:after{background:#e5cb8e;border-color:#76563a;box-shadow:inset 0 0 0 2px #b68b4d}
 @media(max-width:899px) and (orientation:portrait){#root::before{background:#e8d7ae;color:#4d3929;text-shadow:2px 2px #d0b477;border-color:#795b3d;outline-color:#c9a96e}}
+
+
+/* Split camera layout: first-person inset on the left, cinematic world across the rest. */
+.game-shell{
+  width:100%;max-width:none;min-height:100vh;margin:0;padding:18px clamp(12px,2vw,30px) 20px;
+  border-left:0;border-right:0;box-sizing:border-box
+}
+.world-frame{width:100%;box-sizing:border-box;padding:10px 10px 8px}
+.world-frame .viewport.camera-composite{
+  display:flex;width:100%;max-width:none;aspect-ratio:16/9;height:auto;overflow:hidden;
+  border:3px solid #a9824e;background:#283b3b;gap:0
+}
+.camera-composite .first-person-panel{
+  position:relative;flex:0 0 20%;min-width:0;overflow:hidden;
+  border-right:3px solid #b99a65;background:#263b36
+}
+.camera-composite .first-person-panel canvas{
+  display:block;width:100%;height:100%;aspect-ratio:auto;object-fit:fill;
+  image-rendering:pixelated;image-rendering:crisp-edges;border:0
+}
+.camera-composite .camera-label{
+  position:absolute;z-index:2;left:7px;top:7px;padding:5px 6px;
+  background:rgba(35,48,36,.86);border:1px solid rgba(230,211,166,.65);
+  color:#fff0cf;font:7px 'Press Start 2P';letter-spacing:0
+}
+.camera-composite .cinematic-panel{
+  position:relative;flex:1 1 80%;min-width:0;overflow:hidden;background:#6e995d
+}
+.camera-composite .cinematic-panel>.main-world-canvas{
+  display:block;width:100%;height:100%;aspect-ratio:auto;border:0;
+  image-rendering:pixelated;image-rendering:crisp-edges
+}
+.camera-composite .camera-hud{left:auto;right:10px;bottom:10px}
+.camera-composite .movement-pad{display:none!important}
+.world-frame .scene-caption span:last-child{font-size:0}
+.world-frame .scene-caption span:last-child:after{content:"WASD / TAP TO MOVE";font-size:inherit}
+@media(min-width:900px){
+  .game-shell{width:100%;max-width:none}
+  .world-frame .viewport.camera-composite{width:100%;margin:0}
+}
+@media(max-width:899px) and (orientation:landscape){
+  .game-shell{width:100%;max-width:none;margin:0;padding:8px 10px}
+  .world-frame .viewport.camera-composite{width:100%;max-width:none;aspect-ratio:16/9}
+}
