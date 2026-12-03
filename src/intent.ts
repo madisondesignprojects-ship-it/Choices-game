@@ -7,8 +7,11 @@ export type IntentTarget =
   | 'blue-scarf' | 'strange-light' | 'lower-passage' | 'rune-door'
   | 'altar' | 'inventory' | 'self' | 'unknown'
 
+export type IntentEntity = { id: string; name: string; aliases?: string[] }
+
 export type PlayerIntent = {
   raw: string
+  entityId: string | null
   action: IntentAction
   target: IntentTarget
   method: string | null
@@ -56,12 +59,25 @@ const manners = [
  * Converts free-form player language into a constrained intent description.
  * This function never changes world state or decides whether an action succeeds.
  */
-export function interpretPlayerIntent(raw: string): PlayerIntent {
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\export function interpretPlayerIntent(raw: string): PlayerIntent {
   const text = raw.trim()
   const actionMatch = patterns.find(([, pattern]) => pattern.test(text))
   const targetMatches = targets.filter(([, pattern]) => pattern.test(text))
   const action = actionMatch?.[0] ?? 'unknown'
+  const target = targetMatches[0]?.[0] ?? 'unknown'')
+
+export function interpretPlayerIntent(raw: string, entities: IntentEntity[] = []): PlayerIntent {
+  const text = raw.trim()
+  const actionMatch = patterns.find(([, pattern]) => pattern.test(text))
+  const dynamicEntity = [...entities]
+    .sort((a, b) => Math.max(b.name.length, ...(b.aliases ?? []).map(alias => alias.length)) - Math.max(a.name.length, ...(a.aliases ?? []).map(alias => alias.length)))
+    .find(entity => [entity.name, ...(entity.aliases ?? [])].some(alias =>
+      new RegExp('\\\\b' + escapeRegExp(alias) + '\\\\b', 'i').test(text)
+    ))
+  const targetMatches = targets.filter(([, pattern]) => pattern.test(text))
+  const action = actionMatch?.[0] ?? 'unknown'
   const target = targetMatches[0]?.[0] ?? 'unknown'
+  const entityId = dynamicEntity?.id ?? null
   const manner = manners.filter(word => new RegExp(`\\b${word}\\b`, 'i').test(text))
   const methodMatch = text.match(/\b(?:with|using|by)\s+([^,.!?]{2,48})/i)
   const constraints: string[] = []
@@ -69,16 +85,17 @@ export function interpretPlayerIntent(raw: string): PlayerIntent {
   if (/\bif possible|if I can|if it is safe/i.test(text)) constraints.push('conditional')
   if (/\bnot\s+to\s+(?:hurt|harm|kill)/i.test(text)) constraints.push('avoid-harm')
   const confidence = action === 'unknown' ? 0.15
-    : target === 'unknown' ? 0.58
+    : target === 'unknown' && !entityId ? 0.58
     : 0.9
   return {
     raw: text,
+    entityId,
     action,
     target,
     method: methodMatch?.[1]?.trim() ?? null,
     manner,
     constraints,
     confidence,
-    needsClarification: action === 'unknown' || (target === 'unknown' && ['move', 'inspect', 'take', 'give', 'use', 'attack'].includes(action)),
+    needsClarification: action === 'unknown' || (!entityId && target === 'unknown' && ['move', 'inspect', 'take', 'give', 'use', 'attack'].includes(action)),
   }
 }
