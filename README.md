@@ -9,13 +9,13 @@ A persistent, player-directed 3D fantasy RPG prototype. The intended experience 
 
 ## Current build
 
-The current prototype has a Three.js 3D clearing, a player character, a shack, trees, a strange bush, and three automatically rotating camera perspectives:
+The current prototype has a Three.js 3D world with a clearing, an eastbound track, and the Old Quarry; a controllable player; a sentient shrub; a scheduled traveler; a persistent story lead; a collectible clue; and three automatically rotating camera perspectives:
 
 1. Third-person follow
 2. First-person
 3. Cinematic orbit
 
-The interface includes a start flow, character backgrounds, free-text scenario input, basic rule-based scenario resolution, and browser-local save/continue.
+The interface includes a start flow, character backgrounds, free-text scenario input, rule-based action validation, keyboard and touch movement, proximity-gated conversations, a field journal, world-event log, autosave, and offline time catch-up. The first optional story loop follows Mara's lead to the Old Quarry, recovers Tomas's blue scarf, and returns it to Mara.
 
 This is an early prototype. The world is not yet a fully simulated persistent sandbox, and the current scenario resolver is a small deterministic ruleset rather than an AI narrator.
 
