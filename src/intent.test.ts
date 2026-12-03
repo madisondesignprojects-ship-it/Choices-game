@@ -35,6 +35,16 @@ describe('player intent interpreter', () => {
     expect(intent.confidence).toBe(0.15)
   })
 
+  it('resolves names and aliases from a live entity registry', () => {
+    const intent = interpretPlayerIntent('I cautiously approach the sentient shrub', [
+      { id: 'old-bramble', name: 'Old Bramble', aliases: ['sentient shrub'] },
+    ])
+    expect(intent.action).toBe('move')
+    expect(intent.entityId).toBe('old-bramble')
+    expect(intent.target).toBe('bramble')
+    expect(intent.needsClarification).toBe(false)
+  })
+
   it('records non-harm constraints separately from the action', () => {
     const intent = interpretPlayerIntent('I approach the quarry, not to hurt anyone')
     expect(intent.action).toBe('move')
