@@ -165,6 +165,25 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
     world.add(lanternLight)
 
+    const keeper = new THREE.Group()
+    const keeperArmor = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.9, 0.34), mat('#4d505b'))
+    keeperArmor.position.y = 0.88
+    keeperArmor.castShadow = true
+    keeper.add(keeperArmor)
+    const keeperHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.3), mat('#b98d70'))
+    keeperHead.position.y = 1.5
+    keeperHead.castShadow = true
+    keeper.add(keeperHead)
+    const keeperHelmet = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.4), mat('#777d83'))
+    keeperHelmet.position.y = 1.75
+    keeper.add(keeperHelmet)
+    const keeperShield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.48), mat('#765b43'))
+    keeperShield.position.set(0.4, 0.82, 0.08)
+    keeper.add(keeperShield)
+    keeper.position.set(derrenPositionRef.current.x, 0, derrenPositionRef.current.z)
+    keeper.visible = sceneName === 'quarry'
+    world.add(keeper)
+
     // Movement is intentionally handled by the scene, not by rebuilding React/Three state.
     const movePlayer = (dx: number, dz: number) => {
       const nextX = THREE.MathUtils.clamp(player.position.x + dx, -8.5, 8.5)
@@ -254,6 +273,9 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       player.position.z = playerPositionRef.current.z
       traveler.position.x = maraPositionRef.current.x
       traveler.position.z = maraPositionRef.current.z
+      keeper.position.x = derrenPositionRef.current.x
+      keeper.position.z = derrenPositionRef.current.z
+      keeper.position.y = sceneName === 'quarry' ? Math.sin(frame * 1.2 + 1) * 0.018 : 0
       traveler.position.y = Math.sin(frame * 1.7) * 0.025
       lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
       lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
