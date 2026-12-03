@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { advanceWorldTime, createWorld, resolveScenario, type GameState, type NPCState } from './engine'
 
-const SAVE_KEY = 'wayward-world-save-v2'
+const SAVE_KEY = 'wayward-world-save-v3'
+const LEGACY_SAVE_KEY = 'wayward-world-save-v2'
 const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
 
 function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z: 3 }, npc, onPositionChange }: { sceneName: string; interactive?: boolean; initialPosition?: { x: number; z: number }; npc?: NPCState; onPositionChange?: (x: number, z: number) => void }) {
@@ -251,7 +252,7 @@ export default function App() {
   const [prompt, setPrompt] = useState('The bush is watching you from beside the broken shack. What do you do?')
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
-  const canContinue = useMemo(() => { try { return !!localStorage.getItem(SAVE_KEY) } catch { return false } }, [screen])
+  const canContinue = useMemo(() => { try { return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)) } catch { return false } }, [screen])
   const start = () => {
     setWorld(createWorld(name, background))
     setMessage('Oh, good. You’re awake.\nI was starting to think you were dead.')
@@ -260,7 +261,7 @@ export default function App() {
   }
   const continueGame = () => {
     try {
-      const raw = localStorage.getItem(SAVE_KEY)
+      const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY)
       if (raw) {
         const d = JSON.parse(raw)
         const saved = d.world ?? {}
@@ -282,7 +283,7 @@ export default function App() {
   }
   const save = () => {
     if (!world) return
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ world, message, prompt }))
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: 3, world, message, prompt }))
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
   }
