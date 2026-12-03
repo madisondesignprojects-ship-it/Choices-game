@@ -1,0 +1,111 @@
+# Wayward World — Presentation Overhaul: Diagnosis & New Design
+
+Jacob's verdict on the shipped build: *"The simulation is terrible. It's squished
+and distorted and there's shit everywhere. I just want something simple that
+looks and feels more like Octopath Traveler."* And: *"Don't even try to edit
+it. Change it."* This document records why the old presentation felt broken and
+what replaces it. The engine (branch `torque/validator-journal-fix`, commit
+728582e8 — typed actions, journal, faction standing, turn-based combat, 164
+tests) is untouched. Only the shell is new.
+
+## Diagnosis — why the old build looked broken
+
+Read of `main`'s `src/App.tsx` + `src/style.css` (504 + 650 lines, plus ~370
+more lines of layered CSS patches appended over time):
+
+1. **Three cameras at once.** The world frame renders a composite: a tall
+   first-person strip canvas (192×540) beside an 80%-width "cinematic" canvas,
+   plus a separate title-art canvas — three simultaneous views of the same
+   moment, each with its own projection. Octopath shows *one* composed shot.
+   Three competing shots is the single biggest source of "shit everywhere."
+2. **Everything else is on screen too.** Below the cameras the page stacks, all
+   at once: dialogue frame, FACTION STANDING frame, WORLD RESIDENTS frame
+   (every NPC's mood/goal/energy bars), WORLD ACTIVITY frame, FIELD JOURNAL
+   frame, a six-cell status strip, and a footer. Seven bordered panels compete
+   with the scene. Nothing is allowed to just be a picture.
+3. **Distortion from fractional, non-uniform scaling.** The world canvas is
+   320×180 internally, multiplied by a hard-coded `PIXEL_SCALE = 3`, then CSS
+   stretches it to `width:100%` of whatever container it lands in — a
+   fractional, often non-uniform scale. Pixel art scaled by 2.83× horizontally
+   and 3.41× vertically shimmers and squishes. The first-person canvas is
+   authored at 64×180 and displayed at 192×540 inside a 20%-width flex cell
+   that then gets resized again by the grid — three different aspect stories
+   for one image.
+4. **A fake camera that fights the simulation.** The "cinematic" view applies
+   a continuous sinusoidal "camera yaw" (`sin(frame*0.003)`) that shifts near
+   and far scenery at different rates *forever* — landmarks drift even when
+   nothing moves, so the world never sits still long enough to read. The
+   player is also directly steerable with WASD/tap *independently of the
+   engine*, so the picture and the simulation routinely disagree about where
+   the player is standing.
+5. **CSS archaeology.** The stylesheet is ~1,000 effective lines of overrides:
+   the same `.game-shell` is redefined at least six times (parchment theme
+   pasted over the dark theme, then a full-viewport grid pasted over that).
+   Which rule wins depends on order, not intent — the layout literally cannot
+   be reasoned about, which is why it feels held together with tape.
+
+None of this is fixable by editing. The renderer and layout were replaced
+wholesale.
+
+## The new presentation
+
+One idea, held everywhere: **a single composed diorama, and nothing else on
+screen unless you ask for it.**
+
+### The scene (src/scene.tsx)
+
+- One canvas, internal resolution **480×270**, displayed at the largest
+  **integer scale** that fits its frame (measured and snapped in JS), with
+  `image-rendering: pixelated`. Sprites are never stretched; a pixel is a
+  pixel at 1×, 2×, 3×, 4×.
+- Layered 2.5D composition, back to front:
+  1. **Backdrop** — sky gradient, distant ridge/treeline (parallax 0.25).
+  2. **Midground** — the playable ground: props (shack, winch, pillars, rune
+     door, altar — placed at the engine's own entity coordinates), then
+     actors (player, NPCs, the quarry dog) painted in one y-sorted pass so
+     nearer figures overlap farther ones.
+  3. **Foreground** — a soft band of out-of-focus grass/rock silhouettes
+     along the bottom edge (drawn through a blur pass, parallax 1.35). This
+     blurred foreground + sharp midground + soft distance is the HD-2D
+     tilt-shift grammar.
+- **Calm simulation.** No yaw, no auto-cycle, no free WASD movement. The
+  camera rests; it eases a few pixels toward the player's position. Actors
+  stand at their engine positions, idle-bob gently, and *walk* (lerped, with
+  a two-frame leg cycle) when the engine moves them — schedules made visible
+  without noise. Name labels appear only for actors near the player.
+- **Time-of-day light.** The engine's clock grades the scene: dawn (warm
+  low light), day (clear), dusk (amber), night (deep blue, with warm light
+  pools around Mara's lantern and the player, and the quarry's strange
+  lights drifting as soft glows). A constant gentle vignette and a faint
+  warm bloom at light sources finish the frame.
+- **Scene changes fade** through black over ~600 ms instead of jump-cutting.
+- Combat needs no separate screen: the fight happens in the scene, the
+  opponent is the sprite in front of you, and the engine's status line rides
+  in the story panel as before.
+
+### The shell (src/App.tsx, src/style.css — both written from zero)
+
+- The scene fills the screen. Over it, only:
+  - a **slim top strip**: location · day/time · HP · (combat round when fighting);
+  - **one bottom panel** (dark glass, committed — no parchment indecision):
+    the story text, the prompt, and the typed action input, in one column;
+  - two quiet buttons (Journal, Pack) that open **overlays** covering the
+    scene: journal (leads/commitments/rumors/discoveries, recent world
+    events, faction standing) and pack (inventory, background, motive,
+    skills, nearby residents). Save/Menu live in the top strip.
+- Title screen reuses the same diorama (the clearing at dusk) behind the
+  menu — one visual language from the first second.
+- Portrait phones get the rotate prompt; landscape plays. Save format is
+  unchanged (`wayward-world-save-v4`, same migration path), so existing
+  saves load untouched. All view state (open overlay, fade) lives outside
+  the save.
+
+### Honest simplifications vs. the ideal
+
+- Sprites are procedural pixel figures drawn in code (no sprite-sheet art
+  pipeline exists in this repo); they are consistent, correctly proportioned,
+  and animated, but they are silhouettes-with-character, not hand-drawn
+  Octopath sprites.
+- Weather is not simulated by the engine, so none is faked on screen.
+- The foreground blur uses a canvas filter pass; on browsers without
+  `ctx.filter` it degrades to a darker, unblurred foreground band.

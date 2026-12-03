@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario } from './engine'
+import { advanceWorldTime, createWorld, hearRumor, migrateWorldState, resolveScenario, resolveRumor, RUMOR_CATALOG } from './engine'
 
 describe('Wayward World engine', () => {
   it('creates a wanderer with a valid starting kit and position', () => {
@@ -420,5 +420,1179 @@ describe('Wayward World engine', () => {
     const result = resolveScenario('I cast a spell to regrow my arm', world)
     expect(result.accepted).toBe(false)
     expect(result.state.player.rightArm).toBe(false)
+  })
+})
+
+describe('validator suggested actions and specific rejections', () => {
+  it('accepts the investigate and stay-quiet choices the rest prompt itself offers', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const rested = resolveScenario('I rest', world)
+    expect(rested.accepted).toBe(true)
+    expect(rested.prompt).toMatch(/investigate, stay quiet/i)
+    const investigated = resolveScenario('I investigate the twig snap', rested.state)
+    expect(investigated.accepted).toBe(true)
+    const quiet = resolveScenario('I stay quiet', rested.state)
+    expect(quiet.accepted).toBe(true)
+  })
+
+  it('accepts greeting and questioning the bush in natural phrasing when close', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const greeted = resolveScenario('I greet the bush politely and ask who it is', world)
+    expect(greeted.accepted).toBe(true)
+    const questioned = resolveScenario('I question the bush', greeted.state)
+    expect(questioned.accepted).toBe(true)
+  })
+
+  it('explains a too-far rejection with distance, direction, and the fix', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I greet the bush politely and ask who it is and where the Old North Road leads', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/too far away/i)
+    expect(result.message).toMatch(/paces/i)
+    expect(result.message).toMatch(/north|south|east|west/i)
+    expect(result.message).toMatch(/approach/i)
+  })
+
+  it('names the missing item when the rune door cannot be opened', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.player.x = 0
+    world.player.z = -10
+    const result = resolveScenario('I insert something into the stone door', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/fragment from the strange quarry light/i)
+  })
+
+  it('gives Derren a specific wrong-place rejection before the player reaches the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I greet Derren Holt and ask what he is doing out here', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/quarry/i)
+    expect(result.message).not.toMatch(/can't validate/i)
+  })
+})
+
+describe('field journal categories and rumors', () => {
+  const nearMara = () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    return world
+  }
+
+  it('records a Lead when Mara shares what she knows', () => {
+    const met = resolveScenario('I talk to Mara', nearMara())
+    const lead = resolveScenario('I ask Mara about her missing brother', met.state)
+    const entry = lead.state.journal.find(item => item.id === 'lead-tomas-venn')
+    expect(entry?.category).toBe('lead')
+    expect(entry?.day).toBe(1)
+  })
+
+  it('records a Commitment when the player offers Mara help', () => {
+    const result = resolveScenario('I offer to help Mara find her brother', nearMara())
+    expect(result.state.journal.some(item => item.category === 'commitment' && item.title === 'MARA VENN')).toBe(true)
+  })
+
+  it('records Old Bramble’s rumor as a Rumor in both the journal and the rumor model', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const met = resolveScenario('I talk to the bush', world)
+    const clue = resolveScenario('I ask Old Bramble about the road', met.state)
+    expect(clue.state.journal.some(item => item.category === 'rumor' && item.id === 'rumor-bramble-three-figures')).toBe(true)
+    const rumor = clue.state.rumors.find(item => item.id === 'bramble-three-figures')
+    expect(rumor?.source).toBe('Old Bramble')
+    expect(rumor?.status).toBe('open')
+    expect(rumor?.dayHeard).toBe(1)
+  })
+
+  it('confirms the quarry-lights rumor once the player studies a light, and records the Discovery', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const heard = resolveScenario('I ask Derren about the strange lights', met.state)
+    expect(heard.state.rumors.find(item => item.id === 'quarry-lights-storm')?.status).toBe('open')
+    heard.state.player.x = -1.5
+    heard.state.player.z = -5.5
+    const studied = resolveScenario('I study the strange light', heard.state)
+    expect(studied.accepted).toBe(true)
+    expect(studied.state.rumors.find(item => item.id === 'quarry-lights-storm')?.status).toBe('confirmed')
+    expect(studied.state.journal.find(item => item.id === 'rumor-quarry-lights-storm')?.status).toBe('confirmed')
+    expect(studied.state.journal.some(item => item.category === 'discovery' && item.id === 'discovery-blue-glass')).toBe(true)
+  })
+
+  it('resolves the scarf lead when the scarf is returned to Mara', () => {
+    const world = nearMara()
+    world.player.inventory.push('blue scarf')
+    world.journal.push({ id: 'lead-tomass-scarf', category: 'lead', title: "TOMAS'S SCARF", text: 'Return the blue scarf to Mara near the eastbound track.', day: 1, time: '18:00', status: 'open' })
+    const result = resolveScenario('I give Mara the blue scarf', world)
+    expect(result.state.journal.find(item => item.id === 'lead-tomass-scarf')?.status).toBe('resolved')
+  })
+
+  it('lets story code resolve a rumor as false through the shared helper', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    hearRumor(world, RUMOR_CATALOG['bramble-three-figures'])
+    resolveRumor(world, 'bramble-three-figures', 'false')
+    expect(world.rumors[0].status).toBe('false')
+    expect(world.journal[0].status).toBe('false')
+  })
+
+  it('rebuilds journal categories for older saves that only have flags', () => {
+    const migrated = migrateWorldState({ player: { name: 'Ada', background: 'Wanderer' }, flags: ['mara_brother_lead', 'bramble_drag_marks_clue', 'studied_quarry_light'] })
+    expect(migrated.journal.some(item => item.category === 'lead')).toBe(true)
+    expect(migrated.journal.some(item => item.category === 'rumor')).toBe(true)
+    expect(migrated.journal.some(item => item.category === 'discovery')).toBe(true)
+    expect(migrated.rumors).toHaveLength(1)
+  })
+
+  it('persists journal and rumors through a save-shaped round trip', () => {
+    const met = resolveScenario('I talk to Mara', nearMara())
+    const lead = resolveScenario('I ask Mara about her missing brother', met.state)
+    const restored = migrateWorldState(JSON.parse(JSON.stringify(lead.state)))
+    expect(restored.journal).toEqual(lead.state.journal)
+    expect(restored.rumors).toEqual(lead.state.rumors)
+  })
+})
+
+describe('approach, auto-approach, and the lantern glow (playtest fix round)', () => {
+  const distTo = (state: ReturnType<typeof createWorld>, x: number, z: number) => Math.hypot(state.player.x - x, state.player.z - z)
+
+  it('moves the player all the way into interaction range with a single approach', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const approached = resolveScenario('I approach Old Bramble', world)
+    expect(approached.accepted).toBe(true)
+    expect(distTo(approached.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+    const asked = resolveScenario('I ask Old Bramble about the quarry', approached.state)
+    expect(asked.accepted).toBe(true)
+  })
+
+  it('resolves a walk-up-and-greet compound action in one submission', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I walk up to the bush and say hello', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('met_bramble')
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('auto-approaches a target that is in the same scene but out of interaction range', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 0
+    world.player.z = 0
+    const result = resolveScenario('I ask the bush what it is', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/make your way over/i)
+    expect(result.state.flags).toContain('met_bramble')
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('closes the last stretch on its own after a partial approach (the 19-paces case)', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = 2.59
+    const result = resolveScenario('I ask Old Bramble about the quarry', world)
+    expect(result.accepted).toBe(true)
+    expect(distTo(result.state, 2.6, -1.2)).toBeLessThanOrEqual(2.1)
+  })
+
+  it('auto-approaches the winch, then explains the real blocker after arriving', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -2.8
+    world.player.z = 0.5
+    const result = resolveScenario('I repair the winch', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/make your way over/i)
+    expect(result.message).toMatch(/don't know enough about the winch/i)
+    expect(distTo(result.state, -2.8, -2.5)).toBeLessThanOrEqual(2.0)
+  })
+
+  it('heads toward the lantern glow on the track without mapping it to the quarry lights', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.player.location = 'The Eastbound Track'
+    world.player.x = 0
+    world.player.z = -2
+    const result = resolveScenario('I head toward the lantern glow', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).not.toMatch(/Travel there first/i)
+    expect(result.message).toMatch(/lantern/i)
+    expect(distTo(result.state, 1.5, -7.2)).toBeLessThanOrEqual(2.5)
+  })
+
+  it('takes the lantern branch out of the clearing as well', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I follow the lantern glow', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.scene).toBe('road')
+    expect(distTo(result.state, 1.5, -7.2)).toBeLessThanOrEqual(2.5)
+  })
+})
+
+describe('typo tolerance in the engine', () => {
+  it('approaches in full from a misspelled approach verb', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I approch Old Bramble', world)
+    expect(result.accepted).toBe(true)
+    const distance = Math.hypot(result.state.player.x - 2.6, result.state.player.z - -1.2)
+    expect(distance).toBeLessThanOrEqual(2.1)
+  })
+
+  it('resolves a transposed NPC name at the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const result = resolveScenario('I ask Derern about Tomas', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('derren_tomas_clue')
+  })
+
+  it('routes a doubled-letter name to the right NPC branch', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I talk to Maraa', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/Mara Venn is too far away/)
+  })
+
+  it('examines the drag marks from a misspelled investigate', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I invstigate the drag marks', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/parallel grooves/)
+  })
+
+  it('reaches the shack branch from a transposed search verb', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I serach the shack', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/too far away/)
+    expect(result.message).not.toMatch(/couldn't work out/)
+  })
+
+  it('still rejects gibberish outright', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I xyzzy the flibberty', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/couldn't work out/)
+  })
+})
+
+describe('general-action fallback layer', () => {
+  it('resolves waiting and listening with a real outcome and a passing clock', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I wait and listen', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).not.toMatch(/couldn't work out/i)
+    expect(result.message.length).toBeGreaterThan(20)
+    expect(result.state.minutesElapsed).toBe(world.minutesElapsed + 12)
+  })
+
+  it('makes a shout carry to whoever shares the scene', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I shout for help', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/Bramble/)
+  })
+
+  it('lets the player climb for a vantage that names who is where', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I climb a tree', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/climb/i)
+    expect(result.message).toMatch(/Old Bramble/)
+  })
+
+  it('throws a loose stone with a scene-appropriate outcome', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I throw a rock into the road', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/throw the stone into the road/i)
+  })
+
+  it('refuses to throw away a unique story item', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I throw the blue scarf', world)
+    expect(result.accepted).toBe(false)
+    expect(result.message).toMatch(/think better of it/i)
+    expect(result.state.player.inventory).toContain('blue scarf')
+  })
+
+  it('lets the player pocket a generic loose object', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I pick up a rock', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).toContain('smooth stone')
+  })
+
+  it('resolves a plain sit without turning it into a full rest', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I sit on the ground', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/sit/i)
+    expect(result.state.flags).not.toContain('twig_snap_heard')
+  })
+
+  it('is honest that eating means drinking when there is no food', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I eat something', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/no food/i)
+    expect(result.message).toMatch(/drink/i)
+  })
+
+  it('describes scenery the scene text mentions instead of the generic look', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const marks = resolveScenario('I examine the drag marks', world)
+    expect(marks.accepted).toBe(true)
+    expect(marks.message).toMatch(/parallel grooves/i)
+    const lantern = resolveScenario('I examine the lantern', world)
+    expect(lantern.accepted).toBe(true)
+    expect(lantern.message).toMatch(/lantern glow/i)
+    const trees = resolveScenario('I look at the trees', world)
+    expect(trees.accepted).toBe(true)
+    expect(trees.message).toMatch(/pines/i)
+  })
+})
+
+describe('accepted actions always produce fresh outcome text', () => {
+  it('examining the drag marks gives their own description, not the repeated look-around text', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const looked = resolveScenario('I look around', world)
+    const examined = resolveScenario('I examine the drag marks', looked.state)
+    expect(examined.accepted).toBe(true)
+    expect(examined.message).toMatch(/parallel grooves/i)
+    expect(examined.message).not.toBe(looked.message)
+  })
+
+  it('traveling to the quarry while already there says so and costs no time', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    const result = resolveScenario('I travel to the quarry', world)
+    expect(result.accepted).toBe(true)
+    expect(result.message).toMatch(/already at the Old Quarry/i)
+    expect(result.state.time).toBe(world.time)
+    expect(result.state.minutesElapsed).toBe(world.minutesElapsed)
+  })
+
+  it('makes the twig-snap outcomes scene-aware at the quarry', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    const rested = resolveScenario('I rest', world)
+    expect(rested.accepted).toBe(true)
+    expect(rested.prompt).toMatch(/investigate, stay quiet/i)
+    const investigated = resolveScenario('I investigate', rested.state)
+    expect(investigated.accepted).toBe(true)
+    expect(investigated.message).toMatch(/pillars/i)
+    expect(investigated.message).not.toMatch(/shack/i)
+    const quiet = resolveScenario('I stay quiet', rested.state)
+    expect(quiet.accepted).toBe(true)
+    expect(quiet.message).toMatch(/pillars/i)
+  })
+
+  it('announces standing changes in the outcome text with faction and direction', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const helped = resolveScenario('I offer to help Mara find her brother', world)
+    expect(helped.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(1)
+    expect(helped.message).toMatch(/standing with The Roadfolk improves to \+1/)
+    const threatened = resolveScenario('I threaten Mara', helped.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+    expect(threatened.message).toMatch(/standing with The Roadfolk worsens to -1/)
+  })
+
+  it('announces the scarf return as a Roadfolk standing gain', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I give Mara the blue scarf', world)
+    expect(result.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(2)
+    expect(result.message).toMatch(/standing with The Roadfolk improves to \+2/)
+    expect(result.message).toMatch(/returned Tomas's blue scarf/)
+  })
+
+  it('does not grant standing twice for repeating the same offer of help', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const first = resolveScenario('I offer to help Mara find her brother', world)
+    const second = resolveScenario('I offer to help Mara find her brother', first.state)
+    expect(second.accepted).toBe(true)
+    expect(second.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(1)
+    expect(second.message).not.toMatch(/standing with The Roadfolk/)
+  })
+
+  it('varies Derren’s greeting by Quarry Keepers standing tier', () => {
+    const meetAt = (standing: number) => {
+      const world = createWorld('Rowan', 'Wanderer')
+      world.scene = 'quarry'
+      world.player.x = -4
+      world.player.z = -3.2
+      const faction = world.factions.find(item => item.id === 'quarry-keepers')
+      if (faction) faction.standing = standing
+      return resolveScenario('I talk to Derren', world)
+    }
+    const neutral = meetAt(0)
+    const friendly = meetAt(2)
+    const hostile = meetAt(-1)
+    expect(friendly.message).toMatch(/Word travels the ridge/)
+    expect(hostile.message).toMatch(/I've heard about you/)
+    expect(friendly.message).not.toBe(neutral.message)
+    expect(hostile.message).not.toBe(neutral.message)
+  })
+
+  it('varies Mara’s greeting by Roadfolk standing tier', () => {
+    const meetAt = (standing: number) => {
+      const world = createWorld('Rowan', 'Wanderer')
+      world.player.x = 1.5
+      world.player.z = -7.2
+      const faction = world.factions.find(item => item.id === 'roadfolk')
+      if (faction) faction.standing = standing
+      return resolveScenario('I talk to Mara', world)
+    }
+    const neutral = meetAt(0)
+    const friendly = meetAt(1)
+    const hostile = meetAt(-1)
+    expect(friendly.message).toMatch(/Word on the road says you help people/)
+    expect(hostile.message).toMatch(/I've heard how you treat people/)
+    expect(friendly.message).not.toBe(neutral.message)
+    expect(hostile.message).not.toBe(neutral.message)
+  })
+
+  it('opens the lower-passage lead when Mara trusts the road’s opinion of you', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const faction = met.state.factions.find(item => item.id === 'roadfolk')
+    if (faction) faction.standing = 2
+    const volunteered = resolveScenario('I talk to Mara', met.state)
+    expect(volunteered.accepted).toBe(true)
+    expect(volunteered.state.flags).toContain('mara_lower_passage_lead')
+    expect(volunteered.state.journal.some(entry => entry.id === 'lead-lower-passage')).toBe(true)
+    // The volunteered lead counts as winch knowledge at the quarry.
+    volunteered.state.scene = 'quarry'
+    volunteered.state.player.location = 'The Old Quarry'
+    volunteered.state.player.x = -2.8
+    volunteered.state.player.z = -2.5
+    const repaired = resolveScenario('I repair the winch', volunteered.state)
+    expect(repaired.accepted).toBe(true)
+    expect(repaired.state.flags).toContain('winch_repaired')
+  })
+
+  it('does not volunteer the lower-passage lead below the Roadfolk threshold', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const faction = met.state.factions.find(item => item.id === 'roadfolk')
+    if (faction) faction.standing = 1
+    const result = resolveScenario('I talk to Mara', met.state)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).not.toContain('mara_lower_passage_lead')
+  })
+
+  it('makes Derren refuse conversation at hostile Quarry Keepers standing until an apology repairs it', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const threatened = resolveScenario('I threaten Derren', met.state)
+    expect(threatened.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-2)
+    expect(threatened.message).toMatch(/standing with Quarry Keepers worsens to -2/)
+    const refused = resolveScenario('I ask Derren about Tomas', threatened.state)
+    expect(refused.accepted).toBe(false)
+    expect(refused.message).toMatch(/will not speak with you/)
+    expect(refused.message).toMatch(/apologize to Derren/i)
+    const apology = resolveScenario('I apologize to Derren', threatened.state)
+    expect(apology.accepted).toBe(true)
+    expect(apology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    expect(apology.message).toMatch(/standing with Quarry Keepers improves to -1/)
+    const clue = resolveScenario('I ask Derren about Tomas', apology.state)
+    expect(clue.accepted).toBe(true)
+    expect(clue.state.flags).toContain('derren_tomas_clue')
+  })
+
+  it('lets an apology repair standing only once per wrong', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const met = resolveScenario('I talk to Derren', world)
+    const threatened = resolveScenario('I threaten Derren', met.state)
+    const firstApology = resolveScenario('I apologize to Derren', threatened.state)
+    expect(firstApology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    const secondApology = resolveScenario('I apologize to Derren', firstApology.state)
+    expect(secondApology.accepted).toBe(true)
+    expect(secondApology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)
+    expect(secondApology.message).not.toMatch(/standing with Quarry Keepers/)
+    // A fresh threat opens a fresh debt that a new apology can repair.
+    const threatenedAgain = resolveScenario('I threaten Derren', secondApology.state)
+    expect(threatenedAgain.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-3)
+    const repairedAgain = resolveScenario('I apologize to Derren', threatenedAgain.state)
+    expect(repairedAgain.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-2)
+  })
+
+  it('lets an apology repair Roadfolk standing once after threatening Mara', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const met = resolveScenario('I talk to Mara', world)
+    const threatened = resolveScenario('I threaten Mara', met.state)
+    const apology = resolveScenario('I apologize to Mara', threatened.state)
+    expect(apology.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+    expect(apology.message).toMatch(/standing with The Roadfolk improves to -1/)
+    const secondApology = resolveScenario('I apologize to Mara', apology.state)
+    expect(secondApology.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(-1)
+  })
+
+  it('has Bramble volunteer an extra rumor once the old road favors you', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const introduction = resolveScenario('I talk to the bush', world)
+    const clue = resolveScenario('I ask Old Bramble about the road', introduction.state)
+    expect(clue.state.factions.find(faction => faction.id === 'old-road')?.standing).toBe(1)
+    expect(clue.message).toMatch(/standing with Keepers of the Old Road improves to \+1/)
+    const rumor = resolveScenario('I talk to the bush', clue.state)
+    expect(rumor.accepted).toBe(true)
+    expect(rumor.message).toMatch(/supply cache/)
+    expect(rumor.state.rumors.some(item => item.id === 'bramble-keepers-cache')).toBe(true)
+    const again = resolveScenario('I talk to the bush', rumor.state)
+    expect(again.message).not.toMatch(/supply cache/)
+  })
+})
+
+describe('strategic turn-based combat', () => {
+  const quarryWorld = () => { const w = createWorld('Rowan', 'Wanderer'); w.scene = 'quarry'; return w }
+  const place = (w: ReturnType<typeof createWorld>, x: number, z: number) => { w.player.x = x; w.player.z = z; return w }
+  const standing = (w: ReturnType<typeof createWorld>, id: string) => w.factions.find(f => f.id === id)?.standing
+  const setStanding = (w: ReturnType<typeof createWorld>, id: string, value: number) => { const f = w.factions.find(f => f.id === id); if (f) f.standing = value }
+
+  it('enters combat when the player attacks a present NPC, resolving the opening strike and the opponent turn', () => {
+    const world = place(quarryWorld(), -4, -2.3) // 0.9 from Derren
+    const result = resolveScenario('attack Derren', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.opponents[0].id).toBe('derren-holt')
+    expect(result.state.combat?.opponents[0].health).toBe(9) // 12 - 3 blade
+    expect(result.state.player.health).toBe(7) // Derren's answering strike, 3 damage
+    expect(result.prompt).toMatch(/Round 2/)
+    expect(result.prompt).toMatch(/HP/)
+    expect(standing(result.state, 'quarry-keepers')).toBe(-2) // attacking a Keeper costs standing
+  })
+
+  it('gates strikes by range and never consumes the turn on a rejection', () => {
+    const world = place(quarryWorld(), -4, 3) // 6.2 from Derren
+    const entry = resolveScenario('attack Derren', world)
+    expect(entry.state.combat).not.toBeNull()
+    expect(entry.message).toMatch(/too far to strike/i)
+    expect(entry.state.combat?.opponents[0].health).toBe(12) // no opening strike at range
+    const round = entry.state.combat?.round
+    const strike = resolveScenario('strike Derren', entry.state)
+    expect(strike.accepted).toBe(false)
+    expect(strike.message).toMatch(/Too far to strike/)
+    expect(strike.state.combat?.round).toBe(round) // turn not consumed
+    expect(strike.state.combat?.opponents[0].health).toBe(12)
+    const closed = resolveScenario('close the distance', strike.state)
+    expect(closed.accepted).toBe(true)
+    const hit = resolveScenario('strike Derren', closed.state)
+    expect(hit.accepted).toBe(true)
+    expect(hit.state.combat?.opponents[0].health).toBe(9)
+  })
+
+  it('lets a thrown stone stagger the dog, costing it a turn and opening it to a harder strike', () => {
+    const world = place(quarryWorld(), 3.4, -1.0) // 4.2 from the dog
+    world.player.inventory.push('smooth stone') // picked up earlier in exploration
+    const entry = resolveScenario('attack the dog', world)
+    expect(entry.state.combat?.opponents[0].id).toBe('quarry-dog')
+    const thrown = resolveScenario('throw the smooth stone at the dog', entry.state)
+    expect(thrown.accepted).toBe(true)
+    expect(thrown.message).toMatch(/staggers/)
+    expect(thrown.state.combat?.opponents[0].health).toBe(7) // 8 - 1
+    expect(thrown.state.player.health).toBe(10) // the dog spent its turn recovering, not striking
+    expect(thrown.state.player.inventory).not.toContain('smooth stone')
+    const closed = resolveScenario('close the distance', thrown.state)
+    expect(closed.state.player.health).toBe(8) // back in range, the dog bites for 2
+    const hit = resolveScenario('strike the dog', closed.state)
+    expect(hit.state.combat?.opponents[0].health).toBe(3) // 7 - (3 blade + 1 off-balance)
+  })
+
+  it('observe telegraphs the opponent intent truthfully and readies the player', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world) // dog closes to ~1.6
+    const watched = resolveScenario('observe the dog', entry.state)
+    expect(watched.message).toMatch(/close the distance/) // telegraph: it will close
+    const watched2 = resolveScenario('observe the dog', watched.state)
+    expect(watched2.message).toMatch(/set to strike/)
+    expect(watched2.state.player.health).toBe(9) // readied: the telegraphed strike lands for 2 - 1
+  })
+
+  it('defending braces and reduces the next incoming blow', () => {
+    const world = place(quarryWorld(), 3.4, -4.3) // 0.9 from the dog
+    const entry = resolveScenario('attack the dog', world)
+    expect(entry.state.player.health).toBe(8) // full 2-damage bite after the opening strike
+    const braced = resolveScenario('defend', entry.state)
+    expect(braced.state.player.health).toBe(7) // braced: floor(2/2) = 1
+  })
+
+  it('fleeing succeeds cleanly beyond striking range', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world)
+    const fled = resolveScenario('flee', entry.state)
+    expect(fled.state.combat).toBeNull()
+    expect(fled.state.flags).toContain('fled_from_quarry-dog')
+    expect(fled.state.player.health).toBe(10)
+  })
+
+  it('fleeing from melee range costs a parting blow but still ends the fight', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    const entry = resolveScenario('attack the dog', world)
+    const fled = resolveScenario('run away', entry.state)
+    expect(fled.state.combat).toBeNull()
+    expect(fled.state.player.health).toBe(6) // 8 - 2 parting bite
+    expect(fled.state.flags).toContain('fled_from_quarry-dog')
+  })
+
+  it('negotiation succeeds with a faction that still thinks well of you', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 3) // attacking drops it to 1
+    place(world, 1.5, -6.3) // 0.9 from Mara
+    const entry = resolveScenario('attack Mara', world)
+    expect(entry.state.combat).not.toBeNull()
+    const talked = resolveScenario('negotiate with Mara', entry.state)
+    expect(talked.state.combat).toBeNull()
+    expect(talked.state.flags).toContain('negotiated_with_mara-venn')
+    expect(talked.state.npcs.find(n => n.id === 'mara-venn')?.alive).not.toBe(false)
+  })
+
+  it('negotiation is refused at hostile standing, and the attempt costs the turn', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    const entry = resolveScenario('attack Derren', world) // keepers standing now -2
+    const healthBefore = entry.state.player.health
+    const talked = resolveScenario('talk to Derren', entry.state)
+    expect(talked.state.combat).not.toBeNull()
+    expect(talked.message).toMatch(/not listening/)
+    expect(talked.state.player.health).toBe(healthBefore - 3) // Derren used the turn you spent talking
+  })
+
+  it('killing the dog persists: creature state, flag, journal, and no second fight', () => {
+    // A wounded dog flees at 2 HP, so the kill has to come through the
+    // stagger opening: throw, close, burst, finish.
+    const world = place(quarryWorld(), 3.4, -1.0)
+    world.player.inventory.push('smooth stone')
+    let state = resolveScenario('attack the dog', world).state // dog closes
+    state = resolveScenario('throw the smooth stone at the dog', state).state // dog 7, staggered
+    state = resolveScenario('close the distance', state).state // dog bites: player 8
+    state = resolveScenario('strike the dog', state).state // dog 3, dog bites: player 6
+    const killing = resolveScenario('strike the dog', state)
+    expect(killing.state.combat).toBeNull()
+    expect(killing.state.creatures.find(c => c.id === 'quarry-dog')?.alive).toBe(false)
+    expect(killing.state.flags).toContain('quarry_dog_dead')
+    expect(killing.state.journal.some(j => j.id === 'combat-quarry-dog' && j.category === 'discovery')).toBe(true)
+    expect(killing.state.player.health).toBe(6) // wounds carry into the world
+    const again = resolveScenario('attack the dog', killing.state)
+    expect(again.accepted).toBe(false)
+    expect(again.message).toMatch(/feral dog is dead/i)
+  })
+
+  it('killing an NPC is permanent, remembered, and costs their faction dearly', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    let state = resolveScenario('attack Derren', world).state // Derren 9, player 7
+    state = resolveScenario('strike Derren', state).state // 6, player 4
+    state = resolveScenario('strike Derren', state).state // 3, player 1
+    const killing = resolveScenario('strike Derren', state)
+    expect(killing.state.combat).toBeNull()
+    const derren = killing.state.npcs.find(n => n.id === 'derren-holt')
+    expect(derren?.alive).toBe(false)
+    expect(derren?.health).toBe(0)
+    expect(killing.state.flags).toContain('killed_derren-holt')
+    expect(standing(killing.state, 'quarry-keepers')).toBe(-5) // -2 attack, -3 kill
+    const talk = resolveScenario('talk to Derren', killing.state)
+    expect(talk.accepted).toBe(false)
+    expect(talk.message).toMatch(/is dead/)
+    const look = resolveScenario('examine Derren', killing.state)
+    expect(look.accepted).toBe(true)
+    expect(look.message).toMatch(/lies dead/)
+  })
+
+  it('defeat ends the fight with the player alive at 2 HP and the world remembering', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.health = 2
+    const result = resolveScenario('attack the dog', world)
+    expect(result.state.combat).toBeNull()
+    expect(result.state.player.health).toBe(2) // wakes at 2, not dead
+    expect(result.state.flags).toContain('defeated_by_quarry-dog')
+    expect(result.state.creatures.find(c => c.id === 'quarry-dog')?.health).toBe(5) // the opening strike still landed
+    expect(result.state.journal.some(j => j.id === 'defeat-quarry-dog')).toBe(true)
+  })
+
+  it('a friendly-standing NPC pulls the killing blow and drives you off instead', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 3)
+    place(world, 1.5, -6.3)
+    world.player.health = 2
+    const result = resolveScenario('attack Mara', world)
+    expect(result.state.combat).toBeNull()
+    expect(result.state.player.health).toBe(1) // subdued, not killed
+    expect(result.state.flags).toContain('driven_off_by_mara-venn')
+    expect(result.state.npcs.find(n => n.id === 'mara-venn')?.alive).not.toBe(false)
+  })
+
+  it('a hurt NPC with positive standing yields instead of fighting to the death', () => {
+    const world = createWorld('Rowan', 'Wanderer'); world.scene = 'road'
+    setStanding(world, 'roadfolk', 5) // attacking drops it to 3
+    place(world, 1.5, -6.3)
+    let state = resolveScenario('attack Mara', world).state // Mara 6 of 9
+    const second = resolveScenario('strike Mara', state) // Mara 3 of 9 -> yields on her turn
+    expect(second.state.combat).toBeNull()
+    expect(second.state.flags).toContain('yielded_mara-venn')
+    const mara = second.state.npcs.find(n => n.id === 'mara-venn')
+    expect(mara?.alive).not.toBe(false)
+    expect(mara?.health).toBe(3)
+    expect(mara?.mood).toBe('shaken')
+  })
+
+  it('combat survives a save/load round trip through migration', () => {
+    const world = place(quarryWorld(), 3.4, -1.0)
+    const entry = resolveScenario('attack the dog', world)
+    const revived = migrateWorldState(JSON.parse(JSON.stringify(entry.state)))
+    expect(revived.combat).not.toBeNull()
+    expect(revived.combat?.round).toBe(entry.state.combat?.round)
+    expect(revived.combat?.opponents[0].health).toBe(8)
+    const legacy = migrateWorldState({ player: { name: 'Ada', background: 'Soldier' } })
+    expect(legacy.combat).toBeNull()
+    expect(legacy.creatures).toEqual([{ id: 'quarry-dog', health: 8, alive: true }])
+  })
+
+  it('refuses invented reality in combat: unheld blade, non-weapon throw, absent target', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.inventory = world.player.inventory.filter(item => item !== 'hunting knife')
+    const entry = resolveScenario('attack the dog', world) // fists still work: dog 7
+    expect(entry.state.combat?.opponents[0].health).toBe(7)
+    const thrown = resolveScenario('throw the hunting knife at the dog', entry.state)
+    expect(thrown.accepted).toBe(false)
+    expect(thrown.message).toMatch(/no blade to throw/i)
+    const water = resolveScenario('throw the waterskin at the dog', entry.state)
+    expect(water.accepted).toBe(false)
+    expect(water.message).toMatch(/isn't a weapon/)
+    const absent = resolveScenario('attack Derren', createWorld('Rowan', 'Wanderer'))
+    expect(absent.accepted).toBe(false)
+    expect(absent.message).toMatch(/Old Quarry/)
+  })
+
+  it('Derren starts the fight himself when threatened again at hostile standing with a wrong outstanding', () => {
+    const world = place(quarryWorld(), -4, -2.3)
+    setStanding(world, 'quarry-keepers', -2)
+    world.flags.push('derren_wronged')
+    const result = resolveScenario('threaten Derren', world)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.aggressor).toBe('opponent')
+    expect(result.message).toMatch(/patience finally breaks/)
+    expect(result.state.player.health).toBe(7) // his opening strike
+  })
+
+  it('the feral dog lunges when you approach it in the quarry', () => {
+    const world = place(quarryWorld(), 3.4, 1.0)
+    const result = resolveScenario('approach the dog', world)
+    expect(result.state.combat).not.toBeNull()
+    expect(result.state.combat?.aggressor).toBe('opponent')
+    expect(result.message).toMatch(/lunges/)
+    expect(result.state.player.health).toBe(8)
+  })
+
+  it('a rooted opponent cannot close, and combat blocks travel and saving', () => {
+    const world = createWorld('Rowan', 'Wanderer') // clearing, Bramble at (-3.2, 1.8)
+    const entry = resolveScenario('attack Bramble', world)
+    expect(entry.state.combat).not.toBeNull()
+    expect(entry.message).toMatch(/rooted/)
+    expect(entry.state.player.health).toBe(10) // it cannot reach you
+    const travel = resolveScenario('travel to the quarry', entry.state)
+    expect(travel.accepted).toBe(false)
+    expect(travel.state.combat).not.toBeNull()
+    expect(travel.state.scene).toBe('clearing')
+    const save = resolveScenario('save the world', entry.state)
+    expect(save.accepted).toBe(false)
+    expect(save.state.combat).not.toBeNull()
+  })
+
+  it('mid-fight healing is the small mending only, once, and only for the trained', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    const untrained = resolveScenario('attack the dog', world)
+    const cast = resolveScenario('cast a healing spell', untrained.state)
+    expect(cast.accepted).toBe(false)
+    expect(cast.message).toMatch(/no magical training/i)
+
+    const adept = createWorld('Rowan', 'Apprentice'); adept.scene = 'quarry'; place(adept, 3.4, -4.3)
+    adept.player.health = 6
+    const entry = resolveScenario('attack the dog', adept) // dog bites for 2 -> 4
+    expect(entry.state.player.health).toBe(4)
+    const healed = resolveScenario('heal myself', entry.state) // +2, then the dog bites for 2
+    expect(healed.state.player.health).toBe(4)
+    const again = resolveScenario('heal myself', healed.state)
+    expect(again.accepted).toBe(false)
+    expect(again.message).toMatch(/already spent/)
+  })
+
+  it('climbing buys safety at the cost of your own reach', () => {
+    const world = place(quarryWorld(), 3.4, -4.3)
+    world.player.inventory.push('smooth stone')
+    const entry = resolveScenario('attack the dog', world) // player 8
+    const climbed = resolveScenario('climb the pillar', entry.state)
+    expect(climbed.state.player.health).toBe(7) // high ground: bite lands for 2 - 1
+    const strike = resolveScenario('strike the dog', climbed.state)
+    expect(strike.accepted).toBe(false)
+    expect(strike.message).toMatch(/can't strike from up here/i)
+    const thrown = resolveScenario('throw the smooth stone at the dog', climbed.state)
+    expect(thrown.accepted).toBe(true)
+    expect(thrown.state.combat?.opponents[0].health).toBe(3) // 5 - (1 stone + 1 gravity)
+  })
+})
+
+describe('refinement pass: playtest leftovers, verb coverage, compound actions', () => {
+  const nearBramble = () => { const w = createWorld('Rowan', 'Wanderer'); w.player.x = 2.6; w.player.z = -1.2; return w }
+  const nearShack = () => { const w = createWorld('Rowan', 'Wanderer'); w.player.x = -4.1; w.player.z = -1.8; return w }
+  const quarryWorld = () => { const w = createWorld('Rowan', 'Wanderer'); w.scene = 'quarry'; w.player.location = 'The Old Quarry'; return w }
+  const place = (w: ReturnType<typeof createWorld>, x: number, z: number) => { w.player.x = x; w.player.z = z; return w }
+
+  describe('leftover 1a: Bramble answers quarry questions with quarry content', () => {
+    it('gives the figures account — not a repeated deflection — when asked about the quarry after being deflected', () => {
+      const met = resolveScenario('I talk to the bush', nearBramble())
+      const deflected = resolveScenario('I talk to the bush', met.state)
+      expect(deflected.message).toMatch(/ask something useful/i)
+      const asked = resolveScenario('I ask Old Bramble about the quarry', deflected.state)
+      expect(asked.accepted).toBe(true)
+      expect(asked.message).not.toBe(deflected.message)
+      expect(asked.message).toMatch(/stretcher/i)
+      expect(asked.message).toMatch(/quarry/i)
+      expect(asked.state.rumors.some(rumor => rumor.id === 'bramble-three-figures')).toBe(true)
+    })
+
+    it('still answers on-topic, with new detail, when the quarry question is repeated', () => {
+      const met = resolveScenario('I talk to the bush', nearBramble())
+      const first = resolveScenario('I ask Old Bramble about the quarry', met.state)
+      const second = resolveScenario('I ask Old Bramble about the quarry', first.state)
+      expect(second.accepted).toBe(true)
+      expect(second.message).not.toBe(first.message)
+      expect(second.message).toMatch(/drag marks/i)
+      expect(second.message).not.toMatch(/ask something useful/i)
+    })
+  })
+
+  describe('leftover 1b: gibberish gets one clean rejection, never an NPC deflection', () => {
+    it('rejects "xyzzy the bush" beside Bramble without meeting him or spending time', () => {
+      const world = nearBramble()
+      const result = resolveScenario('I xyzzy the bush', world)
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/don't understand/i)
+      expect(result.message).not.toMatch(/Old Bramble. Since you're asking/)
+      expect(result.state.flags).not.toContain('met_bramble')
+      expect(result.state.minutesElapsed).toBe(world.minutesElapsed)
+    })
+
+    it('rejects a nonsense verb aimed at Mara the same way', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      world.player.x = 1.5
+      world.player.z = -7.2
+      const result = resolveScenario('I flibberty Mara', world)
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/don't understand/i)
+      expect(result.state.flags).not.toContain('met_mara')
+    })
+  })
+
+  describe('leftover 1c: examining absent scenery names where it actually is', () => {
+    it('answers the drag marks at the quarry with a not-here, not the clearing text', () => {
+      const result = resolveScenario('I examine the drag marks', quarryWorld())
+      expect(result.accepted).toBe(true)
+      expect(result.message).toMatch(/no drag marks here/i)
+      expect(result.message).toMatch(/clearing/i)
+      expect(result.message).not.toMatch(/shack's door hangs crooked/i)
+    })
+
+    it('answers the pillars from the clearing and the winch from the clearing', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const pillars = resolveScenario('I examine the pillars', world)
+      expect(pillars.message).toMatch(/no broken pillars here/i)
+      expect(pillars.message).toMatch(/Old Quarry/i)
+      const winch = resolveScenario('I examine the winch', world)
+      expect(winch.message).toMatch(/no winch here/i)
+      expect(winch.message).toMatch(/north wall/i)
+    })
+
+    it('answers the grass at the quarry and the shack from the quarry', () => {
+      const grass = resolveScenario('I examine the grass', quarryWorld())
+      expect(grass.message).toMatch(/no long grass/i)
+      const shack = resolveScenario('I examine the shack', quarryWorld())
+      expect(shack.message).toMatch(/shack is not here/i)
+    })
+
+    it('still examines present scenery normally', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const marks = resolveScenario('I examine the drag marks', world)
+      expect(marks.message).toMatch(/parallel grooves/i)
+    })
+  })
+
+  describe('verb coverage: everyday actions resolve honestly', () => {
+    it('sneak, hide, and run resolve as real actions', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      expect(resolveScenario('I sneak around quietly', world).accepted).toBe(true)
+      const hid = resolveScenario('I hide behind a tree', world)
+      expect(hid.accepted).toBe(true)
+      expect(hid.message).toMatch(/hide behind/i)
+      expect(resolveScenario('I run', world).accepted).toBe(true)
+    })
+
+    it('knocking on the shack door gets an honest no-answer', () => {
+      const result = resolveScenario('I knock on the shack door', createWorld('Rowan', 'Wanderer'))
+      expect(result.accepted).toBe(true)
+      expect(result.message).toMatch(/knock/i)
+      expect(result.message).toMatch(/no answer/i)
+    })
+
+    it('searching actually searches: the shack, the ground, and the quarry', () => {
+      const shack = resolveScenario('I search the shack', nearShack())
+      expect(shack.accepted).toBe(true)
+      expect(shack.message).toMatch(/search the shack/i)
+      expect(shack.message).toMatch(/nothing behind/i)
+      const ground = resolveScenario('I search the ground', createWorld('Rowan', 'Wanderer'))
+      expect(ground.accepted).toBe(true)
+      expect(ground.message).toMatch(/nothing dropped, buried, or hidden/i)
+      const quarry = resolveScenario('I search the quarry', quarryWorld())
+      expect(quarry.accepted).toBe(true)
+      expect(quarry.message).toMatch(/bench by bench/i)
+    })
+
+    it('pushes, pulls, opens, and closes the shack door when close enough', () => {
+      for (const input of ['I push the shack door', 'I pull the shack door', 'I open the shack door', 'I close the shack door']) {
+        const result = resolveScenario(input, nearShack())
+        expect(result.accepted).toBe(true)
+        expect(result.message).toMatch(/door/i)
+      }
+      const far = resolveScenario('I open the shack door', createWorld('Rowan', 'Wanderer'))
+      expect(far.accepted).toBe(false)
+      expect(far.message).toMatch(/too far away/i)
+    })
+
+    it('reads a carried spellbook honestly and refuses a nonexistent sign specifically', () => {
+      const read = resolveScenario('I read my spellbook', createWorld('Rowan', 'Apprentice'))
+      expect(read.accepted).toBe(true)
+      expect(read.message).toMatch(/mending/i)
+      const sign = resolveScenario('I read the sign', createWorld('Rowan', 'Wanderer'))
+      expect(sign.accepted).toBe(false)
+      expect(sign.message).toMatch(/nothing here for you to read/i)
+    })
+
+    it('wave, point, and whisper are gestures, not conversation openers', () => {
+      const waved = resolveScenario('I wave at the bush', nearBramble())
+      expect(waved.accepted).toBe(true)
+      expect(waved.message).toMatch(/wave/i)
+      expect(waved.message).not.toMatch(/Since you're asking/)
+      expect(waved.state.flags).not.toContain('met_bramble')
+      const pointed = resolveScenario('I point at the bush', nearBramble())
+      expect(pointed.accepted).toBe(true)
+      expect(pointed.message).toMatch(/point/i)
+      const whispered = resolveScenario('I whisper to the bush', nearBramble())
+      expect(whispered.accepted).toBe(true)
+      expect(whispered.message).toMatch(/whisper/i)
+      expect(whispered.state.flags).not.toContain('met_bramble')
+    })
+
+    it('digging finds only what the ground honestly holds', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const dug = resolveScenario('I dig in the dirt', world)
+      expect(dug.accepted).toBe(true)
+      expect(dug.message).toMatch(/dig/i)
+      expect(dug.state.player.inventory).toEqual(world.player.inventory)
+    })
+
+    it('cutting a branch needs a blade and yields the same stick the ground offers', () => {
+      const cut = resolveScenario('I cut a branch from the pine', createWorld('Rowan', 'Wanderer'))
+      expect(cut.accepted).toBe(true)
+      expect(cut.state.player.inventory).toContain('sturdy stick')
+      const bladeless = resolveScenario('I cut a branch from the pine', createWorld('Rowan', 'Apprentice'))
+      expect(bladeless.accepted).toBe(false)
+      expect(bladeless.message).toMatch(/nothing to cut with/i)
+    })
+
+    it('tying is refused for the specific missing thing: rope', () => {
+      const result = resolveScenario('I tie a knot in the rope', createWorld('Rowan', 'Wanderer'))
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/no rope/i)
+    })
+
+    it('breaking works on a branch and refuses stone with a reason', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const snapped = resolveScenario('I break a stick', world)
+      expect(snapped.accepted).toBe(true)
+      expect(snapped.message).toMatch(/snap/i)
+      const stone = resolveScenario('I break a stone', quarryWorld())
+      expect(stone.accepted).toBe(false)
+      expect(stone.message).toMatch(/break — not for bare hands/i)
+    })
+
+    it('smell reports the scene; taste refuses non-food with a reason', () => {
+      const smelled = resolveScenario('I smell the air', createWorld('Rowan', 'Wanderer'))
+      expect(smelled.accepted).toBe(true)
+      expect(smelled.message).toMatch(/pine resin/i)
+      const tasted = resolveScenario('I taste a stone', quarryWorld())
+      expect(tasted.accepted).toBe(false)
+      expect(tasted.message).toMatch(/decide against tasting/i)
+      const water = resolveScenario('I taste the water in my waterskin', createWorld('Rowan', 'Wanderer'))
+      expect(water.accepted).toBe(true)
+    })
+
+    it('whistle, pray, laugh, cry, sing, and dance are small real actions', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      for (const [input, pattern] of [['I whistle a tune', /whistle/i], ['I pray quietly', /pray/i], ['I laugh', /laugh/i], ['I cry', /cry/i], ['I sing a song', /sing/i], ['I dance around the clearing', /dance/i]] as Array<[string, RegExp]>) {
+        const result = resolveScenario(input, world)
+        expect(result.accepted).toBe(true)
+        expect(result.message).toMatch(pattern)
+      }
+      const sung = resolveScenario('I sing a song', world)
+      expect(sung.message).not.toMatch(/blade/i)
+    })
+
+    it('sleep rests and waking is answered truthfully', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      expect(resolveScenario('I sleep for a while', world).accepted).toBe(true)
+      const woke = resolveScenario('I wake up', world)
+      expect(woke.accepted).toBe(true)
+      expect(woke.message).toMatch(/already awake/i)
+    })
+
+    it('following an NPC trails them in place instead of changing the scene', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const followed = resolveScenario('I follow Mara', world)
+      expect(followed.accepted).toBe(true)
+      expect(followed.state.scene).toBe('clearing')
+      expect(followed.message).toMatch(/behind Mara Venn/i)
+      const bush = resolveScenario('I follow the bush', world)
+      expect(bush.accepted).toBe(true)
+      expect(bush.message).toMatch(/rooted|roots/i)
+    })
+
+    it('leading is refused because nobody here is yours to lead', () => {
+      const result = resolveScenario('I lead the way', nearBramble())
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/yours to lead/i)
+    })
+
+    it('standing guard is a watch, not a conversation with Derren', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const result = resolveScenario('I stand guard over the clearing', world)
+      expect(result.accepted).toBe(true)
+      expect(result.message).toMatch(/guard/i)
+      expect(result.message).not.toMatch(/Derren Holt is too far away/)
+      expect(result.state.minutesElapsed).toBe(world.minutesElapsed + 12)
+    })
+
+    it('peek, crawl, and jump resolve as small movements', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      expect(resolveScenario('I peek around the shack', world).message).toMatch(/peek/i)
+      expect(resolveScenario('I crawl through the grass', world).message).toMatch(/crawl/i)
+      expect(resolveScenario('I jump over a fallen log', world).message).toMatch(/jump/i)
+    })
+
+    it('swimming is refused because there is no water to swim in', () => {
+      const result = resolveScenario('I swim across', createWorld('Rowan', 'Wanderer'))
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/no water here deep enough/i)
+    })
+
+    it('building a fire needs flint; building nothing-in-particular is refused by name', () => {
+      const fire = resolveScenario('I build a fire', createWorld('Rowan', 'Wanderer'))
+      expect(fire.accepted).toBe(true)
+      expect(fire.message).toMatch(/fire/i)
+      const soldier = resolveScenario('I build a fire', createWorld('Rowan', 'Soldier'))
+      expect(soldier.accepted).toBe(false)
+      expect(soldier.message).toMatch(/flint|spark/i)
+      const vague = resolveScenario('I build something', createWorld('Rowan', 'Wanderer'))
+      expect(vague.accepted).toBe(false)
+      expect(vague.message).toMatch(/build what/i)
+    })
+
+    it('cooking is refused when there is no food to cook', () => {
+      const result = resolveScenario('I cook a meal', createWorld('Rowan', 'Wanderer'))
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/no food to cook/i)
+    })
+
+    it('throwing "it" needs something carried to throw', () => {
+      const empty = resolveScenario('I throw it', createWorld('Rowan', 'Wanderer'))
+      expect(empty.accepted).toBe(false)
+      expect(empty.message).toMatch(/aren't carrying anything you can throw/i)
+    })
+  })
+
+  describe('two-step compound actions', () => {
+    it('resolves pick-up-and-throw in order, the second step using what the first provided', () => {
+      const result = resolveScenario('I pick up a rock and throw it', createWorld('Rowan', 'Wanderer'))
+      expect(result.accepted).toBe(true)
+      expect(result.message).toMatch(/pick up a smooth stone/i)
+      expect(result.message).toMatch(/throw the smooth stone/i)
+      expect(result.state.player.inventory).not.toContain('smooth stone')
+    })
+
+    it('resolves a second step that only becomes possible because the first succeeded (winch, then descend)', () => {
+      const world = place(quarryWorld(), -2.8, -2.5)
+      world.flags.push('derren_winch_hint')
+      const result = resolveScenario('I repair the winch and descend into the lower passage', world)
+      expect(result.accepted).toBe(true)
+      expect(result.state.flags).toContain('winch_repaired')
+      expect(result.state.scene).toBe('lower-passage')
+    })
+
+    it('never attempts the second step when the first fails', () => {
+      const world = place(quarryWorld(), -2.8, -2.5)
+      const result = resolveScenario('I repair the winch and descend into the lower passage', world)
+      expect(result.accepted).toBe(false)
+      expect(result.message).toMatch(/don't know enough about the winch/i)
+      expect(result.state.scene).toBe('quarry')
+      expect(result.state.flags).not.toContain('winch_repaired')
+    })
+
+    it('keeps the first step\u2019s result when the second step honestly fails', () => {
+      const world = place(quarryWorld(), 1.4, -3.5)
+      const result = resolveScenario('I take the blue scarf and give it to Mara', world)
+      expect(result.accepted).toBe(true)
+      expect(result.state.player.inventory).toContain('blue scarf')
+      expect(result.message).toMatch(/lift the blue scarf/i)
+      expect(result.message).toMatch(/too far away/i)
+    })
+
+    it('resolves only the first action of a compound in combat, and says why', () => {
+      const world = place(quarryWorld(), 0, 3)
+      world.player.inventory.push('smooth stone')
+      const entry = resolveScenario('attack the dog', world)
+      expect(entry.state.combat).not.toBeNull()
+      const result = resolveScenario('I throw the smooth stone at the dog and strike the dog', entry.state)
+      expect(result.accepted).toBe(true)
+      expect(result.message).toMatch(/doesn't wait/i)
+      expect(result.message).toMatch(/one action at a time/i)
+      expect(result.state.player.inventory).not.toContain('smooth stone')
+      // Only the throw landed (1 damage): no strike damage on top of it.
+      expect(result.state.combat?.opponents[0].health).toBe(7)
+      expect(result.state.combat).not.toBeNull()
+    })
+
+    it('keeps single-idiom inputs single: "wait and listen" still costs one wait', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      const result = resolveScenario('I wait and listen', world)
+      expect(result.accepted).toBe(true)
+      expect(result.state.minutesElapsed).toBe(world.minutesElapsed + 12)
+    })
   })
 })
