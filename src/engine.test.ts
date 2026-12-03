@@ -308,6 +308,7 @@ describe('Wayward World engine', () => {
     expect(clue.state.flags).toContain('bramble_drag_marks_clue')
     expect(clue.state.npcs.find(npc => npc.id === 'old-bramble')?.memories.length).toBe(2)
     expect(clue.state.events[0].description).toMatch(/Old Bramble described three figures/)
+    expect(clue.state.factions.find(faction => faction.id === 'old-road')?.standing).toBe(1)
   })
 
   it('requires physical proximity before speaking with Mara', () => {
