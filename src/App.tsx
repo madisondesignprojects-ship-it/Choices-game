@@ -223,7 +223,22 @@ export default function App() {
   const continueGame = () => {
     try {
       const raw = localStorage.getItem(SAVE_KEY)
-      if (raw) { const d = JSON.parse(raw); setWorld(d.world); setMessage(d.message); setPrompt(d.prompt); setScreen('game') }
+      if (raw) {
+        const d = JSON.parse(raw)
+        const saved = d.world ?? {}
+        const base = createWorld(saved.player?.name ?? 'Wanderer', saved.player?.background ?? 'Wanderer')
+        const migrated: GameState = {
+          ...base,
+          ...saved,
+          player: { ...base.player, ...saved.player, x: saved.player?.x ?? 0, z: saved.player?.z ?? 3 },
+          minutesElapsed: saved.minutesElapsed ?? 1080,
+          history: Array.isArray(saved.history) ? saved.history : [],
+        }
+        setWorld(migrated)
+        setMessage(d.message ?? 'The world settles around you.')
+        setPrompt(d.prompt ?? 'What do you do next?')
+        setScreen('game')
+      }
     } catch { setNotice('Save could not be loaded.') }
   }
   const save = () => {
