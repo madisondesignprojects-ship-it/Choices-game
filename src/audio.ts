@@ -17,7 +17,8 @@ class WaywardAudio {
   private volume = 0.72
   private ambient: AudioBufferSourceNode | null = null
   private ambientFilter: BiquadFilterNode | null = null
-  private lastStepAt = 0
+  private ambientEnvelope: GainNode | null = null
+  private noiseBuffer: AudioBuffer | null = null
 
   private ensure() {
     if (typeof window === 'undefined') return false
@@ -30,7 +31,7 @@ class WaywardAudio {
       this.sfxGain = this.ctx.createGain()
       this.ambientGain = this.ctx.createGain()
       this.musicGain.gain.value = 0.28
-      this.sfxGain.gain.value = 0.62
+      this.sfxGain.gain.value = 0.58
       this.ambientGain.gain.value = 0.075
       this.musicGain.connect(this.master)
       this.sfxGain.connect(this.master)
@@ -52,12 +53,41 @@ class WaywardAudio {
     if (this.ensure() && this.master && this.ctx && this.enabled) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08)
   }
 
-  private tone(freq: number, start: number, duration: number, gain: number, wave: OscillatorType, destination: AudioNode, detune = 0) {
+  private getNoiseBuffer() {
+    if (!this.ctx) return null
+    if (!this.noiseBuffer) {
+      const length = this.ctx.sampleRate * 2
+      this.noiseBuffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate)
+      const data = this.noiseBuffer.getChannelData(0)
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1
+    }
+    return this.noiseBuffer
+  }
+
+  private noise(start: number, duration: number, gain: number, cutoff: number, destination: AudioNode, type: BiquadFilterType = 'lowpass') {
+    if (!this.ctx) return
+    const buffer = this.getNoiseBuffer()
+    if (!buffer) return
+    const source = this.ctx.createBufferSource()
+    const filter = this.ctx.createBiquadFilter()
+    const amp = this.ctx.createGain()
+    source.buffer = buffer
+    filter.type = type
+    filter.frequency.setValueAtTime(cutoff, start)
+    amp.gain.setValueAtTime(0.0001, start)
+    amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + 0.012)
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    source.connect(filter); filter.connect(amp); amp.connect(destination)
+    source.start(start); source.stop(start + duration + 0.025)
+  }
+
+  private tone(freq: number, start: number, duration: number, gain: number, wave: OscillatorType, destination: AudioNode, detune = 0, endFreq?: number) {
     if (!this.ctx) return
     const osc = this.ctx.createOscillator()
     const amp = this.ctx.createGain()
     osc.type = wave
     osc.frequency.setValueAtTime(freq, start)
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration)
     osc.detune.setValueAtTime(detune, start)
     amp.gain.setValueAtTime(0.0001, start)
     amp.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), start + Math.min(0.035, duration * 0.2))
@@ -70,34 +100,50 @@ class WaywardAudio {
     if (!this.ctx || !this.musicGain) return
     const filter = this.ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = kind === 'harp' ? 2400 : kind === 'flute' ? 1500 : 950
-    filter.Q.value = 0.5
+    filter.frequency.value = kind === 'harp' ? 2600 : kind === 'flute' ? 1750 : 1050
+    filter.Q.value = 0.45
     filter.connect(this.musicGain)
     if (kind === 'harp') {
       this.tone(freq, start, duration, gain, 'triangle', filter)
-      this.tone(freq * 2.002, start, duration * 0.38, gain * 0.18, 'sine', filter)
+      this.tone(freq * 2.002, start, duration * 0.34, gain * 0.16, 'sine', filter)
+      this.tone(freq * 3.01, start, duration * 0.16, gain * 0.035, 'sine', filter)
     } else if (kind === 'flute') {
       this.tone(freq, start, duration, gain, 'sine', filter)
-      this.tone(freq * 2, start, duration * 0.8, gain * 0.08, 'triangle', filter, 3)
+      this.tone(freq * 2, start, duration * 0.76, gain * 0.07, 'triangle', filter, 3)
     } else {
-      this.tone(freq, start, duration, gain * 0.65, 'sawtooth', filter, -4)
-      this.tone(freq * 1.003, start, duration, gain * 0.35, 'triangle', filter, 4)
+      this.tone(freq, start, duration, gain * 0.62, 'sawtooth', filter, -4)
+      this.tone(freq * 1.003, start, duration, gain * 0.32, 'triangle', filter, 4)
+      this.tone(freq * 0.5, start, duration, gain * 0.12, 'sine', filter)
     }
   }
 
   private chord(root: number, start: number, length: number, intensity = 1) {
-    const scale = [0, 3, 7, 10, 14, 17, 21]
-    for (const interval of [0, 7, 14]) this.note(110 * Math.pow(2, (root + interval) / 12), start, length, 0.012 * intensity, 'string')
-    for (let i = 0; i < 4; i++) {
-      const n = scale[(i + this.step) % scale.length]
-      this.note(220 * Math.pow(2, (root + n) / 12), start + i * 0.12, 1.15, 0.026 * intensity, 'harp')
+    const intervals = [0, 7, 12]
+    for (const interval of intervals) this.note(110 * Math.pow(2, (root + interval) / 12), start, length, 0.010 * intensity, 'string')
+    const arpeggio = [0, 7, 12, 7, 3, 7, 12, 7]
+    for (let i = 0; i < arpeggio.length; i++) {
+      const interval = arpeggio[(i + this.step) % arpeggio.length]
+      this.note(220 * Math.pow(2, (root + interval) / 12), start + i * 0.16, 0.9, 0.018 * intensity, 'harp')
+    }
+  }
+
+  private ambientAccent(mode: MusicMode, now: number) {
+    if (!this.ctx || !this.ambientGain) return
+    if ((mode === 'field' || mode === 'village') && this.step % 7 === 0) {
+      const base = mode === 'village' ? 1320 : 1680
+      this.tone(base, now, 0.12, 0.0035, 'sine', this.ambientGain, 0, base * 1.13)
+      this.tone(base * 1.24, now + 0.12, 0.16, 0.0028, 'sine', this.ambientGain, 0, base * 1.42)
+    } else if (mode === 'dungeon' && this.step % 4 === 0) {
+      this.tone(880 + Math.random() * 180, now, 0.045, 0.004, 'sine', this.ambientGain, 0, 420)
+    } else if (mode === 'quarry' && this.step % 6 === 0) {
+      this.noise(now, 0.42, 0.006, 500, this.ambientGain)
     }
   }
 
   private sequence(mode: MusicMode) {
     if (!this.ctx || !this.musicGain) return
     const now = this.ctx.currentTime + 0.04
-    const beat = mode === 'combat' ? 0.34 : 0.58
+    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : 0.58
     const progressions: Record<MusicMode, number[]> = {
       title: [0, 7, 3, 10, 0, 5, 3, 7],
       field: [0, 7, 3, 5, 0, 10, 3, 7],
@@ -107,46 +153,50 @@ class WaywardAudio {
       combat: [0, 3, 5, 8, 0, 3, 10, 8],
     }
     const roots = progressions[mode]
-    const root = roots[Math.floor(this.step / 8) % roots.length]
+    const root = roots[Math.floor(this.step / 2) % roots.length]
     const scale = mode === 'dungeon' || mode === 'quarry' || mode === 'combat' ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14]
-    const n = scale[(this.step * 3 + Math.floor(this.step / 4)) % scale.length]
-    const melody = 392 * Math.pow(2, (root + n) / 12)
-    this.chord(root, now, beat * 4, mode === 'combat' ? 1.45 : 1)
-    if (this.step % 2 === 0) this.note(melody, now + 0.04, beat * (mode === 'combat' ? 1.5 : 2.8), mode === 'combat' ? 0.035 : 0.022, 'flute')
+    const pattern = [0, 2, 4, 2, 1, 3, 4, 3]
+    const n = scale[pattern[this.step % pattern.length]]
+    const melody = (mode === 'title' ? 440 : 392) * Math.pow(2, (root + n) / 12)
+    this.chord(root, now, beat * 4, mode === 'combat' ? 1.35 : 1)
+    if (this.step % 2 === 0) this.note(melody, now + 0.04, beat * (mode === 'combat' ? 1.5 : 2.8), mode === 'combat' ? 0.026 : 0.018, 'flute')
     if (mode === 'combat') {
       const bass = 82.4 * Math.pow(2, root / 12)
-      this.note(bass, now, 0.24, 0.055, 'string')
+      this.note(bass, now, 0.24, 0.048, 'string')
       if (this.step % 2 === 0) {
-        this.tone(58, now, 0.12, 0.022, 'triangle', this.musicGain)
-        this.tone(190, now + 0.16, 0.08, 0.012, 'triangle', this.musicGain)
+        this.noise(now, 0.075, 0.009, 180, this.musicGain)
+        this.tone(190, now + 0.16, 0.08, 0.009, 'triangle', this.musicGain)
       }
     } else if (this.step % 4 === 0) {
-      this.note(164.8 * Math.pow(2, root / 12), now, beat * 3.8, 0.018, 'string')
+      this.note(164.8 * Math.pow(2, root / 12), now, beat * 3.8, 0.014, 'string')
     }
+    this.ambientAccent(mode, now + 0.18)
     this.step++
-    this.lastStepAt = now
   }
 
   private setAmbient(mode: MusicMode) {
     if (!this.ctx || !this.ambientGain) return
     if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
     if (this.ambientFilter) this.ambientFilter.disconnect()
-    {
-      const length = this.ctx.sampleRate * 3
-      const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate)
-      const data = buffer.getChannelData(0)
-      let last = 0
-      for (let i = 0; i < length; i++) { const white = Math.random() * 2 - 1; last = last * 0.97 + white * 0.03; data[i] = last }
-      const source = this.ctx.createBufferSource()
-      const filter = this.ctx.createBiquadFilter()
-      const gain = this.ctx.createGain()
-      source.buffer = buffer; source.loop = true
-      filter.type = 'lowpass'
-      filter.frequency.value = mode === 'dungeon' ? 165 : mode === 'quarry' ? 255 : mode === 'village' ? 680 : 420
-      gain.gain.value = mode === 'dungeon' ? 0.2 : mode === 'quarry' ? 0.12 : mode === 'village' ? 0.14 : 0.09
-      source.connect(filter); filter.connect(gain); gain.connect(this.ambientGain); source.start()
-      this.ambient = source; this.ambientFilter = filter
+    if (this.ambientEnvelope) this.ambientEnvelope.disconnect()
+    const length = this.ctx.sampleRate * 3
+    const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1
+      last = last * 0.965 + white * 0.035
+      data[i] = last
     }
+    const source = this.ctx.createBufferSource()
+    const filter = this.ctx.createBiquadFilter()
+    const envelope = this.ctx.createGain()
+    source.buffer = buffer; source.loop = true
+    filter.type = 'lowpass'
+    filter.frequency.value = mode === 'dungeon' ? 190 : mode === 'quarry' ? 310 : mode === 'village' ? 900 : 560
+    envelope.gain.value = mode === 'dungeon' ? 0.18 : mode === 'quarry' ? 0.14 : mode === 'village' ? 0.11 : 0.1
+    source.connect(filter); filter.connect(envelope); envelope.connect(this.ambientGain); source.start()
+    this.ambient = source; this.ambientFilter = filter; this.ambientEnvelope = envelope
   }
 
   setMode(mode: MusicMode | null) {
@@ -157,16 +207,20 @@ class WaywardAudio {
     this.timer = null
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime)
-      this.musicGain.gain.setTargetAtTime(mode ? 0.3 : 0, this.ctx.currentTime, 0.7)
+      this.musicGain.gain.setTargetAtTime(mode ? 0.3 : 0, this.ctx.currentTime, 0.9)
     }
     if (!mode) {
       if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
       if (this.ambientFilter) { this.ambientFilter.disconnect(); this.ambientFilter = null }
+      if (this.ambientEnvelope) { this.ambientEnvelope.disconnect(); this.ambientEnvelope = null }
       return
     }
     this.setAmbient(mode)
     this.sequence(mode)
-    this.timer = window.setInterval(() => { if (this.ctx && this.ctx.state === 'running') this.sequence(mode) }, (mode === 'combat' ? 0.34 : 0.58) * 1000 * 4)
+    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : 0.58
+    this.timer = window.setInterval(() => {
+      if (this.ctx && this.ctx.state === 'running') this.sequence(mode)
+    }, beat * 1000 * 4)
   }
 
   play(name: SfxName) {
@@ -174,19 +228,61 @@ class WaywardAudio {
     const t = this.ctx.currentTime
     const click = (f: number, d: number, g: number, wave: OscillatorType = 'sine') => this.tone(f, t, d, g, wave, this.sfxGain!)
     switch (name) {
-      case 'ui': click(660, 0.045, 0.025, 'triangle'); break
-      case 'confirm': click(523, 0.09, 0.045); this.tone(784, t + 0.055, 0.12, 0.025, 'sine', this.sfxGain); break
-      case 'reject': click(170, 0.16, 0.035, 'triangle'); break
-      case 'footstep': click(85, 0.055, 0.028, 'triangle'); break
-      case 'rustle': click(260, 0.11, 0.018, 'sawtooth'); break
-      case 'metal': click(880, 0.24, 0.045, 'triangle'); this.tone(1320, t + 0.015, 0.16, 0.016, 'sine', this.sfxGain); break
-      case 'impact': click(74, 0.17, 0.055, 'triangle'); break
-      case 'magic': click(1046, 0.32, 0.035); this.tone(1568, t + 0.07, 0.27, 0.022, 'sine', this.sfxGain); break
-      case 'door': click(115, 0.23, 0.05, 'triangle'); this.tone(210, t + 0.09, 0.18, 0.02, 'sine', this.sfxGain); break
-      case 'pickup': click(740, 0.08, 0.035); this.tone(988, t + 0.07, 0.12, 0.026, 'sine', this.sfxGain); break
-      case 'save': click(660, 0.08, 0.025); this.tone(880, t + 0.08, 0.11, 0.022, 'sine', this.sfxGain); break
-      case 'dialogue': click(392, 0.08, 0.016); break
-      case 'danger': click(110, 0.28, 0.04, 'sawtooth'); break
+      case 'ui':
+        click(720, 0.035, 0.018, 'triangle')
+        break
+      case 'confirm':
+        click(523, 0.075, 0.032)
+        this.tone(784, t + 0.052, 0.1, 0.018, 'sine', this.sfxGain)
+        break
+      case 'reject':
+        click(165, 0.13, 0.026, 'triangle')
+        this.tone(125, t + 0.035, 0.11, 0.012, 'sine', this.sfxGain)
+        break
+      case 'footstep':
+        this.noise(t, 0.085, 0.026, 260, this.sfxGain)
+        click(72 + Math.random() * 16, 0.09, 0.024, 'triangle')
+        break
+      case 'rustle':
+        this.noise(t, 0.18, 0.018, 1500, this.sfxGain, 'bandpass')
+        break
+      case 'metal':
+        this.noise(t, 0.035, 0.012, 4200, this.sfxGain, 'highpass')
+        click(880, 0.2, 0.036, 'triangle')
+        this.tone(1320, t + 0.012, 0.14, 0.014, 'sine', this.sfxGain)
+        break
+      case 'impact':
+        this.noise(t, 0.12, 0.038, 360, this.sfxGain)
+        click(62, 0.16, 0.04, 'triangle')
+        break
+      case 'magic':
+        click(660, 0.3, 0.025, 'sine')
+        this.tone(990, t + 0.05, 0.25, 0.019, 'sine', this.sfxGain, 0, 1480)
+        this.tone(1480, t + 0.13, 0.2, 0.009, 'sine', this.sfxGain, 0, 1760)
+        break
+      case 'door':
+        this.noise(t, 0.22, 0.025, 180, this.sfxGain)
+        click(105, 0.25, 0.035, 'triangle')
+        this.tone(205, t + 0.1, 0.16, 0.014, 'sine', this.sfxGain)
+        break
+      case 'pickup':
+        click(740, 0.07, 0.025)
+        this.tone(988, t + 0.06, 0.11, 0.021, 'sine', this.sfxGain)
+        this.tone(1480, t + 0.12, 0.12, 0.008, 'sine', this.sfxGain)
+        break
+      case 'save':
+        click(587, 0.075, 0.02)
+        this.tone(784, t + 0.07, 0.1, 0.018, 'sine', this.sfxGain)
+        this.tone(988, t + 0.14, 0.13, 0.014, 'sine', this.sfxGain)
+        break
+      case 'dialogue':
+        this.noise(t, 0.035, 0.008, 1800, this.sfxGain, 'bandpass')
+        click(330, 0.06, 0.012, 'triangle')
+        break
+      case 'danger':
+        click(98, 0.3, 0.032, 'sawtooth')
+        this.tone(73, t + 0.06, 0.34, 0.02, 'sine', this.sfxGain)
+        break
     }
   }
 }
