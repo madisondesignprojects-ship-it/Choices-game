@@ -32,6 +32,33 @@ describe('Wayward World engine', () => {
     expect(migrated.npcs.some(npc => npc.id === 'derren-holt')).toBe(true)
   })
 
+  it('preserves faction standings and adds new factions during save migration', () => {
+    const oldWorld = createWorld('Ada', 'Wanderer')
+    const migrated = migrateWorldState({ player: oldWorld.player })
+    expect(migrated.factions).toHaveLength(3)
+    expect(migrated.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(0)
+    expect(migrated.npcs.find(npc => npc.id === 'mara-venn')?.factionId).toBe('roadfolk')
+  })
+
+  it('changes faction reputation when the player helps Mara', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 1.5
+    world.player.z = -7.2
+    const result = resolveScenario('I offer to help Mara find her brother', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.factions.find(faction => faction.id === 'roadfolk')?.standing).toBe(1)
+  })
+
+  it('changes faction reputation when the player helps Derren', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.x = -4
+    world.player.z = -3.2
+    const result = resolveScenario('I offer to help Derren', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(1)
+  })
+
   it('stores the character motivation as part of the world state', () => {
     const world = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
     expect(world.player.motivation).toBe('Find someone I lost')
