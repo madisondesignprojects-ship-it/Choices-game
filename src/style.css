@@ -74,12 +74,12 @@
 @media(max-width:620px){.npc-grid{grid-template-columns:1fr}.npc-grid article{padding:8px}.npc-heading b{font-size:7px}}
 
 
-/* Require landscape on phones; the compact landscape layout remains playable with touch controls. */
+/* Mobile is supported in landscape only: portrait shows a rotate prompt. */
 @media (max-width: 899px) and (orientation: portrait) {
   html, body, #root { min-width: 100%; min-height: 100%; }
   #root > * { display: none !important; }
   #root::before {
-    content: "WAYWARD WORLD\\A\\A ROTATE YOUR PHONE\\A\\A Wayward World is best played on a larger screen.\\A\\A Turn your phone sideways to play in landscape mode.";
+    content: "WAYWARD WORLD\A\A ROTATE YOUR DEVICE\A\A This game is played sideways.\A\A Turn your phone to landscape to play.";
     white-space: pre-wrap;
     position: fixed;
     inset: 0;
@@ -96,6 +96,18 @@
     font: 12px/2.2 'Press Start 2P', monospace;
     text-shadow: 3px 3px #4c435f;
   }
+}
+@media (max-width: 899px) and (orientation: landscape) {
+  .game-shell, .title-shell { width: calc(100% - 16px); margin: 8px auto; padding: 12px 12px 10px; }
+  .title-shell { min-height: calc(100vh - 16px); }
+  .topline { margin-bottom: 8px; }
+  .world-frame { padding: 8px 8px 6px; margin-bottom: 10px; }
+  .world-frame .viewport { width: min(100%, 92vh); margin: 0 auto; }
+  .dialogue-frame { min-height: 0; padding: 10px 12px 8px; }
+  .dialogue-content { min-height: 0; }
+  .dialogue-main textarea { min-height: 56px; }
+  .status-strip { gap: 9px; }
+  .status-strip button { margin-left: 0; }
 }
 @media (min-width: 900px) {
   .game-shell { width: min(1320px, calc(100% - 56px)); max-width: 1320px; }
