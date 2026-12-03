@@ -279,6 +279,35 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
   }
 }
 
+
+/** A large, native-pixel portrait of the player's current character for the inventory screen. */
+export function CharacterModel({ background = 'Wanderer' }: { background?: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    const palettes: Record<string, Pick<PersonOpts, 'base' | 'shadow' | 'light' | 'trim'>> = {
+      Wanderer: { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c' },
+      Soldier: { base: '#765044', shadow: '#4e342e', light: '#a36e53', trim: '#d2b879' },
+      Apprentice: { base: '#594b79', shadow: '#39304f', light: '#8170a5', trim: '#8fc5d1' },
+    }
+    const colors = palettes[background] ?? palettes.Wanderer
+    ctx.save()
+    ctx.translate(0, 4)
+    ctx.scale(4, 4)
+    drawPerson(ctx, 20, 44, {
+      ...colors, skin: '#e2ab7d', skinShadow: '#c68c5c',
+      hair: '#514238', head: 'hood', satchel: true,
+      bob: 0, walk: 0, rim: '#d9e8ed',
+    })
+    ctx.restore()
+  }, [background])
+  return <canvas ref={canvasRef} width={160} height={192} className="character-model" aria-label={`${background} character portrait`} />
+}
+
 function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
   ctx.fillStyle = 'rgba(10,14,10,0.30)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 13, 2.6, 0, 0, Math.PI * 2); ctx.fill()
