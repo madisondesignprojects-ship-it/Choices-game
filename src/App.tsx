@@ -37,8 +37,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     renderer.shadowMap.type = THREE.BasicShadowMap
 
     const world = new THREE.Scene()
-    world.background = new THREE.Color(sceneName === 'road' ? '#171d2b' : '#252b3b')
-    world.fog = new THREE.Fog(sceneName === 'road' ? '#252b3b' : '#34384a', 13, 34)
+    world.background = new THREE.Color(sceneName === 'road' ? '#171d2b' : sceneName === 'quarry' ? '#171a2a' : '#252b3b')
+    world.fog = new THREE.Fog(sceneName === 'road' ? '#252b3b' : sceneName === 'quarry' ? '#292c3c' : '#34384a', 13, 34)
     const camera = new THREE.PerspectiveCamera(58, 480 / 270, 0.1, 80)
     const hemi = new THREE.HemisphereLight('#b8c7d4', '#394333', 2.0)
     world.add(hemi)
@@ -48,7 +48,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     world.add(sun)
 
     const mat = (color: string, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness, flatShading: true })
-    const groundMat = mat('#53634a')
+    const groundMat = mat(sceneName === 'quarry' ? '#55535a' : '#53634a')
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat)
     ground.rotation.x = -Math.PI / 2
     ground.position.y = -0.08
@@ -100,6 +100,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       bush.add(blob)
     }
     bush.position.set(2.6, 0, -1.2)
+    bush.visible = sceneName !== 'quarry'
     world.add(bush)
     addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
     addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7'))
@@ -172,6 +173,33 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       else if (key === 'd' || key === 'arrowright') { event.preventDefault(); movePlayer(step, 0) }
     }
     window.addEventListener('keydown', onKeyDown)
+
+    if (sceneName === 'quarry') {
+      const quarryRock = mat('#66616a')
+      const darkRock = mat('#3c3c4a')
+      for (let i = 0; i < 10; i++) {
+        const side = i % 2 === 0 ? -1 : 1
+        const z = -1 - Math.floor(i / 2) * 2.2
+        addBox(side * (4.7 + (i % 3) * 0.45), 1.1 + (i % 3) * 0.3, z, 1.5, 2.2 + (i % 3) * 0.6, 1.8, i % 2 ? quarryRock : darkRock, (i % 4) * 0.18)
+      }
+      for (let i = 0; i < 4; i++) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 2.8 + (i % 2) * 0.7, 5), quarryRock)
+        pillar.position.set(-2.8 + i * 1.8, 1.4, -7.5 - (i % 2) * 0.8)
+        pillar.rotation.z = (i % 2 ? 0.08 : -0.06)
+        pillar.castShadow = true
+        world.add(pillar)
+      }
+      const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.28), mat('#315f9b'))
+      scarf.position.set(1.4, 0.08, -3.5)
+      scarf.rotation.y = 0.35
+      world.add(scarf)
+      const quarryGlow = new THREE.PointLight('#7d9dd8', 1.5, 8)
+      quarryGlow.position.set(-1.5, 1.8, -5.5)
+      world.add(quarryGlow)
+      const secondGlow = new THREE.PointLight('#a18bd1', 1.1, 7)
+      secondGlow.position.set(3.1, 1.2, -8.2)
+      world.add(secondGlow)
+    }
 
     const stones = mat('#777568')
     for (let i = 0; i < 12; i++) addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
@@ -338,5 +366,5 @@ export default function App() {
   if (screen === 'settings') return <main className="title-shell"><p className="eyebrow">CONFIGURATION</p><h2>SETTINGS</h2><p className="tagline">Your journey is stored locally in this browser.</p><button className="primary" onClick={() => setScreen('title')}>BACK</button></main>
   if (screen === 'create') return <main className="title-shell create-shell"><p className="eyebrow">BEFORE THE WORLD BEGINS</p><h2>WHO ARE YOU?</h2><label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)}/></label><label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label><div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div><div className="actions"><button onClick={() => setScreen('title')}>BACK</button><button className="primary" onClick={start}>BEGIN STORY</button></div></main>
   if (!world) return null
-  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene} interactive initialPosition={{x:world.player.x,z:world.player.z}} npc={world.npcs?.[0]} onPositionChange={(x,z)=>setWorld(current=>current?{...current,player:{...current.player,x,z}}:current)}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : 'THE CLEARING'}</span><span>WASD / ARROWS MOVE · PAD ON MOBILE</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="events-frame frame"><div className="journal-title"><span>WORLD ACTIVITY</span><span>LAST {Math.min(3,world.events.length)} EVENTS</span></div>{world.events.length ? <ul>{world.events.slice(0,3).map(event=><li key={event.id}><time>DAY {event.day} · {event.time}</time>{event.description}</li>)}</ul> : <p>The world is quiet for now.</p>}</section><section className="journal-frame frame"><div className="journal-title"><span>FIELD JOURNAL</span><span>{world.history.length} ENTRIES</span></div>{world.flags.includes('mara_brother_lead') && <div className="journal-lead"><b>LEAD / TOMAS VENN</b><span>Last seen at the old quarry. Look for a blue scarf and strange lights.</span></div>}{world.flags.includes('mara_helped') && <div className="journal-lead"><b>COMMITMENT / MARA VENN</b><span>You offered to help find her missing brother.</span></div>}{world.flags.includes('bramble_drag_marks_clue') && <div className="journal-lead"><b>RUMOR / THE OLD ROAD</b><span>Three people passed before the rain. Two carried a stretcher; the third kept looking toward the quarry.</span></div>}{world.history.length ? <ol>{world.history.slice(-5).reverse().map((entry,index)=><li key={`${world.history.length-index}-${entry}`}>{entry}</li>)}</ol> : <p>No entries yet. Your actions will be recorded here.</p>}</section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.4.0 / WORLD MOVEMENT</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
+  return <main className="game-shell"><header className="topline"><span className="brand">WAYWARD <b>WORLD</b></span><span className="chapter">A WORLD THAT DOESN’T WAIT</span><span className="clock">✦ {world.time}</span></header><section className="world-frame frame"><div className="frame-label"><span>LOCATION / {world.player.location.toUpperCase()}</span><span>DAY {String(world.day).padStart(2, '0')}</span></div><WorldView sceneName={world.scene} interactive initialPosition={{x:world.player.x,z:world.player.z}} npc={world.npcs?.[0]} onPositionChange={(x,z)=>setWorld(current=>current?{...current,player:{...current.player,x,z}}:current)}/><div className="scene-caption"><span>{world.scene === 'road' ? 'THE EASTBOUND TRACK' : world.scene === 'quarry' ? 'THE OLD QUARRY' : 'THE CLEARING'}</span><span>WASD / ARROWS MOVE · PAD ON MOBILE</span></div></section><section className="dialogue-frame frame"><div className="dialogue-heading"><span className="speaker">THE WORLD</span><span className="speaker-note">{world.player.name.toUpperCase()} · {world.player.health}/{world.player.maxHealth} HP</span></div><div className="dialogue-content"><Portrait/><div className="dialogue-main"><p className="speech">{message}</p><div className="rule"/><p className="action-prompt">{prompt}</p><textarea value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} placeholder="Describe your scenario..." maxLength={320} rows={3}/><div className="input-meta"><span>{input.length}/320 · ENTER TO SUBMIT</span><button onClick={submit} disabled={!input.trim()}>SUBMIT SCENARIO ▶</button></div>{notice && <p className={notice === 'SCENARIO ACCEPTED' ? 'good' : 'bad'}>{notice}</p>}</div></div><div className="dialogue-footer"><span>ENTER SUBMIT · SHIFT+ENTER NEW LINE</span><span>THE WORLD REMEMBERS</span></div></section><section className="events-frame frame"><div className="journal-title"><span>WORLD ACTIVITY</span><span>LAST {Math.min(3,world.events.length)} EVENTS</span></div>{world.events.length ? <ul>{world.events.slice(0,3).map(event=><li key={event.id}><time>DAY {event.day} · {event.time}</time>{event.description}</li>)}</ul> : <p>The world is quiet for now.</p>}</section><section className="journal-frame frame"><div className="journal-title"><span>FIELD JOURNAL</span><span>{world.history.length} ENTRIES</span></div>{world.flags.includes('mara_brother_lead') && <div className="journal-lead"><b>LEAD / TOMAS VENN</b><span>Last seen at the old quarry. Look for a blue scarf and strange lights.</span></div>}{world.flags.includes('mara_helped') && <div className="journal-lead"><b>COMMITMENT / MARA VENN</b><span>You offered to help find her missing brother.</span></div>}{world.flags.includes('bramble_drag_marks_clue') && <div className="journal-lead"><b>RUMOR / THE OLD ROAD</b><span>Three people passed before the rain. Two carried a stretcher; the third kept looking toward the quarry.</span></div>}{world.history.length ? <ol>{world.history.slice(-5).reverse().map((entry,index)=><li key={`${world.history.length-index}-${entry}`}>{entry}</li>)}</ol> : <p>No entries yet. Your actions will be recorded here.</p>}</section><section className="status-strip"><div><span>BACKGROUND</span><b>{world.player.background}</b></div><div><span>RIGHT ARM</span><b>{world.player.rightArm ? 'INTACT' : 'MISSING'}</b></div><div><span>INVENTORY</span><b>{world.player.inventory.join(' · ')}</b></div><button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE GAME'}</button><button onClick={() => setScreen('title')}>MENU</button></section><footer className="bottomline"><span>BUILD 0.4.0 / WORLD MOVEMENT</span><span>{world.player.skills.join(' · ').toUpperCase()}</span></footer></main>
 }
