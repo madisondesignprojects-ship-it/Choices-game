@@ -47,8 +47,8 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     renderer.shadowMap.type = THREE.BasicShadowMap
 
     const world = new THREE.Scene()
-    world.background = new THREE.Color(sceneName === 'road' ? '#171d2b' : sceneName === 'quarry' ? '#171a2a' : '#252b3b')
-    world.fog = new THREE.Fog(sceneName === 'road' ? '#252b3b' : sceneName === 'quarry' ? '#292c3c' : '#34384a', 13, 34)
+    world.background = new THREE.Color(sceneName === 'lower-passage' ? '#0d111d' : sceneName === 'road' ? '#171d2b' : sceneName === 'quarry' ? '#171a2a' : '#252b3b')
+    world.fog = new THREE.Fog(sceneName === 'lower-passage' ? '#111827' : sceneName === 'road' ? '#252b3b' : sceneName === 'quarry' ? '#292c3c' : '#34384a', 13, 34)
     const camera = new THREE.PerspectiveCamera(58, 480 / 270, 0.1, 80)
     const hemi = new THREE.HemisphereLight('#b8c7d4', '#394333', 2.0)
     world.add(hemi)
@@ -58,7 +58,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     world.add(sun)
 
     const mat = (color: string, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness, flatShading: true })
-    const groundMat = mat(sceneName === 'quarry' ? '#55535a' : '#53634a')
+    const groundMat = mat(sceneName === 'lower-passage' ? '#242631' : sceneName === 'quarry' ? '#55535a' : '#53634a')
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), groundMat)
     ground.rotation.x = -Math.PI / 2
     ground.position.y = -0.08
@@ -68,7 +68,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     const path = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 34), mat('#8a765b'))
     path.rotation.x = -Math.PI / 2
     path.position.set(0, -0.045, -7)
-    path.visible = sceneName !== 'quarry'
+    path.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage'
     world.add(path)
 
     const addBox = (x: number, y: number, z: number, sx: number, sy: number, sz: number, material: ThreeTypes.Material, rotation = 0) => {
@@ -87,11 +87,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       const x = side * (4.2 + (i % 5) * 1.65)
       const z = 7 - Math.floor(i / 2) * 2.35
       const h = 1.8 + (i % 4) * 0.45
-      addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
+      const treeTrunk = addBox(x, h / 2, z, 0.38, h, 0.38, trunk)
+      treeTrunk.visible = sceneName !== 'lower-passage'
       const crown = new THREE.Mesh(new THREE.ConeGeometry(1.25 + (i % 3) * 0.2, 2.6 + (i % 4) * 0.25, 5), leaves[i % leaves.length])
       crown.position.set(x, h + 1.1, z)
       crown.rotation.y = (i % 5) * 0.4
       crown.castShadow = true
+      crown.visible = sceneName !== 'lower-passage'
       world.add(crown)
     }
 
@@ -103,7 +105,7 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       addBox(-4.1, 0.85, -0.35, 0.9, 1.65, 0.08, mat('#352e2d')),
       addBox(-2.1, 1.05, -1.8, 0.15, 2.1, 2.8, trunk),
     ]
-    shackParts.forEach(part => { part.visible = sceneName !== 'quarry' })
+    shackParts.forEach(part => { part.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' })
 
     const bush = new THREE.Group()
     const bushMat = mat('#31583c')
@@ -114,13 +116,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       bush.add(blob)
     }
     bush.position.set(2.6, 0, -1.2)
-    bush.visible = sceneName !== 'quarry'
+    bush.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage'
     world.add(bush)
     const bushEyes = [
       addBox(2.32, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
       addBox(2.82, 0.55, -0.69, 0.12, 0.12, 0.06, mat('#f4e6c7')),
     ]
-    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' })
+    bushEyes.forEach(eye => { eye.visible = sceneName !== 'quarry' && sceneName !== 'lower-passage' })
 
     const player = new THREE.Group()
     const coat = mat('#354a5b')
@@ -157,9 +159,11 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
     hood.position.y = 1.78
     traveler.add(hood)
     traveler.position.set(maraPositionRef.current.x, 0, maraPositionRef.current.z)
+    traveler.visible = sceneName !== 'lower-passage'
     world.add(traveler)
     const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), mat('#d79a4d'))
     lantern.position.set(maraPositionRef.current.x + 0.5, 1.0, maraPositionRef.current.z)
+    lantern.visible = sceneName !== 'lower-passage'
     world.add(lantern)
     const lanternLight = new THREE.PointLight('#e5a85f', 1.7, 7)
     lanternLight.position.set(maraPositionRef.current.x + 0.5, 1.1, maraPositionRef.current.z)
@@ -244,8 +248,32 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       }
     }
 
+    if (sceneName === 'lower-passage') {
+      const caveRock = mat('#303746')
+      const caveWall = mat('#1e2636')
+      addBox(-4.8, 1.8, -3.5, 0.8, 3.6, 18, caveRock)
+      addBox(4.8, 1.8, -3.5, 0.8, 3.6, 18, caveRock)
+      addBox(0, 3.8, -3.5, 9.5, 0.6, 18, caveWall)
+      for (let i = 0; i < 6; i++) {
+        const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.22 + (i % 2) * 0.1, 0.9 + (i % 3) * 0.25, 5), new THREE.MeshStandardMaterial({ color: '#4d83c5', emissive: '#193f77', emissiveIntensity: 0.7, flatShading: true }))
+        crystal.position.set(i % 2 ? 3.9 : -3.9, 0.55, -1.5 - Math.floor(i / 2) * 3.2)
+        crystal.rotation.z = i % 2 ? 0.15 : -0.15
+        world.add(crystal)
+      }
+      const caveGlow = new THREE.PointLight('#477ec4', 1.1, 10)
+      caveGlow.position.set(0, 2.1, -5)
+      world.add(caveGlow)
+      const wallWriting = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), mat('#a9a18c'))
+      wallWriting.position.set(-4.35, 1.4, -4)
+      wallWriting.rotation.y = Math.PI / 2
+      world.add(wallWriting)
+    }
+
     const stones = mat('#777568')
-    for (let i = 0; i < 12; i++) addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
+    for (let i = 0; i < 12; i++) {
+      const stone = addBox(-2.8 + (i % 4) * 1.7, 0.12, 4 - Math.floor(i / 4) * 2.6, 0.35, 0.22, 0.3, stones, i * 0.3)
+      stone.visible = sceneName !== 'lower-passage'
+    }
 
     let frame = 0
     let raf = 0
@@ -257,13 +285,14 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       frame += 0.01
       const parsedHour = Number(worldTimeRef.current.slice(0, 2))
       const hour = Number.isNaN(parsedHour) ? 18 : parsedHour
+      const underground = sceneName === 'lower-passage'
       const night = hour >= 21 || hour < 5
       const twilight = !night && (hour < 7 || hour >= 18)
-      sun.intensity = night ? 0.28 : twilight ? 0.8 : 1.65
-      hemi.intensity = night ? 0.42 : twilight ? 0.9 : 1.55
-      sun.color.set(night ? '#91a8d8' : twilight ? '#f0b58c' : '#fff0d0')
-      world.background && (world.background as ThreeTypes.Color).set(night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
-      if (world.fog) world.fog.color.set(night ? '#1b2538' : twilight ? '#4b445b' : sceneName === 'quarry' ? '#77747c' : '#a1a5a0')
+      sun.intensity = underground ? 0.12 : night ? 0.28 : twilight ? 0.8 : 1.65
+      hemi.intensity = underground ? 0.22 : night ? 0.42 : twilight ? 0.9 : 1.55
+      sun.color.set(underground ? '#5376aa' : night ? '#91a8d8' : twilight ? '#f0b58c' : '#fff0d0')
+      world.background && (world.background as ThreeTypes.Color).set(underground ? '#0d111d' : night ? '#101827' : twilight ? '#45415b' : sceneName === 'quarry' ? '#8b8990' : '#84969b')
+      if (world.fog) world.fog.color.set(underground ? '#111827' : night ? '#1b2538' : twilight ? '#4b445b' : sceneName === 'quarry' ? '#77747c' : '#a1a5a0')
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
       strangeOrbs.forEach((orb, index) => { orb.position.y = (index === 0 ? 1.8 : 1.2) + Math.sin(frame * 1.8 + index) * 0.16 })
       const moveX = playerPositionRef.current.x - player.position.x
