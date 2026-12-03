@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { createWorld, resolveScenario, type GameState } from './engine'
+import { advanceWorldTime, createWorld, resolveScenario, type GameState } from './engine'
 
 const SAVE_KEY = 'wayward-world-save-v2'
 const CAMERA_MODES = ['THIRD PERSON', 'FIRST PERSON', 'CINEMATIC ORBIT'] as const
@@ -158,13 +158,13 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       frame += 0.01
       bush.rotation.y = Math.sin(frame * 0.6) * 0.08
       if (cameraIndexRef.current === 0) {
-        desired.set(player.position.x, 3.0, player.position.z + 6.4)
-        target.set(player.position.x, 1.0, player.position.z - 1.8)
+        desired.set(player.position.x - Math.sin(player.rotation.y) * 6.4, 3.0, player.position.z - Math.cos(player.rotation.y) * 6.4)
+        target.set(player.position.x + Math.sin(player.rotation.y) * 1.8, 1.0, player.position.z + Math.cos(player.rotation.y) * 1.8)
         camera.position.lerp(desired, 0.045)
         camera.lookAt(target)
       } else if (cameraIndexRef.current === 1) {
         desired.set(player.position.x, 1.65, player.position.z - 0.05)
-        look.set(player.position.x, 1.45, player.position.z - 9)
+        look.set(player.position.x + Math.sin(player.rotation.y) * 9, 1.45, player.position.z + Math.cos(player.rotation.y) * 9)
         camera.position.lerp(desired, 0.08)
         camera.lookAt(look)
       } else {
@@ -235,8 +235,13 @@ export default function App() {
   const submit = () => {
     if (!world || !input.trim()) return
     const result = resolveScenario(input, world)
-    if (result.accepted) result.state.history.push(input.trim())
-    setWorld(result.state); setMessage(result.message); setPrompt(result.prompt)
+    if (result.accepted) {
+      result.state.history.push(input.trim())
+      const minutes = /rest|sleep|catch my breath/i.test(input) ? 120 : /leave|head|travel|walk|go to|follow|take the road/i.test(input) ? 45 : 5
+      setWorld(advanceWorldTime(result.state, minutes))
+    } else {
+      setWorld(result.state)
+    } setMessage(result.message); setPrompt(result.prompt)
     setNotice(result.accepted ? 'SCENARIO ACCEPTED' : 'SCENARIO REJECTED')
     setInput('')
   }
