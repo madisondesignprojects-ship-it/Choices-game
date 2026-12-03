@@ -11,17 +11,20 @@ export type NPCState = {
   memories: string[]
 }
 
+export type WorldEvent = { id: string; day: number; time: string; description: string }
+
 export type GameState = {
   player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number };
-  day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[];
+  day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[];
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
+const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
 const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
 export function createWorld(name:string,background:string):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[]}]};
 }
 export function resolveScenario(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=input.toLowerCase();
@@ -57,8 +60,8 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   if(!npc)return reject(s,"There is no traveler here.")
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,"Mara is too far away to hear you. Find the lantern beside the eastbound track and approach her.")
   if(/threaten|lie to|steal from|attack/.test(t)){npc.trust=Math.max(-3,npc.trust-2);npc.mood="hostile";npc.memories.push(`Felt threatened by ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"Mara steps back, one hand closing around the lantern handle. “Careful. I don't know you, and I don't owe you anything.”",prompt:"Mara watches your hands. How do you respond?",state:s};}
-  if(/help|offer|look for|find him|search for/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="hopeful";npc.memories.push(`${s.player.name} offered to help find her brother.`);add(s,"mara_helped");return {accepted:true,message:"Mara's expression softens, though the worry doesn't leave her eyes. “Then start at the old quarry. He was following a line of strange lights when he vanished. If you find his blue scarf, bring it back to me.”",prompt:"The old quarry lies beyond the pine ridge. What preparations do you make before heading there?",state:s};}
-  if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");if(!npc.memories.includes("shared_quarry_lead"))npc.memories.push("Told the player about the old quarry and the blue scarf.");return {accepted:true,message:"“His name is Tomas. He was last seen near the old quarry, chasing strange lights between the stones. He wore a blue scarf. That's all I know.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
+  if(/help|offer|look for|find him|search for/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="hopeful";npc.memories.push(`${s.player.name} offered to help find her brother.`);add(s,"mara_helped");recordWorldEvent(s,`${s.player.name} offered to help Mara find Tomas.`);return {accepted:true,message:"Mara's expression softens, though the worry doesn't leave her eyes. “Then start at the old quarry. He was following a line of strange lights when he vanished. If you find his blue scarf, bring it back to me.”",prompt:"The old quarry lies beyond the pine ridge. What preparations do you make before heading there?",state:s};}
+  if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");if(!npc.memories.includes("shared_quarry_lead")){npc.memories.push("Told the player about the old quarry and the blue scarf.");recordWorldEvent(s,"Mara revealed that her brother Tomas vanished near the old quarry.");}return {accepted:true,message:"“His name is Tomas. He was last seen near the old quarry, chasing strange lights between the stones. He wore a blue scarf. That's all I know.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
   if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines.” She studies you for a moment, weighing whether to trust you.",prompt:"What do you say or ask Mara?",state:s};}
   return {accepted:true,message:"Mara turns the lantern slightly, studying you. “I'm still looking for Tomas. If you have something useful, say it plainly.”",prompt:"Ask about her brother, offer help, or leave her to her search.",state:s};
  }
@@ -66,7 +69,7 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
   const bush=s.npcs.find(n=>n.id==="old-bramble")
   if(!bush)return reject(s,"There is no one here to answer.")
   if(Math.hypot(s.player.x-bush.x,s.player.z-bush.z)>2.1)return reject(s,"The strange bush is too far away to hear you. Move closer before trying to speak with it.")
-  if(/drag|tracks|shack|what happened|road|people/.test(t)){add(s,"bramble_drag_marks_clue");bush.memories.push("Shared what it heard near the old road.");return {accepted:true,message:"The bush's branches creak. “Three people came through before the rain. Two carried a stretcher. The third kept looking back toward the quarry. None of them had the decency to say hello.”",prompt:"The quarry has come up twice now. What do you want to investigate?",state:s};}
+  if(/drag|tracks|shack|what happened|road|people/.test(t)){add(s,"bramble_drag_marks_clue");bush.memories.push("Shared what it heard near the old road.");recordWorldEvent(s,"Old Bramble described three figures near the quarry before the rain.");return {accepted:true,message:"The bush's branches creak. “Three people came through before the rain. Two carried a stretcher. The third kept looking back toward the quarry. None of them had the decency to say hello.”",prompt:"The quarry has come up twice now. What do you want to investigate?",state:s};}
   if(!s.flags.includes("met_bramble")){add(s,"met_bramble");bush.trust+=1;bush.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The bush rustles, its little eyes narrowing. “Old Bramble. Since you're asking, yes, I can talk. No, I don't know why I'm a bush. And please stop staring at my leaves.”",prompt:"What do you ask Old Bramble?",state:s};}
   return {accepted:true,message:"Old Bramble shifts its branches. “If you're going to stand there, at least ask something useful.”",prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
  }
@@ -86,6 +89,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   const mins = (minuteOfDay % 60).toString().padStart(2, '0')
   next.time = `${hours}:${mins}`
   const hour = Math.floor(minuteOfDay / 60)
+  const previousActivity = new Map((state.npcs ?? []).map(npc => [npc.id, npc.activity]))
   next.npcs = (next.npcs ?? []).map(npc => {
     if (npc.id !== 'mara-venn') return npc
     const activity = hour >= 21 || hour < 6
@@ -104,5 +108,13 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
           : { x: 1.5, z: -7.2 }
     return { ...npc, activity, ...position }
   })
+  const newEvents = [...(next.events ?? [])]
+  for (const npc of next.npcs) {
+    if (previousActivity.get(npc.id) !== npc.activity) {
+      newEvents.unshift({ id: `${next.minutesElapsed}-${npc.id}`, day: next.day, time: next.time, description: `${npc.name} is now ${npc.activity}.` })
+    }
+  }
+  if (next.day > state.day) newEvents.unshift({ id: `${next.minutesElapsed}-new-day`, day: next.day, time: next.time, description: `Day ${next.day} begins. The world has moved on while you slept.` })
+  next.events = newEvents.slice(0, 12)
   return next
 }
