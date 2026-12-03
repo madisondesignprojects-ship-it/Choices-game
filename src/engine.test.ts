@@ -57,6 +57,20 @@ describe('Wayward World engine', () => {
     expect(result.state.flags).toContain('visited_quarry')
   })
 
+  it('requires proximity to study a strange quarry light', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'quarry'
+    world.player.location = 'The Old Quarry'
+    const tooFar = resolveScenario('I study the strange light', world)
+    expect(tooFar.accepted).toBe(false)
+    world.player.x = -1.5
+    world.player.z = -5.5
+    const nearby = resolveScenario('I study the strange light', world)
+    expect(nearby.accepted).toBe(true)
+    expect(nearby.state.player.inventory).toContain('blue glass fragment')
+    expect(nearby.state.flags).toContain('studied_quarry_light')
+  })
+
   it('finds Tomas’s scarf at the quarry and records the discovery', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'quarry'
