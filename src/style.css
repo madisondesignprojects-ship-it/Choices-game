@@ -72,3 +72,33 @@
 .npc-energy i{grid-column:1/-1;display:block;height:5px;background:#292b3d;border:1px solid #4d4960}
 .npc-energy em{display:block;height:100%;background:#8eaa76}
 @media(max-width:620px){.npc-grid{grid-template-columns:1fr}.npc-grid article{padding:8px}.npc-heading b{font-size:7px}}
+
+
+/* Wayward World is a desktop game, not a responsive mobile game. */
+@media (max-width: 899px) {
+  html, body, #root { min-width: 100%; min-height: 100%; }
+  #root > * { display: none !important; }
+  #root::before {
+    content: "WAYWARD WORLD\\A\\A DESKTOP REQUIRED\\A\\A This game is designed for a keyboard, a large display, and a full desktop viewport. Open it on a PC or Mac to play.\\A\\A Mobile browsers cannot provide the intended game experience.";
+    white-space: pre-wrap;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: grid;
+    place-content: center;
+    padding: 36px;
+    background: #111522;
+    border: 8px solid #71677d;
+    outline: 4px solid #25243a;
+    outline-offset: -18px;
+    color: #e9dfd0;
+    text-align: center;
+    font: 12px/2.2 'Press Start 2P', monospace;
+    text-shadow: 3px 3px #4c435f;
+  }
+}
+@media (min-width: 900px) {
+  .game-shell { width: min(1320px, calc(100% - 56px)); max-width: 1320px; }
+  .world-frame .viewport { image-rendering: pixelated; }
+  .main-world-canvas, .camera-pip canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+}
