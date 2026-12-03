@@ -147,3 +147,19 @@
     repeating-linear-gradient(90deg,transparent 0 5%,rgba(13,24,30,.7) 5.2% 7%,transparent 7.2% 12%),
     linear-gradient(180deg,transparent 0 58%,rgba(13,20,27,.35) 58% 100%)
 }
+
+
+/* HD-2D visual reset: fixed orthographic diorama, restrained palette, deeper illustrated framing. */
+.world-frame{background:linear-gradient(180deg,#29283a 0%,#171b2b 100%);padding:18px 18px 12px}
+.world-frame .viewport{border:4px solid #c1a98d;box-shadow:inset 0 0 0 2px #55445a,0 0 0 3px #171725,0 12px 28px rgba(0,0,0,.42);background:#202b3d}
+.viewport>.main-world-canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+.camera-pips{width:clamp(118px,20%,176px);gap:9px}
+.camera-pip{border:3px solid #a98e7c;background:#211f30;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.camera-pip span{color:#e7d6bd;letter-spacing:.35px}
+.camera-hud{background:rgba(22,20,34,.86);border:1px solid #a98e7c;color:#e9d7b9}
+.game-shell{background:linear-gradient(145deg,#27263a,#151a2a 68%);border-color:#9c877d;box-shadow:0 0 0 4px #171725,0 24px 80px rgba(0,0,0,.55)}
+.frame{border-color:#9c877d;box-shadow:inset 0 0 0 2px #46384c,0 0 0 2px #171725}
+.dialogue-frame{background:linear-gradient(180deg,#292438,#171a2a);border-color:#b69b85}
+.speaker{color:#c3d69a}
+.speech{color:#f0e5d4;text-shadow:1px 2px #161626}
+.action-prompt{color:#d9c69c}
