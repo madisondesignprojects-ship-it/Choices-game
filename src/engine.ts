@@ -67,7 +67,8 @@ export function resolveScenario(raw:string,current:GameState):Resolution{
  }
  if(/portrait|debt marker|field notebook|notebook|sealed letter/.test(t)){
   const keepsake=s.player.inventory.find(item=>/creased family portrait|debt marker|field notebook|sealed letter/.test(item))
-  if(!keepsake||!t.includes(keepsake.split(" ")[0])&&!/keepsake|personal item/.test(t))return reject(s,"You don't have that keepsake. Check your inventory to see what you brought from home.")
+  const matchesKeepsake=keepsake==="creased family portrait"?/portrait/.test(t):keepsake==="debt marker"?/debt|marker/.test(t):keepsake==="field notebook"?/notebook/.test(t):/sealed letter|letter/.test(t)
+  if(!keepsake||(!matchesKeepsake&&!/keepsake|personal item/.test(t)))return reject(s,"You don't have that keepsake. Check your inventory to see what you brought from home.")
   const detail=keepsake==="creased family portrait"?"The portrait is worn soft at the folds. Two figures stand in front of a summer house, but the face of the person beside you has been rubbed almost blank.":keepsake==="debt marker"?"The brass marker bears a merchant's stamp and a number scratched into the back. Whoever holds it is owed a favor—or expects one.":keepsake==="field notebook"?"The notebook is full of careful sketches: drifting lights, compass bearings, and dates from places far beyond this road. One symbol matches the strange glow you saw at the quarry.":"The letter is sealed with dark red wax. The name on the front is yours, written in a hand you haven't seen in years."
   add(s,"examined_personal_keepsake");recordWorldEvent(s,`${s.player.name} examined their ${keepsake}.`)
   return {accepted:true,message:detail,prompt:"The keepsake reminds you why you left home. What do you do with that memory?",state:s};
