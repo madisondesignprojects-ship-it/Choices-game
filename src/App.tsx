@@ -111,8 +111,9 @@ function WorldView({ sceneName, interactive = false, initialPosition = { x: 0, z
       rect(0,104,W,76,ground)
       // Pixel clusters create readable ground texture; no 3D meshes, camera, WebGL, or perspective.
       for(let i=0;i<150;i++){const x=(i*47+13)%W,y=108+(i*31)%70;rect(x,y,1+(i%3),1+(i%2),underground?(i%2?'#727d87':'#404c5b'):quarry?(i%2?'#b0a083':'#74644f'):(i%2?'#88b85c':'#547f43'))}
-      const camX=clamp(pos.x*5+160,70,250)
-      const worldToX=(wx:number)=>Math.round(wx*5-camX+160)
+      // Keep the player centered and move the world around them. The old offset
+      // pushed the player to the left edge and made every landmark drift off-screen.
+      const worldToX=(wx:number)=>Math.round((wx-pos.x)*5+160)
       if(!underground){
         if(!quarry){
           poly([[0,145],[320,132],[320,180],[0,180]],road?'#76634f':'#314b3a')
