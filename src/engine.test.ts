@@ -279,6 +279,14 @@ describe('Wayward World engine', () => {
     expect(result.state.npcs[0].trust).toBe(2)
   })
 
+  it('understands alternate phrasing for approaching a world resident', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I sneak over to the bush', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.x).toBeGreaterThan(0)
+    expect(result.state.player.z).toBeLessThan(3)
+  })
+
   it('moves the player to the eastbound track when they travel', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I head down the road', world)
