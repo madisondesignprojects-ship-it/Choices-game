@@ -50,9 +50,12 @@ Prefer small commits that leave the project deployable. Do not claim a feature i
 - [x] Third-person, first-person, and cinematic orbit camera modes cycle every 15 seconds.
 - [x] Start / character setup flow and free-text scenario input exist.
 - [x] Basic rule-based scenario resolver exists.
-- [x] Browser-local save/continue exists, including migration for older saves.
+- [x] Browser-local save/continue exists, including version-2 migration, version-3 saves, and autosave.
 - [x] Player movement persists in the save.
 - [x] Field journal records accepted actions, optional leads, and player commitments.
+- [x] Recent world events are stored and shown separately from player journal entries.
+- [x] NPC schedule changes and major clues generate causal world events.
+- [x] Natural-language movement attempts can approach named world entities.
 - [x] Action-based world clock advances time and days.
 - [x] Bush/shack interactions enforce proximity.
 - [x] Mara Venn exists as a persistent NPC with a daily schedule, position changes, trust, conversation memories, branching dialogue, and an optional story lead.
