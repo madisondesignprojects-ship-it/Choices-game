@@ -984,7 +984,7 @@ const incomingDamage = (s: GameState, opp: CombatOpponent, baseDamage: number = 
   if (combat?.playerReadied) { damage -= 1; notes.push('you saw it coming') }
   if (combat?.playerBraced) {
     if (s.player.inventory.includes('wooden shield')) { damage = Math.max(0, damage - 3); notes.push('your shield turns the blow') }
-    else { damage = Math.floor(damage / 2); notes.push('your brace takes the worst of it') }
+    else { damage = Math.max(0, damage - 2); notes.push('your brace takes the worst of it') }
   }
   return { damage: Math.max(0, damage), notes }
 }
@@ -1189,9 +1189,9 @@ const applyPlayerStrike = (s: GameState, opp: CombatOpponent): { text: string; k
   /* An exhausted opponent (a boar blown from its charge) is as open
    * as a staggered one — that openness is the payoff for the dodge. */
   const opening = opp.staggered || opp.distracted || opp.offBalance || opp.exhausted
-  if (opening) { damage += 1; opp.offBalance = false }
   const feintPaid = Boolean(opp.feintExposed)
-  if (feintPaid) { damage += 1; opp.feintExposed = false }
+  if (opening || feintPaid) { damage += 1; opp.offBalance = false }
+  if (feintPaid) opp.feintExposed = false
   let windedNote = ''
   if (s.flags.includes('winded')) {
     damage = Math.max(1, damage - 1)
