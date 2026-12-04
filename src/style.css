@@ -122,7 +122,8 @@ html.kb-open .story-panel { margin-top: 6px; }
   border: 1px solid var(--glass-edge); border-radius: 6px;
   padding: 7px 12px;
 }
-.strip-actions button:hover, .title-menu button:hover, .actions button:hover, .primary:hover { border-color: var(--accent); color: #fff; }
+/* (:hover styles for these live in the (hover: hover) block at the end
+   of the file — touch devices must never get a stuck hover state.) */
 
 /* ---------- story panel ---------- */
 .story-panel {
@@ -180,7 +181,7 @@ html.kb-open .story-panel { margin-top: 6px; }
 .overlay-card .close {
   background: none; border: none; color: var(--ink-dim); font-size: 15px; padding: 4px 6px;
 }
-.overlay-card .close:hover { color: #fff; }
+
 .overlay-body {
   overflow-y: auto; padding: 8px 18px 16px;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -252,9 +253,18 @@ html.kb-open .story-panel { margin-top: 6px; }
 .kit .muted { color: var(--ink-dim); font-size: 14.5px; }
 .actions { display: flex; justify-content: space-between; gap: 12px; }
 
-/* ---------- rotate prompt / small screens ---------- */
+/* ---------- rotate prompt / small screens ----------
+   The layout system has two compositions, not three: the desktop
+   dashboard (below) and this prompt. The dashboard's three displays
+   are fixed-resolution canvases shown at integer scale — at scale 1
+   the unit needs 264+480+264px + 4px of seams ≈ 1016px of width, and
+   fractional scaling is the distortion bug we do not reintroduce.
+   So ANY portrait viewport narrower than that — phones and iPads
+   (768–834px) alike — gets the prompt instead of a clipped or
+   squished dashboard. Portrait at 1024px (iPad Pro 12.9") fits the
+   unit and keeps the dashboard, as does every landscape iPad. */
 .rotate-prompt { display: none; }
-@media (orientation: portrait) and (max-width: 700px) {
+@media (orientation: portrait) and (max-width: 1015px) {
   .sim-zone, .dash-zone { display: none; }
   .rotate-prompt {
     position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -472,7 +482,7 @@ html.kb-open .story-panel { margin-top: 6px; }
   font: 9px var(--mono);
   letter-spacing: 1.2px;
 }
-.inventory-tabs button:hover, .inventory-tabs button.active {
+.inventory-tabs button.active {
   color: #e5d5ad;
   border-bottom-color: #b79b60;
   background: rgba(183,155,96,.07);
@@ -500,7 +510,6 @@ html.kb-open .story-panel { margin-top: 6px; }
   font-size: 12px;
   transition: border-color .12s, background .12s;
 }
-.inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
 .inventory-item.selected {
   border-color: #c3a66a;
   background: linear-gradient(135deg, #3b3b32, #262d2e);
@@ -590,11 +599,16 @@ html.kb-open .story-panel { margin-top: 6px; }
 }
 
 /* ---------- touch layouts: fingers, not cursors ----------
-   On coarse pointers every essential control gets a full 44px hit
-   area (the desktop rules above run ~26–30px tall — fine for a mouse,
-   a coin flip for a thumb), and the text fields re-assert the 16px
-   floor that keeps iOS Safari from auto-zooming on focus. */
-@media (pointer: coarse) {
+   Keyed on ANY coarse pointer, not the primary one, so an iPad with
+   a Magic Keyboard attached (primary pointer: fine) still gets the
+   touch layer — this block IS the iPad layout's only deviation from
+   desktop, by design: iPads run the desktop dashboard above, with
+   these necessities layered on. Every essential control gets a full
+   44px hit area (the desktop rules above run ~26–30px tall — fine
+   for a mouse, a coin flip for a thumb), and the text fields
+   re-assert the 16px floor that keeps iOS Safari from auto-zooming
+   on focus. */
+@media (any-pointer: coarse) {
   .strip-actions button, .title-menu button, .actions button, .primary, .submit {
     min-height: 44px;
     padding: 10px 14px;
@@ -609,4 +623,20 @@ html.kb-open .story-panel { margin-top: 6px; }
   .inventory-item { min-height: 48px; }
   .input-row textarea { font-size: 16px; }
   .create-card input, .create-card select { font-size: 16px; }
+}
+
+/* ---------- hover, only where a hover truly exists ----------
+   Every :hover style in the file lives here, gated on (hover: hover).
+   Nothing essential is hover-gated anywhere — these are pure emphasis
+   — and on touch devices a tapped control must not keep a stuck
+   "hovered" look until the next tap somewhere else. iPads included. */
+@media (hover: hover) {
+  .strip-actions button:hover, .title-menu button:hover, .actions button:hover, .primary:hover { border-color: var(--accent); color: #fff; }
+  .overlay-card .close:hover { color: #fff; }
+  .inventory-tabs button:hover {
+    color: #e5d5ad;
+    border-bottom-color: #b79b60;
+    background: rgba(183,155,96,.07);
+  }
+  .inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
 }

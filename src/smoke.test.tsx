@@ -268,12 +268,37 @@ describe('mobile interaction layer (iPhone fix round)', () => {
   })
 
   it('coarse pointers get full 44px hit areas on the essential controls', () => {
-    const at = css.indexOf('@media (pointer: coarse)')
+    const at = css.indexOf('@media (any-pointer: coarse)')
     expect(at).toBeGreaterThanOrEqual(0)
     const block = css.slice(at)
     expect(block).toContain('min-height: 44px') // strip / title / submit buttons
     expect(block).toContain('min-width: 44px') // overlay close button
     expect(block).toMatch(/\.input-row textarea\s*\{\s*font-size: 16px/)
+  })
+
+  it('iPads get the desktop layout, not a third composition (Jacob’s refinement)', () => {
+    /* The dashboard unit needs ≈1016px at integer scale 1, so portrait
+       viewports up to 1015px — iPad portrait (768–834px) included —
+       get the rotate prompt; every landscape iPad (≥1024px) and the
+       1024px-wide portrait iPad Pro run the unmodified desktop rules. */
+    expect(css).toContain('@media (orientation: portrait) and (max-width: 1015px)')
+    /* The story panel keeps its desktop readable measure at any width.
+       (Matched at line start: the kb-open override shares the name.) */
+    const panelAt = css.search(/(^|\n)\.story-panel \{/)
+    expect(panelAt).toBeGreaterThanOrEqual(0)
+    expect(css.slice(panelAt, panelAt + 420)).toContain('min(760px')
+    /* The touch layer keys on ANY coarse pointer, so an iPad with a
+       trackpad attached still counts as a touch device. */
+    expect(css).toContain('@media (any-pointer: coarse)')
+    expect(css).not.toContain('@media (pointer: coarse)')
+  })
+
+  it('hover styles exist only where hover exists — touch never sees a stuck hover', () => {
+    const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    const hoverAt = noComments.indexOf('@media (hover: hover)')
+    expect(hoverAt).toBeGreaterThanOrEqual(0)
+    expect(noComments.slice(0, hoverAt)).not.toContain(':hover')
+    expect(noComments.slice(hoverAt)).toContain('.inventory-item:hover')
   })
 })
 
