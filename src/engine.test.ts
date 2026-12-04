@@ -2084,3 +2084,62 @@ describe('live playtest fix round', () => {
     })
   })
 })
+
+
+describe('combat simulation smoke matrix', () => {
+  const encounters = [
+    { id: 'derren-holt', scene: 'quarry', x: -4, z: -2.3, action: 'attack Derren' },
+    { id: 'mara-venn', scene: 'road', x: 1.5, z: -6.3, action: 'attack Mara' },
+    { id: 'old-bramble', scene: 'clearing', x: 2.6, z: -1.2, action: 'attack Bramble' },
+    { id: 'quarry-dog', scene: 'quarry', x: 3.4, z: -4.3, action: 'attack the dog' },
+    { id: 'track-boar', scene: 'road', x: 5.5, z: -5, action: 'attack the boar' },
+  ] as const
+
+  const encounterWorld = (background: 'Wanderer' | 'Soldier' | 'Apprentice', encounter: typeof encounters[number]) => {
+    const world = createWorld('Test Player', background)
+    world.scene = encounter.scene
+    world.player.location = encounter.scene === 'quarry' ? 'The Old Quarry' : encounter.scene === 'road' ? 'The Eastbound Track' : 'The Clearing'
+    world.player.x = encounter.x
+    world.player.z = encounter.z
+    return world
+  }
+
+  it('starts a valid encounter against every combatant from every character background', () => {
+    for (const background of ['Wanderer', 'Soldier', 'Apprentice'] as const) {
+      for (const encounter of encounters) {
+        const result = resolveScenario(encounter.action, encounterWorld(background, encounter))
+        expect(result.accepted, background + ' vs ' + encounter.id + ': ' + result.message).toBe(true)
+        expect(result.state.combat?.opponents[0].id, background + ' vs ' + encounter.id).toBe(encounter.id)
+        expect(result.state.player.health).toBeGreaterThan(0)
+        expect(result.state.time).toBe('18:00')
+      }
+    }
+  })
+
+  it('replays identical tactical choices to identical outcomes and never advances the world clock', () => {
+    const scripts = [
+      { encounter: encounters[0], moves: ['attack Derren', 'observe Derren', 'defend', 'strike Derren'] },
+      { encounter: encounters[1], moves: ['attack Mara', 'observe Mara', 'retreat', 'close the distance'] },
+      { encounter: encounters[2], moves: ['attack Bramble', 'observe Bramble', 'shout at Bramble', 'strike Bramble'] },
+      { encounter: encounters[3], moves: ['attack the dog', 'defend', 'strike the dog', 'flee'] },
+      { encounter: encounters[4], moves: ['attack the boar', 'observe the boar', 'dodge the charge', 'strike the boar'] },
+    ] as const
+
+    for (const { encounter, moves } of scripts) {
+      const run = () => {
+        let state = encounterWorld('Wanderer', encounter)
+        for (const move of moves) {
+          if (!state.combat) break
+          state = resolveScenario(move, state).state
+        }
+        return state
+      }
+      const first = run()
+      const second = run()
+      expect(first).toEqual(second)
+      expect(first.time).toBe('18:00')
+      expect(first.minutesElapsed).toBe(1080)
+      expect(first.player.health).toBeGreaterThan(0)
+    }
+  })
+})
