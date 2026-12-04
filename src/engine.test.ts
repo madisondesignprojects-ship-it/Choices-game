@@ -2143,3 +2143,72 @@ describe('combat simulation smoke matrix', () => {
     }
   })
 })
+
+
+describe('combat balance benchmark', () => {
+  type Background = 'Wanderer' | 'Soldier' | 'Apprentice'
+  const dogAtMelee = (background: Background = 'Wanderer') => {
+    const w = createWorld('Balance Tester', background)
+    w.scene = 'quarry'; w.player.x = 3.4; w.player.z = -4.3
+    return w
+  }
+  const boarAtRange = (background: Background = 'Wanderer') => {
+    const w = createWorld('Balance Tester', background)
+    w.scene = 'road'; w.player.x = 5.5; w.player.z = -3.5
+    return w
+  }
+  const run = (world: ReturnType<typeof createWorld>, opening: string, moves: string[]) => {
+    let state = resolveScenario(opening, world).state
+    const transcript: string[] = []
+    for (const move of moves) {
+      if (!state.combat) break
+      const result = resolveScenario(move, state)
+      transcript.push(result.message)
+      state = result.state
+    }
+    return { state, transcript }
+  }
+
+  it('compares direct, defensive, information, and feint play against the quarry dog', () => {
+    const strategies = [
+      { name: 'direct', moves: ['strike the dog', 'strike the dog'] },
+      { name: 'brace', moves: ['defend', 'strike the dog', 'strike the dog'] },
+      { name: 'observe', moves: ['observe the dog', 'strike the dog', 'strike the dog'] },
+      { name: 'feint', moves: ['feint at the dog', 'strike the dog'] },
+    ]
+    const report = strategies.map(strategy => {
+      const result = run(dogAtMelee(), 'attack the dog', strategy.moves)
+      return { strategy: strategy.name, hp: result.state.player.health, enemyHp: result.state.combat?.opponents[0].health ?? 0, ending: result.state.combat ? 'still fighting' : result.state.flags.find(flag => /quarry_dog_dead|quarry_dog_fled|fled_from|defeated_by/.test(flag)) ?? 'ended', turns: result.transcript.length }
+    })
+    console.info('[combat-balance] quarry dog', JSON.stringify(report))
+    expect(report.every(row => row.hp > 0)).toBe(true)
+    expect(report.find(row => row.strategy === 'feint')?.ending).toBe('quarry_dog_dead')
+    expect(report.find(row => row.strategy === 'direct')?.ending).toBe('quarry_dog_fled')
+  })
+
+  it('compares dodge and brace against the boar\'s telegraphed charge', () => {
+    const dodge = run(boarAtRange(), 'attack the boar', ['dodge', 'strike the boar', 'strike the boar'])
+    const brace = run(boarAtRange(), 'attack the boar', ['defend', 'strike the boar', 'strike the boar'])
+    const report = [
+      { strategy: 'dodge', hp: dodge.state.player.health, enemyHp: dodge.state.combat?.opponents[0].health ?? 0, ending: dodge.state.combat ? 'still fighting' : 'ended' },
+      { strategy: 'brace', hp: brace.state.player.health, enemyHp: brace.state.combat?.opponents[0].health ?? 0, ending: brace.state.combat ? 'still fighting' : 'ended' },
+    ]
+    console.info('[combat-balance] boar charge', JSON.stringify(report))
+    expect(dodge.state.player.health).toBeGreaterThan(brace.state.player.health)
+    expect(dodge.state.player.health).toBe(10)
+  })
+
+  it('checks background advantages against a hard human opponent', () => {
+    const backgrounds: Background[] = ['Wanderer', 'Soldier', 'Apprentice']
+    const report = backgrounds.map(background => {
+      const result = run((() => {
+        const w = createWorld('Balance Tester', background)
+        w.scene = 'quarry'; w.player.x = -4; w.player.z = -2.3
+        return w
+      })(), 'attack Derren', ['defend', 'strike Derren', 'strike Derren', 'strike Derren', 'heal myself', 'strike Derren'])
+      return { background, hp: result.state.player.health, enemyHp: result.state.combat?.opponents[0].health ?? 0, defeated: result.state.flags.includes('defeated_by_derren-holt'), combatEnded: !result.state.combat }
+    })
+    console.info('[combat-balance] Derren by background', JSON.stringify(report))
+    expect(report.every(row => row.hp > 0)).toBe(true)
+  })
+})
