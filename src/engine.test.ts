@@ -1044,7 +1044,7 @@ describe('strategic turn-based combat', () => {
     const entry = resolveScenario('attack the dog', world)
     expect(entry.state.player.health).toBe(8) // full 2-damage bite after the opening strike
     const braced = resolveScenario('defend', entry.state)
-    expect(braced.state.player.health).toBe(7) // braced: floor(2/2) = 1
+    expect(braced.state.player.health).toBe(8) // brace absorbs up to 2 damage
   })
 
   it('fleeing succeeds cleanly beyond striking range', () => {
@@ -1794,10 +1794,12 @@ describe('battle testing round: new features', () => {
       const feinted = resolveScenario('feint at the dog', entry.state)
       expect(feinted.message).toMatch(/next strike will find the opening/)
       const struck = resolveScenario('strike the dog', feinted.state)
-      // 3 blade + 1 off-balance opening + 1 feint payoff = 5: the dog dies to the combo.
+      // Feint grants one combined opening bonus (not a duplicate bonus for off-balance + feint): 4 damage.
+      // The dog reaches 1 HP and flees rather than being deleted by a two-action combo.
       expect(struck.state.combat).toBeNull()
       expect(struck.message).toMatch(/feint/)
-      expect(struck.state.creatures.find(c => c.id === 'quarry-dog')?.alive).toBe(false)
+      expect(struck.state.creatures.find(c => c.id === 'quarry-dog')?.alive).toBe(true)
+      expect(struck.state.creatures.find(c => c.id === 'quarry-dog')?.health).toBe(1)
     })
 
     it('the feint window closes if the opponent takes a clean action first', () => {
@@ -2182,8 +2184,9 @@ describe('combat balance benchmark', () => {
     })
     console.info('[combat-balance] quarry dog', JSON.stringify(report))
     expect(report.every(row => row.hp > 0)).toBe(true)
-    expect(report.find(row => row.strategy === 'feint')?.ending).toBe('quarry_dog_dead')
+    expect(report.find(row => row.strategy === 'feint')?.ending).toBe('quarry_dog_fled')
     expect(report.find(row => row.strategy === 'direct')?.ending).toBe('quarry_dog_fled')
+    expect(report.find(row => row.strategy === 'feint')?.hp).toBeGreaterThanOrEqual(report.find(row => row.strategy === 'direct')?.hp ?? 0)
   })
 
   it('compares dodge and brace against the boar\'s telegraphed charge', () => {
