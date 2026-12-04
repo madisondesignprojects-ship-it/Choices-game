@@ -716,3 +716,58 @@ html.kb-open .story-panel { margin-top: 6px; }
   }
   .inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
 }
+
+
+/* ---------- pause menu and expanded settings ---------- */
+.settings-content {
+  display: grid;
+  gap: 0;
+  padding: 8px 20px 18px;
+  text-align: left;
+}
+.settings-content > .quiet { margin: 8px 0 5px; color: #a8b98a; letter-spacing: 2px; }
+.setting-row, .setting-volume {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 13px 2px;
+  border-bottom: 1px solid rgba(236,228,210,.09);
+  color: var(--ink);
+  font-family: var(--mono);
+  letter-spacing: .5px;
+}
+.setting-row span, .setting-volume span { display: grid; gap: 4px; }
+.setting-row b, .setting-volume b { font-size: 11px; letter-spacing: 1.3px; color: #e9dfc9; }
+.setting-row small { font-size: 10px; line-height: 1.4; color: var(--ink-dim); letter-spacing: .2px; }
+.setting-row input { width: 19px; height: 19px; accent-color: #a8c686; flex: 0 0 auto; }
+.setting-volume strong { color: var(--accent); font-size: 11px; }
+.setting-volume input { width: 100%; accent-color: #a8c686; }
+.settings-note { margin: 13px 0 0; font-size: 10px; }
+.settings-back { margin-top: 15px; }
+.pause-menu { display: grid; gap: 8px; padding: 14px 20px 20px; }
+.pause-menu > .quiet { margin: 0 0 4px; }
+.pause-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid rgba(236,228,210,.13);
+  background: rgba(5,7,11,.55);
+  color: #e9dfc9;
+  text-align: left;
+}
+.pause-option span { font: 11px var(--mono); letter-spacing: 1.5px; }
+.pause-option small { color: var(--ink-dim); font: 10px var(--mono); text-align: right; }
+.pause-option:hover { border-color: rgba(168,198,134,.55); background: rgba(168,198,134,.07); }
+.pause-option.primary { border-color: rgba(168,198,134,.55); background: rgba(168,198,134,.10); }
+.pause-option.return-title { border-color: rgba(224,138,125,.25); }
+@media (max-width: 620px) {
+  .settings-content { padding: 6px 14px 14px; }
+  .setting-row, .setting-volume { padding: 10px 0; }
+  .pause-menu { padding: 12px; }
+  .pause-option { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .pause-option small { text-align: left; }
+}
