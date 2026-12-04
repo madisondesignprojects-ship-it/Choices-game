@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState } from './engine'
 import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
-import { modeForWorld, playSfx, setAudioEnabled, setAudioMode, setAudioVolume } from './audio'
+import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -9,7 +9,30 @@ const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
 const OPENING_MESSAGE = 'Oh, good. You’re awake.\nI was starting to think you were dead.'
 const OPENING_PROMPT = 'The bush is watching you from beside the broken shack. What do you do?'
 
-type Overlay = 'journal' | 'pack' | null
+type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | null
+
+type SettingsProps = {
+  audioEnabled: boolean; setAudioEnabledState: (value: boolean) => void
+  audioVolume: number; setAudioVolumeState: (value: number) => void
+  musicEnabled: boolean; setMusicEnabledState: (value: boolean) => void
+  sfxEnabled: boolean; setSfxEnabledState: (value: boolean) => void
+  ambientEnabled: boolean; setAmbientEnabledState: (value: boolean) => void
+  onBack?: () => void
+}
+
+function SettingsPanel(props: SettingsProps) {
+  const { audioEnabled, setAudioEnabledState, audioVolume, setAudioVolumeState, musicEnabled, setMusicEnabledState, sfxEnabled, setSfxEnabledState, ambientEnabled, setAmbientEnabledState, onBack } = props
+  return <div className="settings-content">
+    <p className="quiet">AUDIO</p>
+    <label className="setting-row"><span><b>MASTER SOUND</b><small>Mute or enable all game audio</small></span><input type="checkbox" checked={audioEnabled} onChange={e => { setAudioEnabledState(e.target.checked); if (e.target.checked) playSfx('confirm') }} /></label>
+    <label className="setting-row"><span><b>MUSIC</b><small>Exploration, location, and combat themes</small></span><input type="checkbox" checked={musicEnabled} onChange={e => setMusicEnabledState(e.target.checked)} /></label>
+    <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
+    <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
+    <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
+    <p className="quiet settings-note">Settings are saved automatically on this device.</p>
+    {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
+  </div>
+}
 
 export default function App() {
   const [screen, setScreen] = useState<'title' | 'create' | 'game' | 'settings'>('title')
@@ -27,6 +50,9 @@ export default function App() {
   const [inventoryTab, setInventoryTab] = useState<'all' | 'weapons' | 'tools' | 'supplies' | 'keepsakes'>('all')
   const [audioEnabled, setAudioEnabledState] = useState(() => { try { return localStorage.getItem('wayward-audio-enabled') !== 'false' } catch { return true } })
   const [audioVolume, setAudioVolumeState] = useState(() => { try { const saved = Number(localStorage.getItem('wayward-audio-volume')); return Number.isFinite(saved) && localStorage.getItem('wayward-audio-volume') !== null ? Math.max(0, Math.min(1, saved)) : 0.72 } catch { return 0.72 } })
+  const [musicEnabled, setMusicEnabledState] = useState(() => { try { return localStorage.getItem('wayward-music-enabled') !== 'false' } catch { return true } })
+  const [sfxEnabled, setSfxEnabledState] = useState(() => { try { return localStorage.getItem('wayward-sfx-enabled') !== 'false' } catch { return true } })
+  const [ambientEnabled, setAmbientEnabledState] = useState(() => { try { return localStorage.getItem('wayward-ambient-enabled') !== 'false' } catch { return true } })
   const lastWorldTickRef = useRef(Date.now())
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -58,7 +84,7 @@ export default function App() {
   }, [])
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
-  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); try { localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume])
+  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); try { localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled])
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   const canContinue = useMemo(() => {
@@ -145,7 +171,7 @@ export default function App() {
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { playSfx('ui'); if (overlay) setOverlay(null); else if (screen === 'game') setScreen('title') }
+      if (e.key === 'Escape') { playSfx('ui'); if (overlay) setOverlay(null); else if (screen === 'game') setOverlay('menu') }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && screen === 'game') { e.preventDefault(); save() }
     }
     window.addEventListener('keydown', fn)
@@ -176,8 +202,7 @@ export default function App() {
         <p className="eyebrow">CONFIGURATION</p>
         <h2>SETTINGS</h2>
         <p className="tagline">Your journey is stored locally in this browser.</p>
-        <label> SOUND <input type="checkbox" checked={audioEnabled} onChange={e => { setAudioEnabledState(e.target.checked); if (e.target.checked) playSfx('confirm') }} /> {audioEnabled ? 'ON' : 'OFF'} </label>
-        <label> MASTER VOLUME <input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /> {Math.round(audioVolume * 100)}% </label>
+        <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} />
         <button className="primary" onClick={() => { playSfx('ui'); setScreen('title') }}>BACK</button>
       </div>
     </main>
@@ -232,7 +257,7 @@ export default function App() {
             <button onClick={() => { playSfx('ui'); setOverlay('journal') }}>JOURNAL</button>
             <button onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}>PACK</button>
             <button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE'}</button>
-            <button onClick={() => { playSfx('ui'); setScreen('title') }}>MENU</button>
+            <button onClick={() => { playSfx('ui'); setOverlay('menu') }}>MENU</button>
           </span>
         </header>
 
@@ -268,12 +293,24 @@ export default function App() {
 
         {overlay && (
           <div className="overlay-veil" onClick={() => setOverlay(null)}>
-            <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : 'Your pack'}>
+            <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : overlay === 'menu' ? 'Game menu' : overlay === 'settings' ? 'Settings' : 'Your pack'}>
               <header>
-                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : 'CHARACTER / INVENTORY'}</h3>
+                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : overlay === 'menu' ? 'WAYWARD WORLD / MENU' : overlay === 'settings' ? 'SETTINGS' : 'CHARACTER / INVENTORY'}</h3>
                 <button className="close" onClick={() => { playSfx('ui'); setOverlay(null) }} aria-label="Close">✕</button>
               </header>
-              {overlay === 'journal' ? (
+              {overlay === 'menu' ? (
+                <div className="overlay-body pause-menu">
+                  <p className="quiet">PAUSED · YOUR WORLD IS WAITING</p>
+                  <button className="pause-option primary" onClick={() => { playSfx('ui'); setOverlay(null) }}><span>RESUME JOURNEY</span><small>Return to the world</small></button>
+                  <button className="pause-option" onClick={() => { playSfx('ui'); setOverlay('settings') }}><span>SETTINGS</span><small>Music, sound effects, ambience, and volume</small></button>
+                  <button className="pause-option" onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}><span>CHARACTER & INVENTORY</span><small>Inspect your character and carried items</small></button>
+                  <button className="pause-option" onClick={() => { playSfx('ui'); setOverlay('journal') }}><span>FIELD JOURNAL</span><small>Leads, discoveries, rumors, and recent events</small></button>
+                  <button className="pause-option" onClick={() => { save(); setOverlay(null) }}><span>SAVE GAME</span><small>{saved ? 'Saved successfully' : 'Write your current progress to this device'}</small></button>
+                  <button className="pause-option return-title" onClick={() => { save(); setOverlay(null); setScreen('title') }}><span>RETURN TO TITLE</span><small>Save and leave your current session</small></button>
+                </div>
+              ) : overlay === 'settings' ? (
+                <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} onBack={() => setOverlay('menu')} />
+              ) : overlay === 'journal' ? (
                 <div className="overlay-body">
                   {(['lead', 'commitment', 'rumor', 'discovery'] as const).map(category => {
                     const entries = world.journal.filter(entry => entry.category === category)
