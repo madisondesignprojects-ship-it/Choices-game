@@ -323,3 +323,43 @@ elevations; the plane was the problem.
   diorama. Tests pin the new geometry (horizon fraction, ground-band
   height, far-feet gap ≤10px, baseline figure height ≥40px, a far
   figure's head above the horizon).
+
+## Addendum — the main camera is a Valheim / Grounded follow camera
+
+Jacob: *"I still want the main camera to look more like Valheim or
+Grounded / Grounded 2."* The ground-view round fixed the plane, but
+the centre display was still a wide stage with the player standing
+wherever the scene put him. Now the MAIN camera (centre display
+only) is a third-person follow camera in that mould:
+
+- **Tight follow, player anchored.** The camera state lerps onto the
+  player's rendered position (`mainCamStep`, rate 0.14 — snappier
+  than the cinematic 0.09), and a constant hero transform
+  (`MAIN_ZOOM` = 1.5 about the player's stage position, re-anchored
+  to (centre, `MAIN_ANCHOR_Y` = 238)) pins the player in the
+  lower-centre foreground while the world scrolls past. The player
+  renders ~67px tall at the start position — about a quarter of the
+  frame (the stage framing gave ~44px).
+- **The world towers.** The same magnification raises everything
+  around the anchor: a clearing tree's canopy apex lands ~41px above
+  the on-screen horizon, the shack's roof crosses it too, and the
+  rune door looms larger still — a small person in a tall world.
+- **Depth and atmosphere.** A fog bank sits on the horizon in the
+  main view (Valheim's mist), the ground band is graded from a breath
+  of light at the horizon to the darkest ground at the viewer's feet,
+  and the blurred foreground layer gains dark silhouette grass and
+  foliage in the bottom corners only — Grounded's grass-against-the-
+  lens framing. Pure frame-edge dressing: generic shapes, nothing
+  the engine places, nothing to interact with.
+- **Honest positions.** The hero transform is one uniform map of the
+  stage rendering, so NPCs, creatures, corpses, labels and lantern
+  light keep exactly the positions the stage projection gives them
+  relative to the player; `mainProject()` is that map in closed form
+  and the tests pin an NPC's offset against it. The backdrop is
+  painted wider than the frame, so at a scene boundary the sky and
+  ground simply continue — no void, no clamp seam. Night light pools
+  are painted through the same transform so a lantern's light stays
+  on its carrier.
+- The cinematic view keeps its orbit, breathing zoom and follow; the
+  first-person view is untouched. Only shared code paths (the stage
+  projection itself) serve all three, and they did not change.

@@ -6,8 +6,14 @@ import { playerWeapon } from './engine'
  * The three simulation viewports. All of them draw ONLY what the engine
  * state places in the world — same actors, same props, same clock.
  *
- *  - SceneView (main): the composed third-person diorama. The camera rests;
- *    actors stand at their engine positions.
+ *  - SceneView (main): the hero camera — a third-person ground camera in
+ *    the Valheim / Grounded mould. It follows the player tightly: the
+ *    player is big, anchored at screen centre in the lower foreground,
+ *    and the world scrolls past them through the stage projection.
+ *    Trees, the shack and the rune door tower past the horizon, a fog
+ *    band sits on the horizon, and dark grass silhouettes frame the
+ *    bottom corners. (It used to be a wide resting stage; Jacob asked
+ *    for the close follow camera instead.)
  *  - SceneView (cine): the same diorama under a slow cinematic orbit. The
  *    PLAYER is the focal point 24/7 — the camera follows the player and
  *    the orbit sweeps the world's layers around them; it never wanders
@@ -727,6 +733,58 @@ export function cineCamStep(camX: number, playerX: number): number {
 }
 
 /* =========================================================================
+ * Main camera — third person, close behind the player (Valheim /
+ * Grounded), built on the same stage projection as the cinematic view.
+ *
+ * Jacob: "I still want the main camera to look more like Valheim or
+ * Grounded." What that means in this renderer:
+ *
+ *  - TIGHT FOLLOW, PLAYER ANCHORED. The camera state lerps onto the
+ *    player's rendered position (a touch snappier than the cinematic
+ *    follow), and the frame is then composed AROUND the player: a
+ *    constant hero transform (MAIN_ZOOM about the player's stage
+ *    position, re-anchored to (centre, MAIN_ANCHOR_Y)) pins the player
+ *    big in the lower-centre foreground while the world scrolls past.
+ *    The player cannot drift to a stage edge — there is no stage any
+ *    more, there is a camera.
+ *  - THE WORLD TOWERS. MAIN_ZOOM enlarges everything around the
+ *    anchor, so trees, the shack, pillars and the rune door rise well
+ *    past the horizon into the sky, large against a player who is
+ *    himself ~25% of the frame height — Grounded's small-person-in-a-
+ *    giant-world read, at readable size.
+ *  - HONEST POSITIONS. The transform is one uniform map of the stage
+ *    rendering, so every actor and prop keeps exactly the screen
+ *    position the stage projection gives it relative to the player —
+ *    mainProject() below is that map in closed form (converged
+ *    camera), and the tests pin NPC offsets against it.
+ *  - EDGES. The backdrop is painted wider than the frame and the sky /
+ *    ground gradient spans it, so when the player stands at a scene
+ *    boundary the backdrop simply continues — no void, no clamp seam.
+ * ========================================================================= */
+export const MAIN_FOLLOW_RATE = 0.14
+export function mainCamStep(camX: number, playerX: number): number {
+  return camX + (playerX - camX) * MAIN_FOLLOW_RATE
+}
+/** The hero framing: the whole stage rendering is magnified by this
+ *  much about the player, and the player's feet are pinned this far
+ *  down the 270px frame — lower-centre foreground, head in the frame's
+ *  middle band, world rising behind and above them. */
+export const MAIN_ZOOM = 1.5
+export const MAIN_ANCHOR_Y = 238
+/** Where the main camera puts a world point once its follow has
+ *  converged (camX = the player's x): screen x, foot y, and the total
+ *  figure draw scale at that depth. One projection for everything —
+ *  an NPC three units east of the player stands exactly
+ *  3 · WORLD_PX · MAIN_ZOOM px right of the player's anchor. */
+export function mainProject(viewW: number, x: number, z: number, camX: number, playerZ: number): { sx: number; fy: number; figureScale: number } {
+  return {
+    sx: viewW / 2 + (x - camX) * WORLD_PX * MAIN_ZOOM,
+    fy: MAIN_ANCHOR_Y + (stageFootY(z) - stageFootY(playerZ)) * MAIN_ZOOM,
+    figureScale: stageScale(z) * STAGE_FIGURE * MAIN_ZOOM,
+  }
+}
+
+/* =========================================================================
  * The stage projection — a camera ON the ground, not above it.
  * The first ground-camera round (horizon at y=96, feet in a band at
  * the very bottom) still read as an AIR view in the clearing, and the
@@ -956,7 +1014,9 @@ export function ZoneBackdrop() {
 }
 
 /* =========================================================================
- * SceneView — the diorama, as the main view or under the cinematic orbit.
+ * SceneView — the stage rendering, under the main hero camera or the
+ * cinematic orbit. Both variants draw the same world through the same
+ * projection; only the camera that frames it differs.
  * ========================================================================= */
 export default function SceneView({ world, interactive = false, variant = 'main', paused = false, width = VIEW_W, height = VIEW_H }: {
   world: GameState; interactive?: boolean; variant?: 'main' | 'cine'; paused?: boolean; width?: number; height?: number
@@ -1049,18 +1109,28 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const orbitSway = variant === 'cine' ? Math.sin(cine.phase) : 0
       const zoom = variant === 'cine' ? 1 + 0.045 * Math.sin(cine.phase * 0.63 + 1.3) : 1
 
-      /* camera: the cinematic view is glued to the player — its state lerps
-         onto the player's rendered position every frame, so the player sits
-         at the follow point (screen centre) 24/7 while the world sweeps
-         around them. On a scene change the camera snaps behind the fade.
-         The main view keeps its resting, loosely-tethered camera. */
-      if (sceneChanged) camRef.current.x = variant === 'cine' ? playerR.x : w.player.x * 0.45
+      /* camera: BOTH third-person views are glued to the player now. The
+         cinematic state lerps onto the player's rendered position so the
+         player sits at the follow point (screen centre) 24/7 while the
+         world sweeps around them. The main camera follows the same way
+         (a touch snappier) and then composes its frame around the player
+         with the hero transform below. On a scene change both cameras
+         snap behind the fade. */
+      if (sceneChanged) camRef.current.x = playerR.x
       else if (variant === 'cine') camRef.current.x = cineCamStep(camRef.current.x, playerR.x)
-      else camRef.current.x += (w.player.x * 0.45 - camRef.current.x) * 0.06
+      else camRef.current.x = mainCamStep(camRef.current.x, playerR.x)
       const camX = camRef.current.x
 
       ctx.save()
-      if (zoom !== 1) {
+      if (variant === 'main') {
+        /* the hero framing: magnify the stage rendering about the
+           player's stage position and re-anchor that point to
+           (centre, MAIN_ANCHOR_Y) — the player is pinned big in the
+           lower-centre foreground, and everything else (world, sky,
+           horizon) takes its place relative to them */
+        const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
+        ctx.translate(W / 2, MAIN_ANCHOR_Y); ctx.scale(MAIN_ZOOM, MAIN_ZOOM); ctx.translate(-px, -py)
+      } else if (zoom !== 1) {
         const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
         ctx.translate(px, py); ctx.scale(zoom, zoom); ctx.translate(-px, -py)
       }
@@ -1102,6 +1172,15 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
         poly(ctx, [[0, horizon], [X(60) + off, horizon - 30], [X(128) + off, horizon - 4], [X(196) + off, horizon - 38], [X(268) + off, horizon - 6], [X(338) + off, horizon - 32], [X(408) + off, horizon - 2], [W, horizon - 24], [W, horizon]], pal.far)
         poly(ctx, [[0, horizon], [X(44) + off, horizon - 8], [X(110) + off, horizon + 6], [X(188) + off, horizon - 14], [X(262) + off, horizon + 8], [X(330) + off, horizon - 10], [X(404) + off, horizon + 4], [W, horizon - 8], [W, horizon]], pal.farSoft)
+        if (variant === 'main') {
+          /* Valheim's mist: a fog bank sitting ON the horizon in the
+             main camera — the distance goes soft and pale before it
+             reaches the treeline, so the midground stands out against
+             weather, not against a hard silhouette edge */
+          const fog = ctx.createLinearGradient(0, horizon - 54, 0, horizon + 18)
+          fog.addColorStop(0, hexA(pal.skyLow, 0)); fog.addColorStop(0.7, hexA(pal.skyLow, 0.34)); fog.addColorStop(1, hexA(pal.skyLow, 0))
+          ctx.fillStyle = fog; ctx.fillRect(-90, horizon - 54, W + 180, 72)
+        }
         if (w.scene === 'quarry') {
           poly(ctx, [[0, horizon], [0, horizon - 56], [X(52), horizon - 38], [X(66), horizon]], '#6b6359')
           poly(ctx, [[W, horizon], [W, horizon - 62], [W - X(56), horizon - 42], [W - X(72), horizon]], '#655d54')
@@ -1144,6 +1223,16 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             feet. Uniform patches spread over the whole plane was the
             plan-view tell of the old aerial read. -- */
       rect(ctx, 0, horizon, W, H - horizon, pal.ground)
+      if (variant === 'main') {
+        /* ground perspective in the main camera: the band falls away
+           from the viewer — a breath of light at the horizon, deepening
+           to the darkest, richest ground at the bottom edge where the
+           camera stands, so the terrain reads as receding ground and
+           not a lit strip */
+        const gg = ctx.createLinearGradient(0, horizon, 0, H)
+        gg.addColorStop(0, hexA(pal.groundLight, 0.12)); gg.addColorStop(0.45, hexA(pal.ground, 0)); gg.addColorStop(1, hexA(pal.groundDark, 0.40))
+        ctx.fillStyle = gg; ctx.fillRect(-90, horizon, W + 180, H - horizon)
+      }
       {
         const prnd = seeded(sceneSeed(w.scene) + 7)
         for (let i = 0; i < 11; i++) {
@@ -1298,10 +1387,19 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           g.addColorStop(0, `rgba(255,196,110,${a})`); g.addColorStop(1, 'rgba(255,196,110,0)')
           ctx.fillStyle = g; ctx.fillRect(sx - r, fy - 8 - r, r * 2, r * 2)
         }
+        /* the pools are positioned in stage coordinates, so in the
+           main view they are painted through the same hero transform
+           as the actors they belong to — a lantern's light stays on
+           its carrier, not on the stage spot she happens to cross */
+        if (variant === 'main') {
+          const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
+          ctx.save(); ctx.translate(W / 2, MAIN_ANCHOR_Y); ctx.scale(MAIN_ZOOM, MAIN_ZOOM); ctx.translate(-px, -py)
+        }
         const pr = rendered.get('player')
         if (pr) pool(projX(pr.x, camX, 1), footY(pr.z), 52, 0.20)
         const mr = rendered.get('mara-venn')
         if (mr) pool(projX(mr.x, camX, 1), footY(mr.z), 44, 0.26 * (0.86 + 0.14 * Math.sin(time * 12.7) + 0.06 * Math.sin(time * 23.3)))
+        if (variant === 'main') ctx.restore()
       }
       const v = ctx.createRadialGradient(W / 2, H / 2 - 12, 120, W / 2, H / 2, 300)
       v.addColorStop(0, 'rgba(8,8,14,0)'); v.addColorStop(1, 'rgba(8,8,14,0.34)')
@@ -1317,6 +1415,29 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           const gh = 8 + rnd() * 16
           if (interior) { fgCtx.fillRect(gx, H - gh - 4, 10 + rnd() * 16, gh + 4) }
           else { fgCtx.beginPath(); fgCtx.moveTo(gx, H); fgCtx.lineTo(gx + 3, H - gh); fgCtx.lineTo(gx + 6, H); fgCtx.fill() }
+        }
+        if (variant === 'main') {
+          /* Grounded's framing: grass the size of trees, right against
+             the lens. Dark silhouette blades and foliage masses in the
+             two bottom corners ONLY — pure frame-edge dressing on the
+             blurred foreground layer (so they read out of focus), in
+             generic shapes that belong to no place and nothing in the
+             engine: there is nothing to interact with here, and nothing
+             here pretends otherwise. They sway a little in the same
+             wind as everything else. */
+          const srnd = seeded(sceneSeed(w.scene) + 7)
+          fgCtx.fillStyle = interior ? '#05070d' : '#0a140b'
+          for (const corner of [0, W]) {
+            const dir = corner === 0 ? 1 : -1
+            fgCtx.beginPath(); fgCtx.ellipse(corner + dir * 12, H + 10, 46, 21, 0, 0, Math.PI * 2); fgCtx.fill()
+            fgCtx.beginPath(); fgCtx.ellipse(corner + dir * 36, H + 14, 30, 14, 0, 0, Math.PI * 2); fgCtx.fill()
+            for (let i = 0; i < 9; i++) {
+              const bx = corner + dir * (4 + srnd() * 62)
+              const bh = 30 + srnd() * 46
+              const lean = dir * (2 + srnd() * 7) + Math.sin(time * 1.3 + i * 1.7) * 1.3
+              fgCtx.beginPath(); fgCtx.moveTo(bx - 3, H + 6); fgCtx.lineTo(bx + lean, H - bh); fgCtx.lineTo(bx + 3, H + 6); fgCtx.fill()
+            }
+          }
         }
         try { ctx.filter = 'blur(2px)' } catch { /* older engines: unblurred band is acceptable */ }
         ctx.drawImage(fg, variant === 'cine' ? Math.round(orbitSway * -9) : 0, 6)

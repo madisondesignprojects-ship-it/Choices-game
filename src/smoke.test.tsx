@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
+import { cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -95,6 +95,60 @@ describe('cinematic camera math', () => {
       min = Math.min(min, p.dx); max = Math.max(max, p.dx)
     }
     expect(max - min).toBeGreaterThan(1.5) // it paces the full patrol
+  })
+})
+
+describe('main camera — third person, close behind the player (Valheim / Grounded round)', () => {
+  /* Jacob: "I still want the main camera to look more like Valheim or
+     Grounded." The wide resting stage is gone from the centre display:
+     the camera follows the player tightly, the player is pinned big at
+     (centre, MAIN_ANCHOR_Y) by one uniform hero transform of the stage
+     rendering, and the world towers around them. These assertions pin
+     that geometry through mainProject — the closed form of the exact
+     transform the renderer applies. */
+  it('the follow converges and the player sits on the anchor: centre, lower foreground', () => {
+    let cam = -14 // camera starts far from the player
+    const playerX = 3.25
+    for (let i = 0; i < 300; i++) cam = mainCamStep(cam, playerX)
+    expect(Math.abs(cam - playerX)).toBeLessThan(0.01)
+    const p = mainProject(VIEW_W, playerX, 3, cam, 3)
+    expect(p.sx).toBeCloseTo(VIEW_W / 2, 1) // horizontally centred, always
+    expect(p.fy).toBe(MAIN_ANCHOR_Y) // feet pinned on the anchor
+    expect(MAIN_ANCHOR_Y).toBeGreaterThan(VIEW_H * 0.82) // the lower foreground, not the middle distance
+    // the main follow is tighter than the cinematic one, same lerp form
+    expect(MAIN_FOLLOW_RATE).toBeGreaterThan(CINE_FOLLOW_RATE)
+    expect(mainCamStep(0, 10)).toBeCloseTo(10 * MAIN_FOLLOW_RATE, 10)
+  })
+
+  it('the player is BIG — about a quarter of the frame — and the world towers past the horizon', () => {
+    const PERSON_NATIVE_H = 30 // drawPerson, foot to hood top
+    const player = mainProject(VIEW_W, 0, 3, 0, 3)
+    const playerH = PERSON_NATIVE_H * player.figureScale
+    expect(playerH).toBeGreaterThanOrEqual(60) // the stage framing gave ~44px
+    expect(playerH / VIEW_H).toBeGreaterThan(0.22)
+    expect(player.fy - playerH).toBeGreaterThan(120) // head in frame, in the middle band
+    /* the horizon line itself, on screen, under the hero framing */
+    const horizonScreen = MAIN_ANCHOR_Y + (STAGE_HORIZON - stageFootY(3)) * MAIN_ZOOM
+    /* a clearing tree (canopy apex 42 native over its foot, size 1.15,
+       at z=-6) rises well past the horizon into the sky — the world
+       is tall against the player, Grounded-style */
+    const tree = mainProject(VIEW_W, -7, -6, 0, 3)
+    expect(tree.fy - 42 * 1.15 * tree.figureScale).toBeLessThan(horizonScreen - 25)
+    /* the shack (42 native, at z=-1.8): its roof crosses the horizon too */
+    const shack = mainProject(VIEW_W, -4.1, -1.8, 0, 3)
+    expect(shack.fy - 42 * shack.figureScale).toBeLessThan(horizonScreen)
+  })
+
+  it('NPC positions are the engine offsets from the player, through the one projection', () => {
+    /* Mara stands at (1.5, -7.2) with the player at (0, 3): she must
+       land exactly 1.5 world units east and 10.2 units farther through
+       the SAME map that anchors the player — the follow camera frames
+       the player, it does not re-place anyone else. */
+    const player = mainProject(VIEW_W, 0, 3, 0, 3)
+    const mara = mainProject(VIEW_W, 1.5, -7.2, 0, 3)
+    expect(mara.sx - player.sx).toBeCloseTo(1.5 * WORLD_PX * MAIN_ZOOM, 5)
+    expect(mara.fy).toBeCloseTo(MAIN_ANCHOR_Y + (stageFootY(-7.2) - stageFootY(3)) * MAIN_ZOOM, 5)
+    expect(mara.figureScale).toBeLessThan(player.figureScale) // farther = smaller, still
   })
 })
 
