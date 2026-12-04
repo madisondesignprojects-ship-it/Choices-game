@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
+import { ACTOR_SPEED, cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -152,6 +152,70 @@ describe('main camera — third person, close behind the player (Valheim / Groun
   })
 })
 
+describe('spacing + world speed + detail (spread-out round)', () => {
+  /* Jacob, happy with the Valheim/Grounded camera, asked for three
+     things on top of it: more detailed 2D pixels, a faster-moving
+     world (matched to the first-person look-around speed), and
+     spacing — points that are far apart in the world rendered
+     squished together; he wants them spread out, the game BIG. */
+  it('spacing: a world unit is worth more screen, on both axes', () => {
+    /* horizontally: 22px per unit on the stage, 33px through the
+       main camera's hero framing (was 18 / 27) */
+    expect(WORLD_PX).toBe(22)
+    expect(WORLD_PX * MAIN_ZOOM).toBe(33)
+    /* depth was the real squish: the stageFootY slope is the px a
+       z-unit buys vertically — 3.55 → 5.0 on the stage, 7.5 through
+       the main framing */
+    expect((stageFootY(0) - stageFootY(-6)) / 6).toBeCloseTo(5.0, 5)
+    /* Mara (z=-7.2) and Bramble (z=-1.2) stand six depth-units apart
+       in the clearing: in the main view their feet now separate by
+       45px (was ~32) — more than a figure's width of open ground */
+    const mara = mainProject(VIEW_W, 1.5, -7.2, 0, 3)
+    const bramble = mainProject(VIEW_W, 2.6, -1.2, 0, 3)
+    expect(Math.abs(bramble.fy - mara.fy)).toBeCloseTo(45, 1)
+    /* and size itself argues distance: the depth scale range widened */
+    expect(stageScale(-12)).toBeCloseTo(0.55, 5) // far, was 0.60
+    expect(stageScale(8)).toBeCloseTo(1.19, 2) // near, was ≈1.03
+  })
+
+  it('spacing: bigness costs landmarks in frame — but never anyone you can talk to', () => {
+    /* a same-depth NPC leaves the main frame between 7 and 8 units
+       east of the player (240px ÷ 33px ≈ 7.3): the world is big and
+       most of it is elsewhere. Talking range is far inside that —
+       name labels show under 3.2 units — so anyone in conversation
+       range is well inside the frame. */
+    expect(mainProject(VIEW_W, 6, 3, 0, 3).sx).toBeLessThan(VIEW_W) // 6 units east: on screen
+    expect(mainProject(VIEW_W, 8, 3, 0, 3).sx).toBeGreaterThan(VIEW_W) // 8 units east: genuinely elsewhere
+    expect(mainProject(VIEW_W, 3.2, 3, 0, 3).sx).toBeLessThan(VIEW_W * 0.75) // talking range sits comfortably in frame
+  })
+
+  it('world speed: actors stride at FP pace, and the main camera settles like the FP facing', () => {
+    expect(ACTOR_SPEED).toBe(4.6) // units/s, was 2.4 — a 10-unit walk took >4s of glide, now ~2.2s
+    /* the walk cycle speeds up WITH the travel: same stride length
+       per unit (phase rate ÷ speed ≈ the old 16 ÷ 2.4), so legs move
+       faster because the actor does */
+    expect(WALK_CYCLE_RATE / ACTOR_SPEED).toBeCloseTo(16 / 2.4, 0)
+    /* the main follow more than doubled (0.14 → 0.30/frame): it
+       settles in roughly the FP facing's time — a second of travel
+       leaves it essentially converged — while the cinematic camera
+       deliberately keeps its slow 0.09 drift */
+    expect(MAIN_FOLLOW_RATE).toBe(0.3)
+    expect(CINE_FOLLOW_RATE).toBe(0.09)
+    let cam = -20
+    for (let i = 0; i < 60; i++) cam = mainCamStep(cam, 0)
+    expect(Math.abs(cam)).toBeLessThan(0.01)
+  })
+
+  it('detail: the figures are drawn in four tones now — a deep tone per character', () => {
+    /* The detail round added a fourth (deep) tone to every figure's
+       palette, wired through drawPerson's deep edge. Pin the palette
+       entries in the source, the way the layout tests pin the CSS. */
+    const src = readFileSync(join(process.cwd(), 'src/scene.tsx'), 'utf8')
+    for (const tone of ['#1a3247', '#46303e', '#4e271e']) expect(src).toContain(`deep: '${tone}'`) // player, Mara, Derren
+    expect(src).toContain('FOUR tones per') // the art header documents the new standard
+  })
+})
+
 describe('creature rendering rules (playtest fix round)', () => {
   it('a dead dog is collected as a corpse in the quarry — never as a standing figure', () => {
     const world = createWorld('Rowan', 'Wanderer')
@@ -221,7 +285,7 @@ describe('ground-level stage + first-person viewmodel (playtest round 2)', () =>
     expect(stageFootY(8)).toBeGreaterThan(VIEW_H - 20) // near feet reach the bottom edge
     expect(stageScale(-12)).toBeLessThan(stageScale(8)) // far = smaller, near = larger
     expect(stageScale(-12)).toBeGreaterThanOrEqual(0.55)
-    expect(stageScale(8)).toBeLessThan(1.1)
+    expect(stageScale(8)).toBeLessThan(1.2) // the spacing round widened the depth range (0.55 far → 1.19 near); cap was 1.1 at the old 0.60 → 1.03 range
     /* a person is 30px tall natively (drawPerson, foot to hood top):
        at the baseline she must render at readable size — and a far
        figure's head must cross the horizon into the sky, the way a
@@ -369,9 +433,9 @@ describe('mobile interaction layer (iPhone fix round)', () => {
 
 describe('camera pull-back (zoom-out round)', () => {
   it('the third-person views show half again as much world across the frame', () => {
-    expect(WORLD_PX).toBe(18) // was 27px per world unit
-    expect(VIEW_W / WORLD_PX).toBeCloseTo(26.7, 1) // main diorama, was ≈17.8 units
-    expect(SIDE_W / WORLD_PX).toBeCloseTo(14.7, 1) // cinematic, was ≈9.8 units
+    expect(WORLD_PX).toBe(22) // was 27 in the oldest build, then 18 — the spacing round raised it to spread points apart (see below)
+    expect(VIEW_W / WORLD_PX).toBeCloseTo(21.8, 1) // main diorama across, was ≈26.7 units at 18px
+    expect(SIDE_W / WORLD_PX).toBeCloseTo(12, 1) // cinematic across, was ≈14.7 units at 18px
     /* figures do NOT shrink with the widened window any more: they are
        drawn at STAGE_FIGURE, oversized against the window scale — the
        ground-view round decoupled figure size from window size */

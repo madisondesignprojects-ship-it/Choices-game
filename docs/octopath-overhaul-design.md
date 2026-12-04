@@ -363,3 +363,52 @@ only) is a third-person follow camera in that mould:
 - The cinematic view keeps its orbit, breathing zoom and follow; the
   first-person view is untouched. Only shared code paths (the stage
   projection itself) serve all three, and they did not change.
+
+## Addendum — detail, speed and spacing (the spread-out round)
+
+Jacob, happy with the Valheim/Grounded main camera ("this is more
+what I've been looking for"), asked for three things on top of it:
+
+- **More detailed 2D pixels.** A fourth tone (deep) joins every
+  figure's palette (shadow/base/highlight → deep/shadow/base/
+  highlight): people gain brows, noses, a satchel strap, boot-toe
+  light, hair strands, beard shade; the dog and boar gain deep
+  undersides, coat/bristle highlights, an ear fold, a nostril, a
+  brow ridge. Props gain texture: wood grain and nail heads on the
+  shack, shingle courses and chimney mortar, trunk grain and a
+  deep canopy flank on trees, mortar lines and a chipped notch on
+  pillars, block joints and a fifth rune on the door, a mortar line
+  and third glyph row on the altar, rope-twist ticks and footing
+  stones on the winch. Ground speckle goes 240 → 300 flecks with a
+  wider dirt clod every ninth; grass tufts gain a dark blade; day
+  clouds gain a shaded underside and third puff; the night sky
+  gains bright stars and one sparkle cross. All accents decorate
+  existing engine objects and surfaces only — no new interactables.
+  First-person stamps redraw from the same sprite functions, so the
+  detail reaches all three views. Per-frame cost stays trivial:
+  the additions are tens of rects per sprite.
+- **A faster world.** Measured against the first-person camera
+  Jacob praised (gaze saccades ease at rate 11/s, facing settles
+  with a ~0.13s constant): actor travel 2.4 → 4.6 units/s
+  (`ACTOR_SPEED`; a 10-unit walk took >4s, now ~2.2s), the walk
+  cycle 16 → 30 rad/s (`WALK_CYCLE_RATE` — the same stride length
+  per unit, so legs move faster because the actor does), and the
+  main follow 0.14 → 0.30/frame, settling in ~0.25s. The cinematic
+  view keeps its slow 0.09 follow and drift by design, but its
+  actors stride at the same world speed. Combat timing and the
+  observe/telegraph contract are engine semantics — untouched.
+- **Spacing — the game should feel big.** The squish was mostly
+  depth: at a 3.55px-per-unit stageFootY slope, Mara (z=-7.2) and
+  Bramble (z=-1.2) stood ~32px apart vertically in the main view
+  while their figures are 40-67px tall. Now `WORLD_PX` 18 → 22
+  (33px per unit through the main hero framing), the stageFootY
+  slope is 5.0px per z-unit (7.5px in the main view; that same
+  Mara↔Bramble gap is 45px), and stageScale's depth range widens
+  to 0.55 far → 1.19 near so size argues distance. The honest
+  price: a same-depth NPC leaves the main frame at ≈7.3 units
+  from the player — most of the world is genuinely elsewhere and
+  scrolls in as you travel. Talking range is far inside that
+  (labels show under 3.2 units; interaction auto-approaches), so
+  anyone you can speak to is someone you can see. The cinematic
+  view shares the projection and spreads with it; the first-person
+  pinhole projection was already honest and is unchanged.

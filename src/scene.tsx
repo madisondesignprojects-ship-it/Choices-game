@@ -166,17 +166,23 @@ const DOOR_POS: [number, number] = [0, -10]
 const ALTAR_POS: [number, number] = [0, -5]
 
 /* =========================================================================
- * Character art — hand-tuned pixel figures, drawn in three tones per
- * material (base / shadow / highlight) with a committed key light from the
- * upper right: shadow masses sit left, highlights right, and a 1px rim of
- * the phase's light colour finishes the lit edge. The player's cloak base
- * rect (10×13, #355c78) and the dog's body rect (15 wide, #6e5a49) are
- * load-bearing — the smoke pass measures them — so shading is layered
- * around those anchors, never over them.
+ * Character art — hand-tuned pixel figures, drawn in FOUR tones per
+ * material (deep / shadow / base / highlight) with a committed key light
+ * from the upper right: the deep tone anchors the far-left edge, shadow
+ * masses sit left, highlights right, and a 1px rim of the phase's light
+ * colour finishes the lit edge. Faces carry brow, nose and mouth
+ * pixels; gear (satchel strap, belt knife, lantern ironwork) is drawn,
+ * not implied. The player's cloak base rect (10×13, #355c78) and the
+ * dog's body rect (15 wide, #6e5a49) are load-bearing — the smoke pass
+ * measures them — so shading is layered around those anchors, never
+ * over them. (Detail round: Jacob — "make the pixels and graphics
+ * better. Still 2D, but more detailed." Same sprites, finer work:
+ * extra tones, texture ticks and accents chosen to read at display
+ * size, not noise sprinkled over them.)
  * ========================================================================= */
 
 type PersonOpts = {
-  base: string; shadow: string; light: string; trim: string
+  base: string; shadow: string; light: string; trim: string; deep?: string
   skin: string; skinShadow: string; hair: string; hairLight?: string
   head: 'hood' | 'hair' | 'hat'; hat?: string; beard?: string; broad?: boolean
   satchel?: boolean
@@ -202,6 +208,7 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
     const lift = off !== 0 ? 1 : 0
     rect(ctx, lx, y - 8, 3, 7 - lift, off > 0 ? '#463a30' : '#3a2f26')
     rect(ctx, lx - (off < 0 ? 1 : 0) + (off > 0 ? 1 : 0), y - 2 - lift, 4, 2, '#241d17')
+    rect(ctx, lx - (off < 0 ? 1 : 0) + (off > 0 ? 1 : 0) + 3, y - 2 - lift, 1, 1, '#3d322a') // boot toe catches the light
   }
   leg(x - 4, legA)
   leg(x + 1, legB)
@@ -224,9 +231,11 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
     rect(ctx, x - 6, y - 18, 2, 4, '#543e28')
   }
 
-  /* torso: base mass, then shadow left / light right, hem, belt, detail */
+  /* torso: base mass, then deep edge / shadow left / light right,
+     hem, belt, detail — four tones on one cloak */
   rect(ctx, tx, y - 19, tw, 13, o.base)
   rect(ctx, tx, y - 19, 3, 13, o.shadow)
+  rect(ctx, tx, y - 19, 1, 13, o.deep ?? o.shadow)
   rect(ctx, tx + tw - 2, y - 19, 2, 13, o.light)
   rect(ctx, tx - 1, y - 6, tw + 2, 2, o.shadow)               // cloak hem
   rect(ctx, tx - 1, y - 6, tw + 2, 1, o.light)                // hem catches light
@@ -243,6 +252,9 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
     rect(ctx, x - 3, y - 16, 1, 1, o.trim); rect(ctx, x - 3, y - 13, 1, 1, o.trim)
   }
   if (o.satchel) rect(ctx, x + 3, y - 10, 1, 3, '#aebac4')    // belt knife glint
+  if (o.satchel) {                                            // the satchel strap, worn diagonal
+    rect(ctx, tx + 2, y - 18, 2, 2, '#4a3826'); rect(ctx, tx + 4, y - 15, 2, 2, '#4a3826'); rect(ctx, tx + 6, y - 12, 2, 2, '#4a3826')
+  }
 
   /* arms: sleeves swing against the legs; hands are skin */
   const arm = (ax: number, off: number, sleeve: string) => {
@@ -258,14 +270,18 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
   rect(ctx, x - 3, y - 27, 7, 7, o.skin)                      // face
   rect(ctx, x - 3, y - 27, 2, 7, o.skinShadow)                // face in shadow
   rect(ctx, x + 2, y - 27, 1, 5, '#f2c894')                   // face highlight
+  if (o.head !== 'hat') { rect(ctx, x - 3 + look, y - 24, 3, 1, o.hair); rect(ctx, x + 1 + look, y - 24, 3, 1, o.hair) } // brows
   rect(ctx, x - 1 + look, y - 23, 1, 2, '#2a2019')            // eyes
   rect(ctx, x + 2 + look, y - 23, 1, 2, '#2a2019')
+  rect(ctx, x + look, y - 22, 1, 1, o.skinShadow)             // nose
   if (!o.beard) rect(ctx, x + look, y - 21, 2, 1, o.skinShadow) // mouth
   if (o.head === 'hair') {
     rect(ctx, x - 3 + look, y - 28, 7, 3, o.hair)
     rect(ctx, x - 3 + look, y - 28, 7, 1, o.hairLight ?? o.hair)
     rect(ctx, x - 3 + look, y - 25, 1, 4, o.hair)
     rect(ctx, x + 3 + look, y - 25, 1, 4, o.hair)
+    /* strands falling through the back hair — the deep tone again */
+    rect(ctx, tx, y - 22, 1, 9, '#2a1c26'); rect(ctx, tx + tw - 1, y - 22, 1, 9, '#2a1c26')
   }
   if (o.head === 'hood') {
     rect(ctx, x - 6, y - 30, 12, 3, o.base)
@@ -278,6 +294,7 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
   if (o.head === 'hat') {
     rect(ctx, x - 4, y - 30, 9, 5, o.hat ?? '#5d4a33')
     rect(ctx, x - 4, y - 30, 9, 1, '#77603f')
+    rect(ctx, x + 2, y - 29, 3, 4, '#4e3c27')                 // crown falls into shade on the right
     rect(ctx, x - 4, y - 26, 9, 1, o.trim)
     rect(ctx, x - 7, y - 25, 14, 2, '#463723')
     rect(ctx, x - 7, y - 25, 14, 1, o.hat ?? '#5d4a33')
@@ -286,6 +303,7 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
     rect(ctx, x - 3, y - 22, 7, 3, o.beard)
     rect(ctx, x - 1, y - 21, 3, 1, '#c3c9cf')
     rect(ctx, x - 2, y - 19, 5, 1, o.beard)
+    rect(ctx, x - 3, y - 22, 1, 3, '#7e858c'); rect(ctx, x - 2, y - 19, 5, 1, '#7e858c') // the beard's shaded side and underside
   }
 
   /* rim light down the lit edge — the phase's light, worn thin */
@@ -322,10 +340,10 @@ export function CharacterModel({ background = 'Wanderer' }: { background?: strin
     if (!canvas || !ctx) return
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const palettes: Record<string, Pick<PersonOpts, 'base' | 'shadow' | 'light' | 'trim'>> = {
-      Wanderer: { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c' },
-      Soldier: { base: '#765044', shadow: '#4e342e', light: '#a36e53', trim: '#d2b879' },
-      Apprentice: { base: '#594b79', shadow: '#39304f', light: '#8170a5', trim: '#8fc5d1' },
+    const palettes: Record<string, Pick<PersonOpts, 'base' | 'shadow' | 'light' | 'trim' | 'deep'>> = {
+      Wanderer: { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247' },
+      Soldier: { base: '#765044', shadow: '#4e342e', light: '#a36e53', trim: '#d2b879', deep: '#38231d' },
+      Apprentice: { base: '#594b79', shadow: '#39304f', light: '#8170a5', trim: '#8fc5d1', deep: '#2a2340' },
     }
     const colors = palettes[background] ?? palettes.Wanderer
     ctx.save()
@@ -348,22 +366,26 @@ function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
   const blob = (cx: number, cy: number, rx: number, ry: number, c: string) => {
     ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x + cx, y + cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill()
   }
-  /* gnarled trunk and roots, two bark tones and a knot */
+  /* gnarled trunk and roots, three bark tones, grooves and a knot */
   rect(ctx, x - 7, y - 2, 5, 2, '#4a3524'); rect(ctx, x + 3, y - 2, 5, 2, '#4a3524')
   rect(ctx, x - 3, y - 7, 6, 7, '#4a3524')
   rect(ctx, x - 1, y - 7, 2, 7, '#5d4630')
   rect(ctx, x - 2, y - 5, 1, 1, '#33261a')
+  rect(ctx, x - 3, y - 6, 1, 4, '#33261a'); rect(ctx, x + 2, y - 7, 1, 3, '#33261a')
   rect(ctx, x + 6, y - 15, 2, 9, '#4a3524'); rect(ctx, x + 7, y - 17, 3, 1, '#4a3524')
   /* twig arms with leaf tufts */
   rect(ctx, x - 16, y - 12, 5, 2, '#4a3524'); blob(-16, -13, 3.5, 2.4, '#2e5c37')
   rect(ctx, x + 11, y - 14, 5, 2, '#4a3524'); blob(16, -15, 3.5, 2.4, '#2e5c37')
-  /* layered canopy: deep mass, mid tone, lit crown */
+  /* layered canopy: a deepest mass low on the shaded side, then the
+     deep mass, mid tone, lit crown — four greens deep */
+  blob(5, -11, 13, 7, '#16281a')
   blob(0, -15, 17, 10, '#22452b')
   blob(-3, -18, 13, 8, '#2e5c37')
   blob(-4, -21, 9, 6, '#3f7a45')
   blob(-6, -23, 5, 3, '#548c52')
   /* leaf speckle — light ticks above, shadow pits below */
   rect(ctx, x - 12, y - 20, 2, 1, '#6aa563'); rect(ctx, x + 2, y - 24, 2, 1, '#6aa563'); rect(ctx, x + 8, y - 18, 2, 1, '#548c52')
+  rect(ctx, x - 2, y - 26, 2, 1, '#6aa563'); rect(ctx, x + 11, y - 22, 2, 1, '#6aa563'); rect(ctx, x - 15, y - 17, 2, 1, '#548c52')
   rect(ctx, x - 6, y - 12, 2, 1, '#1b3822'); rect(ctx, x + 6, y - 11, 2, 1, '#1b3822'); rect(ctx, x - 13, y - 15, 2, 1, '#1b3822')
   /* berries */
   rect(ctx, x - 10, y - 14, 2, 2, '#c9503f'); rect(ctx, x + 9, y - 20, 2, 2, '#c9503f'); rect(ctx, x + 1, y - 25, 2, 2, '#d4695a')
@@ -386,14 +408,18 @@ function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolea
   legD(x - 6, offA, '#544334'); legD(x + 4, -offA, '#544334')   // far pair
   legD(x - 5, -offA, '#5d4a3a'); legD(x + 5, offA, '#5d4a3a')   // near pair
   rect(ctx, x - 6 + offA, y - 1, 3, 1, '#463723'); rect(ctx, x + 4 - offA, y - 1, 3, 1, '#463723')
-  /* body: base mass (the measured rect), lit back, shaded belly */
+  /* body: base mass (the measured rect), lit back with highlight
+     ticks, shaded belly over a deep underside — four tones of coat */
   rect(ctx, x - 8, y - 10, 15, 6, '#6e5a49')
   rect(ctx, x - 8, y - 10, 15, 2, '#86735c')
+  rect(ctx, x - 4, y - 10, 2, 1, '#97836a'); rect(ctx, x + 2, y - 10, 2, 1, '#97836a')
   rect(ctx, x - 8, y - 5, 15, 1, '#594636')
+  rect(ctx, x - 8, y - 4, 15, 1, '#463723')
   rect(ctx, x + 3, y - 8, 1, 3, '#63503e'); rect(ctx, x - 3, y - 8, 1, 3, '#63503e')
   /* tail, wagging with the stride */
   const wag = walk ? Math.round(Math.sin(walk) * 0.7) : 0
   rect(ctx, x - 11, y - 13 + wag, 3, 2, '#77634f')
+  rect(ctx, x - 11, y - 12 + wag, 3, 1, '#5d4a3a')
   rect(ctx, x - 12, y - 14 + wag, 2, 2, '#86735c')
   /* head: lowered and forward when hostile, teeth out */
   const hy = hostile ? 1 : 0
@@ -401,6 +427,7 @@ function drawDog(ctx: Ctx, x: number, foot: number, bob: number, hostile: boolea
   rect(ctx, x + 7, y - 14 + hy, 6, 5, '#77634f')
   rect(ctx, x + 7, y - 14 + hy, 6, 1, '#8a7660')
   rect(ctx, x + 7, y - 16 + hy, 2, 4, '#544334')                 // floppy ear
+  rect(ctx, x + 8, y - 15 + hy, 1, 2, '#463723')                 // the ear's shaded fold
   rect(ctx, x + 12, y - 11 + hy, 4, 3, '#5d4a3a')                // snout
   rect(ctx, x + 15, y - 11 + hy, 1, 1, '#191411')                // nose
   if (hostile) rect(ctx, x + 13, y - 8 + hy, 2, 1, '#e8e2d4')   // teeth
@@ -424,14 +451,18 @@ function drawBoar(ctx: Ctx, x: number, foot: number, bob: number, hostile: boole
   legD(x - 7, offA, '#3d3230'); legD(x + 5, -offA, '#3d3230')
   legD(x - 6, -offA, '#463a36'); legD(x + 6, offA, '#463a36')
   rect(ctx, x - 7 + offA, y - 1, 3, 1, '#2c2320'); rect(ctx, x + 5 - offA, y - 1, 3, 1, '#2c2320')
-  /* body: a heavy shoulder hump falling to the hips, lit back, dark belly */
+  /* body: a heavy shoulder hump falling to the hips, lit back, dark
+     belly, and a deep tone under the shoulder mass — four tones */
   rect(ctx, x - 9, y - 11, 17, 7, '#57493f')
   rect(ctx, x - 9, y - 13, 10, 3, '#57493f')
   rect(ctx, x - 9, y - 13, 10, 1, '#6d5c4e')
   rect(ctx, x - 9, y - 11, 17, 2, '#66564a')
+  rect(ctx, x - 9, y - 8, 4, 4, '#453931')
   rect(ctx, x - 9, y - 5, 17, 1, '#453931')
-  /* bristle ridge along the spine */
+  rect(ctx, x - 9, y - 4, 17, 1, '#2c2320')
+  /* bristle ridge along the spine, two of them catching the light */
   rect(ctx, x - 8, y - 14, 2, 1, '#33291f'); rect(ctx, x - 5, y - 15, 2, 1, '#33291f'); rect(ctx, x - 2, y - 14, 2, 1, '#33291f'); rect(ctx, x + 1, y - 13, 2, 1, '#33291f')
+  rect(ctx, x - 6, y - 15, 1, 1, '#7d6a58'); rect(ctx, x - 1, y - 14, 1, 1, '#7d6a58')
   /* short curled tail */
   rect(ctx, x - 11, y - 10, 2, 3, '#463a36'); rect(ctx, x - 11, y - 7, 1, 1, '#33291f')
   /* head: big, low, and forward — lowered further when hostile */
@@ -439,6 +470,8 @@ function drawBoar(ctx: Ctx, x: number, foot: number, bob: number, hostile: boole
   rect(ctx, x + 7, y - 12 + hy, 5, 6, '#4c3e35')
   rect(ctx, x + 11, y - 10 + hy, 5, 4, '#57493f')                // snout block
   rect(ctx, x + 15, y - 9 + hy, 1, 2, '#241c17')                 // nose
+  rect(ctx, x + 14, y - 9 + hy, 1, 1, '#17110d')                 // nostril
+  rect(ctx, x + 8, y - 13 + hy, 4, 1, '#33291f')                 // brow ridge over the eye
   rect(ctx, x + 8, y - 14 + hy, 3, 2, '#3d3230')                 // ear
   rect(ctx, x + 13, y - 6 + hy, 2, 1, '#e8e2d4')                 // tusk
   rect(ctx, x + 10, y - 10 + hy, 1, 1, hostile ? '#e0483e' : '#1d150f')
@@ -483,10 +516,13 @@ export function drawCorpse(ctx: Ctx, x: number, foot: number, kind: 'dog' | 'boa
 function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
   ctx.fillStyle = 'rgba(10,14,10,0.22)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 10 * s, 2.2 * s, 0, 0, Math.PI * 2); ctx.fill()
-  /* trunk: three bark tones, root flares, a knot */
+  /* trunk: four bark tones, root flares, a knot, grain lines running
+     down the shaded side */
   rect(ctx, x - 1.5 * s, foot - 16 * s, 3 * s, 16 * s, '#4c3a2a')
   rect(ctx, x - 1.5 * s, foot - 16 * s, 1 * s, 16 * s, '#3c2d20')
   rect(ctx, x + 0.5 * s, foot - 16 * s, 1 * s, 16 * s, '#5f4936')
+  rect(ctx, x - 1.2 * s, foot - 13 * s, 0.7 * s, 5 * s, '#2e2115')
+  rect(ctx, x - 1.2 * s, foot - 6 * s, 0.7 * s, 3 * s, '#2e2115')
   rect(ctx, x - 3 * s, foot - 2 * s, 2.4 * s, 2 * s, '#3c2d20')
   rect(ctx, x + 0.8 * s, foot - 2 * s, 2.4 * s, 2 * s, '#3c2d20')
   rect(ctx, x - 0.5 * s, foot - 9 * s, 1 * s, 1 * s, '#2e2115')
@@ -498,10 +534,18 @@ function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
     poly(ctx, [[x - hw * s, foot - base * s], [x, foot - top * s], [x + hw * s, foot - base * s]], cShadow)
     poly(ctx, [[x - hw * s * 0.72, foot - (base + 3) * s], [x - hw * s * 0.1, foot - top * s], [x + hw * s * 0.45, foot - (base + 2) * s]], cLight)
   }
-  /* needle speckle on the lit side */
+  /* a deep tone down the canopy's right flank — the fourth green,
+     worn translucent so the tier shapes still read through it */
+  ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = dark ? '#101f16' : '#1f4a28'
+  ctx.beginPath(); ctx.moveTo(x + 1.5 * s, foot - 40 * s); ctx.lineTo(x + 9.5 * s, foot - 18 * s); ctx.lineTo(x + 5 * s, foot - 12 * s); ctx.lineTo(x + 0.5 * s, foot - 30 * s); ctx.closePath(); ctx.fill()
+  ctx.restore()
+  /* needle speckle on the lit side, and shadow pits on the shaded */
   const sp = dark ? '#3c7043' : '#74a758'
   rect(ctx, x - 6 * s, foot - 24 * s, 2 * s, 1 * s, sp); rect(ctx, x - 3 * s, foot - 31 * s, 2 * s, 1 * s, sp)
   rect(ctx, x - 7 * s, foot - 16 * s, 2 * s, 1 * s, sp); rect(ctx, x + 1 * s, foot - 27 * s, 1.6 * s, 1 * s, sp)
+  rect(ctx, x - 4 * s, foot - 20 * s, 2 * s, 1 * s, sp); rect(ctx, x - 8 * s, foot - 28 * s, 1.6 * s, 1 * s, sp); rect(ctx, x + 3 * s, foot - 34 * s, 1.6 * s, 1 * s, sp)
+  const pit = dark ? '#122419' : '#22452b'
+  rect(ctx, x + 5 * s, foot - 15 * s, 2 * s, 1 * s, pit); rect(ctx, x + 6 * s, foot - 23 * s, 1.6 * s, 1 * s, pit)
 }
 
 function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
@@ -511,6 +555,12 @@ function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
   const rows = ['#8a6a48', '#7d5f3e', '#8a6a48', '#77572f', '#84643f', '#7d5f3e']
   rows.forEach((c, i) => rect(ctx, x - 24, foot - 26 + i * 4, 48, 4, c))
   for (let i = 1; i < 6; i++) rect(ctx, x - 24, foot - 26 + i * 4, 48, 1, '#5d4530')
+  /* wood grain running through the planks, and nail heads on the posts */
+  rect(ctx, x - 16, foot - 24, 8, 1, 'rgba(30,20,10,0.20)'); rect(ctx, x + 4, foot - 20, 9, 1, 'rgba(30,20,10,0.20)')
+  rect(ctx, x - 10, foot - 12, 6, 1, 'rgba(30,20,10,0.20)'); rect(ctx, x + 10, foot - 16, 7, 1, 'rgba(30,20,10,0.20)')
+  rect(ctx, x - 20, foot - 8, 5, 1, 'rgba(30,20,10,0.16)'); rect(ctx, x + 14, foot - 6, 6, 1, 'rgba(30,20,10,0.16)')
+  rect(ctx, x - 23, foot - 24, 1, 1, '#2e2620'); rect(ctx, x + 22, foot - 24, 1, 1, '#2e2620')
+  rect(ctx, x - 23, foot - 8, 1, 1, '#2e2620'); rect(ctx, x + 22, foot - 8, 1, 1, '#2e2620')
   rect(ctx, x - 24, foot - 26, 3, 26, '#543e28'); rect(ctx, x + 21, foot - 26, 3, 26, '#6e5136')
   rect(ctx, x - 24, foot - 3, 48, 3, 'rgba(20,14,8,0.35)')   // contact shade
   rect(ctx, x - 20, foot - 2, 5, 2, '#6b6359'); rect(ctx, x + 14, foot - 2, 6, 2, '#776e62') // base stones
@@ -518,16 +568,20 @@ function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
   poly(ctx, [[x - 29, foot - 25], [x, foot - 42], [x + 29, foot - 25], [x + 22, foot - 21], [x, foot - 35], [x - 22, foot - 21]], '#5d4034')
   poly(ctx, [[x - 23, foot - 25], [x, foot - 38], [x + 23, foot - 25], [x + 17, foot - 22], [x, foot - 32], [x - 17, foot - 22]], '#7a4a38')
   poly(ctx, [[x - 14, foot - 29], [x, foot - 38], [x + 6, foot - 30], [x, foot - 34]], '#8a5a40')
+  /* shingle courses stepping down the roof slope */
+  rect(ctx, x - 20, foot - 31, 40, 1, 'rgba(24,16,10,0.35)'); rect(ctx, x - 13, foot - 35, 26, 1, 'rgba(24,16,10,0.35)')
   rect(ctx, x - 24, foot - 26, 48, 2, 'rgba(24,16,10,0.4)')
-  /* chimney, stone-shaded */
+  /* chimney, stone-shaded, with mortar lines across it */
   rect(ctx, x + 19, foot - 36, 5, 14, '#6e675e')
   rect(ctx, x + 19, foot - 36, 2, 14, '#7d766c'); rect(ctx, x + 18, foot - 37, 7, 2, '#5a544c')
+  rect(ctx, x + 19, foot - 30, 5, 1, '#5a544c'); rect(ctx, x + 19, foot - 24, 5, 1, '#5a544c')
   /* door: framed planks, iron hinges, a ring handle, a stone step */
   rect(ctx, x - 6, foot - 18, 12, 18, '#38291b')
   rect(ctx, x - 5, foot - 17, 10, 17, '#453325')
   rect(ctx, x - 2, foot - 17, 1, 17, '#33261a'); rect(ctx, x + 2, foot - 17, 1, 17, '#33261a')
   rect(ctx, x - 5, foot - 15, 3, 1, '#2c2c30'); rect(ctx, x - 5, foot - 6, 3, 1, '#2c2c30')
   rect(ctx, x + 3, foot - 10, 2, 2, '#8a8f96')
+  rect(ctx, x + 4, foot - 8, 1, 1, '#191411')                 // keyhole under the ring
   rect(ctx, x - 7, foot - 1, 14, 1, '#776e62')
   /* window: framed, muntin cross; warm and glowing at night */
   rect(ctx, x + 9, foot - 20, 10, 9, '#38291b')
@@ -555,23 +609,32 @@ function drawWinch(ctx: Ctx, x: number, foot: number) {
   rect(ctx, x - 8, foot - 21, 16, 6, '#8a6a48')
   for (let i = 0; i < 4; i++) { rect(ctx, x - 5 + i * 3, foot - 21, 2, 6, '#b39b6d'); rect(ctx, x - 3 + i * 3, foot - 21, 1, 6, '#8a744e') }
   rect(ctx, x - 8, foot - 21, 1, 6, '#3a3f46'); rect(ctx, x + 7, foot - 21, 1, 6, '#3a3f46')
+  rect(ctx, x - 8, foot - 21, 1, 2, '#565d66'); rect(ctx, x + 7, foot - 21, 1, 2, '#565d66') // the bands' worn top edges
   rect(ctx, x - 8, foot - 16, 16, 1, '#2e2620')
-  /* crank and hanging rope with its hook */
+  /* crank and hanging rope with its hook — the rope's twist ticked in */
   rect(ctx, x + 9, foot - 19, 1, 6, '#3a3f46'); rect(ctx, x + 9, foot - 13, 3, 1, '#5d4630')
   rect(ctx, x - 1, foot - 15, 1, 10, '#b39b6d'); rect(ctx, x - 1, foot - 5, 2, 1, '#3a3f46')
+  rect(ctx, x - 1, foot - 12, 1, 1, '#8a744e'); rect(ctx, x - 1, foot - 8, 1, 1, '#8a744e')
+  rect(ctx, x - 11, foot - 1, 5, 1, '#6b6359'); rect(ctx, x + 6, foot - 1, 5, 1, '#776e62') // stones footing the frame
   rect(ctx, x - 5, foot - 3, 10, 3, '#4c3a2a')
 }
 
 function drawPillar(ctx: Ctx, x: number, foot: number, h: number, broken: boolean) {
   ctx.fillStyle = 'rgba(10,14,10,0.24)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 11, 2.2, 0, 0, Math.PI * 2); ctx.fill()
-  /* shaft in strata bands, lit left, shaded right */
+  /* shaft in strata bands with a mortar line under each course, lit
+     left, shaded right, and a chipped notch out of the left edge */
   const bands = ['#7d7468', '#847b6e', '#6f675c']
-  for (let yy = 0; yy < h; yy += 6) rect(ctx, x - 6, foot - h + yy, 12, Math.min(6, h - yy), bands[(yy / 6) % 3])
+  for (let yy = 0; yy < h; yy += 6) {
+    rect(ctx, x - 6, foot - h + yy, 12, Math.min(6, h - yy), bands[(yy / 6) % 3])
+    if (yy + 6 <= h) rect(ctx, x - 6, foot - h + yy + 5, 12, 1, '#5f574e')
+  }
   rect(ctx, x - 6, foot - h, 2, h, '#968c7e')
   rect(ctx, x + 4, foot - h, 2, h, '#5f574e')
-  /* a crack worrying its way down */
+  rect(ctx, x - 6, foot - h + 12, 2, 2, '#5f574e')
+  /* a crack worrying its way down, with a branch splitting off it */
   rect(ctx, x + 1, foot - h + 3, 1, 5, '#4c463e'); rect(ctx, x, foot - h + 9, 1, 6, '#4c463e'); rect(ctx, x + 1, foot - h + 16, 1, 5, '#4c463e')
+  rect(ctx, x + 1, foot - h + 13, 2, 1, '#4c463e')
   /* capital and plinth */
   rect(ctx, x - 8, foot - h - 4, 16, 5, '#847b6e')
   rect(ctx, x - 8, foot - h - 4, 16, 1, '#9a9184'); rect(ctx, x - 8, foot - h, 16, 1, '#5f574e')
@@ -593,6 +656,7 @@ function drawScarf(ctx: Ctx, x: number, fy: number, t: number) {
   rect(ctx, x - 5, fy - 3, 10, 3, '#3a6ea8')
   rect(ctx, x - 5, fy - 3, 10, 1, '#5b8cc4')
   rect(ctx, x + 2, fy - 3, 3, 3, '#2c5484')
+  rect(ctx, x - 1, fy - 3, 1, 3, '#2c5484'); rect(ctx, x - 6, fy - 2, 2, 2, '#2c5484')   // a fold, and the knot it hangs from
   rect(ctx, x - 2, fy - 3, 1, 3, '#e8c77d')
   rect(ctx, x + 5, fy - 2 + wave, 3, 2, '#3a6ea8')
   rect(ctx, x + 7, fy - 1 + wave, 1, 2, '#5b8cc4'); rect(ctx, x + 5, fy + wave, 1, 1, '#2c5484')
@@ -601,11 +665,13 @@ function drawScarf(ctx: Ctx, x: number, fy: number, t: number) {
 function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = false) {
   ctx.fillStyle = 'rgba(6,8,12,0.35)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 19, 3, 0, 0, Math.PI * 2); ctx.fill()
-  /* stone surround: block courses with lit left edges */
+  /* stone surround: block courses with lit left edges and a vertical
+     joint cut through each block */
   for (let i = 0; i < 6; i++) {
     rect(ctx, x - 19, foot - 54 + i * 9, 4, 9, i % 2 ? '#3d4450' : '#454e5c')
     rect(ctx, x + 15, foot - 54 + i * 9, 4, 9, i % 2 ? '#454e5c' : '#3d4450')
     rect(ctx, x - 19, foot - 54 + i * 9, 1, 9, '#59636f')
+    rect(ctx, x - 17, foot - 54 + i * 9, 1, 9, '#333a44'); rect(ctx, x + 17, foot - 54 + i * 9, 1, 9, '#333a44')
   }
   rect(ctx, x - 19, foot - 58, 38, 5, '#4c5462'); rect(ctx, x - 19, foot - 58, 38, 1, '#68727f')
   /* the slab: banded, studded, carved — or open onto blue dark */
@@ -613,7 +679,7 @@ function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = fals
   if (!open) {
     rect(ctx, x - 15, foot - 53, 30, 2, '#59636f')
     rect(ctx, x - 13, foot - 38, 26, 2, '#2e333b'); rect(ctx, x - 13, foot - 16, 26, 2, '#2e333b')
-    for (const sx of [-11, -4, 3, 10]) { rect(ctx, x + sx, foot - 38, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 16, 1, 2, '#59636f') }
+    for (const sx of [-11, -4, 3, 10]) { rect(ctx, x + sx, foot - 38, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 16, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 38, 1, 1, '#7d8794') }
     rect(ctx, x - 6, foot - 47, 12, 6, '#39424f'); rect(ctx, x - 4, foot - 45, 8, 2, '#2e333b')
   } else {
     rect(ctx, x - 15, foot - 53, 3, 53, '#31435c')
@@ -631,24 +697,29 @@ function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = fals
   rect(ctx, x + 9, foot - 44, 2, 6, rune); rect(ctx, x + 7, foot - 41, 4, 1, rune)
   rect(ctx, x - 11, foot - 24, 2, 5, rune); rect(ctx, x - 11, foot - 21, 4, 1, rune)
   rect(ctx, x + 9, foot - 24, 2, 5, rune); rect(ctx, x + 9, foot - 24, 4, 1, rune)
+  rect(ctx, x - 1, foot - 13, 2, 3, rune); rect(ctx, x - 2, foot - 11, 4, 1, rune)   // a fifth rune, low and central
 }
 
 function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean) {
   ctx.fillStyle = 'rgba(6,8,12,0.32)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 22, 3, 0, 0, Math.PI * 2); ctx.fill()
-  /* tiered stone, each course lit on top and shaded at the front */
+  /* tiered stone, each course lit on top and shaded at the front,
+     with a mortar line cut across the base course */
   rect(ctx, x - 18, foot - 10, 36, 10, '#55555f')
   rect(ctx, x - 18, foot - 10, 36, 1, '#6d6d7a'); rect(ctx, x - 18, foot - 2, 36, 2, '#43434c')
+  rect(ctx, x - 18, foot - 6, 36, 1, '#43434c')
   rect(ctx, x - 14, foot - 15, 28, 5, '#5d5d6a'); rect(ctx, x - 14, foot - 15, 28, 1, '#757583')
   rect(ctx, x - 20, foot - 19, 40, 4, '#6d6d7a'); rect(ctx, x - 20, foot - 19, 40, 1, '#83838f')
   /* carved front panel with glyph lines */
   rect(ctx, x - 8, foot - 9, 16, 6, '#494952')
   rect(ctx, x - 6, foot - 7, 5, 1, '#7d8aa0'); rect(ctx, x + 1, foot - 7, 5, 1, '#7d8aa0')
   rect(ctx, x - 4, foot - 5, 8, 1, '#66738a')
+  rect(ctx, x - 6, foot - 3, 12, 1, '#66738a')
   rect(ctx, x + 13, foot - 6, 2, 1, '#4c7040'); rect(ctx, x - 16, foot - 4, 3, 1, '#4c7040')
   if (tablet) {
     rect(ctx, x - 4, foot - 24, 8, 5, '#8fa8c8')
     rect(ctx, x - 4, foot - 24, 8, 1, '#c8d8ee'); rect(ctx, x + 3, foot - 24, 1, 5, '#6d84a8')
+    rect(ctx, x - 4, foot - 20, 8, 1, '#6d84a8')
     rect(ctx, x - 2, foot - 22, 1, 2, '#e6eefb'); rect(ctx, x + 1, foot - 23, 1, 3, '#e6eefb')
   }
 }
@@ -740,8 +811,9 @@ export function cineCamStep(camX: number, playerX: number): number {
  * Grounded." What that means in this renderer:
  *
  *  - TIGHT FOLLOW, PLAYER ANCHORED. The camera state lerps onto the
- *    player's rendered position (a touch snappier than the cinematic
- *    follow), and the frame is then composed AROUND the player: a
+ *    player's rendered position (0.30/frame — more than double the
+ *    old 0.14, matched to the first-person camera's settle speed;
+ *    the cinematic follow stays a lazy 0.09), and the frame is then composed AROUND the player: a
  *    constant hero transform (MAIN_ZOOM about the player's stage
  *    position, re-anchored to (centre, MAIN_ANCHOR_Y)) pins the player
  *    big in the lower-centre foreground while the world scrolls past.
@@ -761,7 +833,7 @@ export function cineCamStep(camX: number, playerX: number): number {
  *    ground gradient spans it, so when the player stands at a scene
  *    boundary the backdrop simply continues — no void, no clamp seam.
  * ========================================================================= */
-export const MAIN_FOLLOW_RATE = 0.14
+export const MAIN_FOLLOW_RATE = 0.3
 export function mainCamStep(camX: number, playerX: number): number {
   return camX + (playerX - camX) * MAIN_FOLLOW_RATE
 }
@@ -809,25 +881,66 @@ export function mainProject(viewW: number, x: number, z: number, camX: number, p
  * scale, nearer the horizon — it just reads across, not down.
  * ========================================================================= */
 export const STAGE_HORIZON = 178
-export const stageFootY = (z: number): number => STAGE_HORIZON + 8 + (z + 12) * 3.55
-export const stageScale = (z: number): number => 0.60 + (z + 12) * 0.0217
-/* The pull-back (Jacob: "more zoomed out — I want to see more of the
- * world in frame"). The stage used to map 27px to a world unit, so the
- * main view showed 480/27 ≈ 17.8 world units across and the side views
- * ≈ 9.8. WORLD_PX is now 18: the main view shows ≈ 26.7 units across,
- * the side views ≈ 14.7 — half again as much world. Figure size no
- * longer follows the window down: actors and props are drawn through
- * STAGE_FIGURE, oversized against the widened window the way HD-2D
- * games draw their people, so the world can be wide AND the figures
- * readable. The cinematic follow still converges on the player's
- * screen position (playerScreenX is window math, unchanged). */
-export const WORLD_PX = 18
+export const stageFootY = (z: number): number => STAGE_HORIZON + 6 + (z + 12) * 5.0
+export const stageScale = (z: number): number => 0.55 + (z + 12) * 0.032
+/* SPACING (Jacob: "there's a lot of distance between points in the
+ * visual space but it's all squished together — I want it more spread
+ * out and open. The game should feel big."). Measured, the squish was
+ * mostly DEPTH: the old stageFootY slope was 3.55px per z-unit, so two
+ * people six units apart in depth (Mara at z=-7.2, Bramble at z=-1.2)
+ * stood ~32px apart vertically in the main view while their figures
+ * are 40-67px tall — everything stacked into one shallow band and the
+ * clearing read as one tight diorama. The fix spreads BOTH axes:
+ *  - WORLD_PX 18 → 22 (+22%): the main view's hero framing now maps
+ *    22 · MAIN_ZOOM = 33px to a world unit horizontally; the stage
+ *    shows ≈21.8 units across, the side views ≈12.
+ *  - stageFootY slope 3.55 → 5.0px per z-unit (+41%): depth points
+ *    separate vertically — that same Mara↔Bramble gap is now 45px in
+ *    the main view — and far feet still land 6px under the horizon
+ *    while near feet pass the bottom edge, so the band stays honest.
+ *  - stageScale's depth range widens (0.55 far → 1.19 near, was
+ *    0.60 → 1.03): far figures shrink more, near figures grow more,
+ *    so size itself argues distance.
+ * Bigness has a price and it is the right one: fewer landmarks share
+ * the frame. In the main view a same-depth NPC leaves the frame at
+ * ≈7.3 units east/west of the player (240px ÷ 33px) — well outside
+ * talking range (labels show under 3.2 units, and interaction
+ * auto-approaches first), so anyone you can speak to is someone you
+ * can see; the rest of the world is genuinely ELSEWHERE and scrolls
+ * in as you travel. The cinematic view shares this projection and
+ * spreads with it; the first-person view is a true pinhole
+ * projection whose spacing was already honest, and is unchanged. */
+export const WORLD_PX = 22
 export const STAGE_FIGURE = 1.6
 /** Where the player lands on screen for a given camera state. With the
  *  cinematic follow this converges to exactly viewW / 2 and stays there. */
 export function playerScreenX(viewW: number, playerX: number, camX: number): number {
   return viewW / 2 + (playerX - camX) * WORLD_PX
 }
+
+/* =========================================================================
+ * World speed (Jacob: "I still want the simulated world to move
+ * faster. The first person looking around quickly is perfect and
+ * matches the speed I want the world to move at."). Measured against
+ * the FP camera he praised: its gaze saccades ease at rate 11/s (a
+ * shift lands in ~0.2s) and its facing settles behind real movement
+ * with a ~0.13s time constant — quick, decisive motion. The world
+ * moved nothing like that: actors interpolated at 2.4 units/s (a
+ * 10-unit walk took over 4 seconds of gliding) and the main camera
+ * followed at 0.14/frame. So travel speed nearly doubles to
+ * ACTOR_SPEED, the walk cycle speeds up in proportion (same stride
+ * length per unit travelled — legs move faster because the actor
+ * does, not because the animation was sped up in place), and the
+ * main follow more than doubles to 0.30/frame, settling in ~0.25s
+ * the way the FP facing does. This is render/travel speed only:
+ * combat timing, telegraphs and the observe contract are engine
+ * semantics and are untouched. The cinematic view keeps its slow
+ * 0.09 follow and breathing drift — it is the relaxed camera by
+ * design — but its actors stride at the same ACTOR_SPEED, because
+ * the world is the same world in every window.
+ * ========================================================================= */
+export const ACTOR_SPEED = 4.6
+export const WALK_CYCLE_RATE = 30
 
 /** The quarry dog prowls: it paces a short patrol around its engine post,
  *  turning at each end. Presentation only — the engine still owns the
@@ -1090,10 +1203,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const dx = a.x - prev.x, dz = a.z - prev.z
         const dist = Math.hypot(dx, dz)
         const moving = dist > 0.004
-        const step = Math.min(dist, dt * 2.4)
+        const step = Math.min(dist, dt * ACTOR_SPEED)
         const nx = moving ? prev.x + (dx / dist) * step : a.x
         const nz = moving ? prev.z + (dz / dist) * step : a.z
-        rendered.set(a.id, { x: nx, z: nz, walk: moving ? prev.walk + dt * 16 : 0, moving })
+        rendered.set(a.id, { x: nx, z: nz, walk: moving ? prev.walk + dt * WALK_CYCLE_RATE : 0, moving })
       }
       actorsRef.current = rendered
       const playerR = rendered.get('player') ?? { x: w.player.x, z: w.player.z, walk: 0, moving: false }
@@ -1144,6 +1257,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         if (night) {
           const rnd = seeded(7)
           for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * (horizon - 16), 1, 1, 'rgba(230,225,200,0.7)')
+          /* a few bright stars among the dim field, one with a sparkle cross */
+          for (let i = 0; i < 5; i++) rect(ctx, rnd() * W, rnd() * (horizon - 30), 2, 1, 'rgba(240,236,210,0.9)')
+          const sx2 = 40 + rnd() * (W - 80), sy2 = 18 + rnd() * 40
+          rect(ctx, sx2 - 2, sy2, 5, 1, 'rgba(240,236,210,0.35)'); rect(ctx, sx2, sy2 - 2, 1, 5, 'rgba(240,236,210,0.35)')
           drawMoon(ctx, W - 82, 27, 7)
         } else if (phase === 'day') {
           rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
@@ -1154,6 +1271,8 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             const cx = ((bx + time * 2.4) % (W + 90) + W + 90) % (W + 90) - 45
             cloudPts.push([cx, cy])
             rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)')
+            rect(ctx, cx + 18, cy - 5, 9, 2, 'rgba(250,248,238,0.85)')       // a third, smaller puff
+            rect(ctx, cx + 3, cy + 3, 24, 1, 'rgba(120,140,160,0.30)')       // the cloud's shaded underside
           }
         } else {
           /* dawn/dusk: the sun sits ON the horizon now — the camera is
@@ -1252,10 +1371,13 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       }
       {
         const rnd = seeded(sceneSeed(w.scene) + 3)
-        for (let i = 0; i < 240; i++) {
+        for (let i = 0; i < 300; i++) {
           const gx = rnd() * W, gy = horizon + 5 + rnd() * (H - horizon - 8)
           /* speckle compresses with depth too: single pixels up by the
-             horizon, two-pixel flecks down by the viewer's feet */
+             horizon, two-pixel flecks down by the viewer's feet — and
+             every ninth fleck is a dirt clod, wider and darker, so the
+             ground has grain at two sizes, not one */
+          if (i % 9 === 0) { rect(ctx, gx, gy, 3, 1, pal.groundDark); continue }
           rect(ctx, gx, gy, (gy - horizon) / (H - horizon) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
@@ -1288,7 +1410,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); atScale(sx, fy, stageScale(SHACK_POS[1]), () => drawShack(ctx, sx, fy, night)) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
         for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); atScale(sx, fy, stageScale(tz), () => drawTree(ctx, sx, fy, ts, night)) } })
-        for (let i = 0; i < 8; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight) } }) }
+        for (let i = 0; i < 10; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight); rect(ctx, sx + 1, fy - 3, 1, 3, pal.groundDark); rect(ctx, sx + 4, fy - 2, 1, 2, pal.groundDark) } }) }
       }
       if (w.scene === 'quarry') {
         for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); atScale(sx, fy, stageScale(pz), () => drawPillar(ctx, sx, fy, ph, pb)) } })
@@ -1350,9 +1472,9 @@ export default function SceneView({ world, interactive = false, variant = 'main'
               if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
               else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
               else if (a.kind === 'boar') drawBoar(ctx, sx, fy, bob, !!w.combat, r.moving ? r.walk : 0)
-              else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
-              else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
-              else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
+              else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
+              else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
+              else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
             })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               /* the label rides above the figure's scaled head — figures
@@ -1673,6 +1795,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
             const bx = rnd() * (W + 60) - 30, cy = 12 + rnd() * 34
             const cx = ((bx + time * 2.2 + drift) % (W + 80) + W + 80) % (W + 80) - 40
             rect(ctx, cx, cy, 24, 3, 'rgba(250,248,238,0.8)'); rect(ctx, cx + 6, cy - 3, 13, 3, 'rgba(250,248,238,0.8)')
+            rect(ctx, cx + 3, cy + 3, 18, 1, 'rgba(120,140,160,0.30)')
           }
         } else {
           rect(ctx, W / 2 - a * 45 - 7, 66, 13, 13, '#ffb37a')
@@ -1800,8 +1923,8 @@ export function FirstPersonView({ world }: { world: GameState }) {
         if (act.kind === 'bramble') stampAt(stamp('bramble', 44, 38, c => drawBramble(c, 22, 34, bob)), act.x, act.z, act.name)
         else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
         else if (act.kind === 'boar') stampAt(stamp(`boar-${!!w.combat}`, 38, 26, c => drawBoar(c, 16, 22, 0, !!w.combat, 0)), act.x, act.z, act.name)
-        else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
-        else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
+        else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
+        else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
       }
       items.sort((m, n) => n.fwd - m.fwd).forEach(i => i.draw())
 
