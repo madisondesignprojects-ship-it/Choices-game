@@ -1,7 +1,7 @@
 import type { GameState } from './engine'
 
 const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat'
-const MODEL = 'qwen3:4b'
+const MODEL = 'qwen3.5:4b'
 
 type Interpretation = {
   command: string
@@ -37,7 +37,7 @@ function gameContext(world: GameState) {
     })),
     creatures: (world.creatures ?? []).map(creature => ({
       id: creature.id,
-      name: creature.name,
+      name: creature.id.replace(/-/g, ' '),
       health: creature.health,
     })),
     combat: world.combat ? {
@@ -60,7 +60,7 @@ function gameContext(world: GameState) {
  */
 export async function interpretWithQwen(raw: string, world: GameState): Promise<string | null> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 2200)
+  const timeout = setTimeout(() => controller.abort(), 12000)
 
   try {
     const response = await fetch(OLLAMA_CHAT_URL, {
