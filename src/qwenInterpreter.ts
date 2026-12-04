@@ -37,9 +37,14 @@ function gameContext(world: GameState) {
     })),
     creatures: (world.creatures ?? []).map(creature => ({
       id: creature.id,
-      name: creature.id.replace(/-/g, ' '),
+      name: creature.id === 'quarry-dog' ? 'feral dog' : creature.id === 'track-boar' ? 'territorial boar' : creature.id === 'road-dog' ? 'stray dog' : creature.id.replace(/-/g, ' '),
+      alive: creature.alive,
       health: creature.health,
     })),
+    knownWorldObjects: [
+      'the broken shack', 'the winch', 'the old quarry', 'the blue scarf',
+      'the strange light', 'the lower passage', 'the rune door', 'the altar',
+    ],
     combat: world.combat ? {
       active: true,
       round: world.combat.round,
