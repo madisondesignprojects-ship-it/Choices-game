@@ -264,3 +264,25 @@ to replace the non-visual-sim space." Three changes:
   half resolution. Whatever margin the unit's aspect leaves shows the
   world continuing, not flat near-black. Backdrop only: no actors, no
   props, nothing the engine would have to answer for.
+
+## Addendum — a little shorter, and the frame is the game's background
+
+Jacob, on the fill-the-grey build: "The sizing is better on the
+boxes, but I need them cut vertically by just a little more, and
+instead of the same color on the borders of the visual simulation I
+want the background color the rest of the game has." Two changes:
+
+- **The zone's share trimmed.** `.sim-zone` is `flex: 0 0 60%` of the
+  shell (was 64% for one round; 52% before that); the short-landscape
+  override is 52% (was 56%; 46% before that). A few points back to the
+  CMD panel, no more — the fit invariants are untouched: integer
+  canvas scales, one uniform unit transform to the zone's limiting
+  axis, nothing clipped, keyboard behaviour unchanged.
+- **The border is the game's background now.** `ZoneBackdrop` no
+  longer paints the scene extended. It fills the whole zone flat with
+  `GAME_BG` — `#07080d`, the exact value `body` carries in style.css,
+  the ground the rest of the UI sits on — and the `.sim-zone`
+  background is the same value, so the frame around the displays is
+  one flat app-background colour. The layer itself stays (full-zone,
+  behind the unit, input-transparent); only its visible output
+  changed. The three displays keep their full scene rendering.

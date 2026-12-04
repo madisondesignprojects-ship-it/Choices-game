@@ -26,8 +26,8 @@ import { playerWeapon } from './engine'
  * larger ones — the displays always occupy the zone, the unit never clips
  * and never spills over the panel, and no canvas is ever scaled alone.
  * Whatever margin the zone's aspect still leaves is painted by
- * ZoneBackdrop — the scene's own sky and ground, extended edge to edge —
- * so there is no dead grey space around the unit either.
+ * ZoneBackdrop in the game's own background colour (#07080d) — the
+ * margin around the displays is the app's ground, not more scene.
  */
 
 export const VIEW_W = 480
@@ -893,108 +893,50 @@ function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRe
 }
 
 /* =========================================================================
- * ZoneBackdrop — the scene, extended to the edges of the sim zone.
+ * ZoneBackdrop — the game's own background, behind the displays.
  * The display unit fills the zone on its limiting axis, but the zone's
  * aspect rarely matches the unit's exactly, so a margin can remain on
- * the other axis. That margin used to be flat near-black — dead grey
- * space that was not the simulation. This layer sits behind the unit
- * and paints the CURRENT scene's backdrop across the whole zone: the
- * same palette, the same horizon line (STAGE_HORIZON as a fraction of
- * the frame), sky and ridge silhouettes above it, ground below. The
- * unit's detailed rendering sits on top; around it, the world simply
- * continues. Backdrop only — no actors, no props, nothing the engine
- * would have to answer for — and no canvas is stretched to make it:
- * this is a separate full-zone layer painted at half resolution.
+ * the other axis. That margin is NOT more scene: this layer sits behind
+ * the unit and paints the whole zone flat in GAME_BG — #07080d, the
+ * exact background `body` carries in style.css, the ground the rest of
+ * the game sits on — so the displays read as sitting IN the app, not
+ * inside a widened strip of their own world. (One round painted the
+ * scene extended to the zone's edges here; Jacob asked for the game's
+ * background colour instead.) The layer keeps its layout role — a
+ * full-zone canvas behind the unit, sized to the zone, input-transparent
+ * — only its visible output changed: one flat fill, no palette, no
+ * horizon, nothing the engine would have to answer for.
  * ========================================================================= */
-export function ZoneBackdrop({ world }: { world: GameState }) {
+
+/** The game's background colour — the exact value `body` uses in
+ * style.css (#07080d). The .sim-zone background uses the same value,
+ * so the frame around the displays is one colour: the app's own
+ * ground. */
+export const GAME_BG = '#07080d'
+
+export function ZoneBackdrop() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const worldRef = useRef(world)
-  worldRef.current = world
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const zone = canvas.parentElement as HTMLElement | null
     const paint = () => {
-      const w = worldRef.current
       const r = (zone ?? canvas).getBoundingClientRect()
-      const W = Math.max(2, Math.round(r.width / 2)) // half-res: chunky pixels, cheap paint
+      const W = Math.max(2, Math.round(r.width / 2)) // half-res is plenty for a flat fill
       const H = Math.max(2, Math.round(r.height / 2))
       if (canvas.width !== W) canvas.width = W
       if (canvas.height !== H) canvas.height = H
       const ctx = canvas.getContext('2d')
       if (!ctx) return
-      ctx.imageSmoothingEnabled = false
-      const hour = Number(w.time.slice(0, 2)) || 0
-      const phase = DAY_PHASE(hour)
-      const pal = palette(w.scene, hour)
-      const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
-      const horizon = Math.max(2, Math.round(H * (STAGE_HORIZON / VIEW_H)))
-
-      /* sky, down to the horizon line */
-      const sky = ctx.createLinearGradient(0, 0, 0, horizon)
-      sky.addColorStop(0, pal.skyTop); sky.addColorStop(1, pal.skyLow)
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon + 1)
-      if (interior) {
-        ctx.fillStyle = '#202839'; ctx.fillRect(0, 0, W, horizon + 1)
-        const rnd = seeded(sceneSeed(w.scene) + 5)
-        ctx.fillStyle = 'rgba(120,135,165,0.10)'
-        for (let i = 0; i < 60; i++) ctx.fillRect(Math.round(rnd() * W), Math.round(rnd() * horizon), 10 + rnd() * 18, 1)
-      } else {
-        if (phase === 'night') {
-          const rnd = seeded(7)
-          ctx.fillStyle = 'rgba(230,225,200,0.7)'
-          for (let i = 0; i < 60; i++) ctx.fillRect(Math.round(rnd() * W), Math.round(rnd() * horizon * 0.8), 1, 1)
-          drawMoon(ctx, W - Math.round(W * 0.17), Math.max(6, Math.round(H * 0.1)), Math.max(3, Math.round(H * 0.028)))
-        } else if (phase === 'day') {
-          ctx.fillStyle = 'rgba(255,237,181,0.20)'
-          ctx.fillRect(W - Math.round(W * 0.19), Math.round(H * 0.05), 16, 16)
-          ctx.fillStyle = '#ffedb5'
-          ctx.fillRect(W - Math.round(W * 0.19) + 3, Math.round(H * 0.05) + 3, 10, 10)
-        }
-        /* two receding ridge lines, seeded per scene so the extension
-           is stable from frame to frame */
-        const ridge = (base: number, amp: number, c: string, seedOff: number) => {
-          const rnd = seeded(sceneSeed(w.scene) + seedOff)
-          ctx.fillStyle = c
-          ctx.beginPath()
-          ctx.moveTo(0, horizon)
-          const steps = 7
-          for (let i = 0; i <= steps; i++) {
-            const x = (W / steps) * i
-            const y = horizon - Math.round(horizon * (base + rnd() * amp))
-            ctx.lineTo(x, Math.max(2, y))
-          }
-          ctx.lineTo(W, horizon); ctx.closePath(); ctx.fill()
-        }
-        ridge(0.30, 0.42, pal.farFar, 41)
-        ridge(0.06, 0.26, pal.far, 43)
-        /* haze where the ridges meet the sky's low band */
-        const hz = ctx.createLinearGradient(0, Math.max(0, horizon - 10), 0, horizon)
-        hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.30))
-        ctx.fillStyle = hz; ctx.fillRect(0, Math.max(0, horizon - 10), W, 10)
-      }
-
-      /* ground: the stage's earth, dark at the horizon, lit below */
-      const gnd = ctx.createLinearGradient(0, horizon, 0, H)
-      gnd.addColorStop(0, pal.groundDark); gnd.addColorStop(1, pal.ground)
-      ctx.fillStyle = gnd; ctx.fillRect(0, horizon, W, Math.max(0, H - horizon))
-      const srnd = seeded(sceneSeed(w.scene) + 3)
-      ctx.globalAlpha = 0.5
-      for (let i = 0; i < 160; i++) {
-        const gx = Math.round(srnd() * W), gy = horizon + 2 + Math.round(srnd() * Math.max(1, H - horizon - 4))
-        ctx.fillStyle = srnd() > 0.5 ? pal.groundLight : pal.groundDark
-        ctx.fillRect(gx, gy, 2, 1)
-      }
-      ctx.globalAlpha = 1
-      /* the phase's darkness, so a night extension is night-dark */
-      if (pal.dark > 0) { ctx.fillStyle = `rgba(6,8,18,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
+      ctx.fillStyle = GAME_BG
+      ctx.fillRect(0, 0, W, H)
     }
     paint()
     const ro = new ResizeObserver(paint)
     if (zone) ro.observe(zone)
     return () => ro.disconnect()
-  }, [world])
+  }, [])
 
   return <canvas ref={canvasRef} className="zone-backdrop" aria-hidden="true" />
 }

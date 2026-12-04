@@ -203,7 +203,7 @@ export default function App() {
   return (
     <main className="game-shell">
       <div className="sim-zone">
-        <ZoneBackdrop world={world} />
+        <ZoneBackdrop />
         <div className="sim-unit">
           <div className="view-box fp-box">
             <span className="view-label">FIRST PERSON</span>

@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
+import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -385,7 +385,8 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
-    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 64%') // its reserved share of the shell (was 52%)
+    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 60%') // its reserved share of the shell (was 52%, then 64%, trimmed back a touch)
+    expect(css).toContain('.sim-zone { flex-basis: 52%') // short-landscape (phone) share, trimmed with it (was 46%, then 56%)
     expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
     expect(ruleBody('.game-shell')).toContain('overflow: hidden')
@@ -396,15 +397,23 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     expect(ruleBody('.sim-unit')).toContain('transform-origin: center center')
   })
 
-  it('the zone’s leftover margin is the scene extended, not grey space', () => {
-    /* ZoneBackdrop paints the current scene's sky/ridges/ground across
-       the whole zone behind the unit. It must be a full-zone,
-       input-transparent layer, and the unit must stack above it. */
+  it('the zone’s leftover margin is the game’s own background, not the scene extended', () => {
+    /* ZoneBackdrop paints the whole zone behind the unit flat in
+       GAME_BG — #07080d, the exact colour `body` carries, i.e. the
+       background the rest of the game sits on (Jacob's call: the
+       borders of the simulation are the app's ground, not more
+       scene). It must stay a full-zone, input-transparent layer, the
+       unit must stack above it, and the zone's own background is the
+       same colour, so the frame around the displays is one flat
+       ground from edge to edge. */
+    expect(GAME_BG).toBe('#07080d')
+    expect(anchoredBody('body')).toContain('background: #07080d') // GAME_BG really is the game's background
     const bd = ruleBody('.zone-backdrop')
     expect(bd).toContain('position: absolute')
     expect(bd).toContain('inset: 0')
     expect(bd).toContain('pointer-events: none')
     expect(ruleBody('.sim-unit')).toContain('position: relative')
+    expect(anchoredBody('.sim-zone')).toContain('background: #07080d')
   })
 
   it('the story text scrolls inside the panel and the input is pinned to its bottom', () => {
@@ -484,12 +493,18 @@ describe('dashboard smoke pass', () => {
 
     /* layout structure: the three views sit inside ONE .sim-unit (the
        element the fit transform scales as a whole), the zone carries a
-       full-size backdrop canvas behind the unit (the scene extended,
-       so no margin reads as dead grey space), and the story text
+       full-size backdrop canvas behind the unit painted flat in the
+       game's own background colour (the margin around the displays is
+       the app's ground, not the scene extended), and the story text
        lives in its own scroll region with the input row pinned after
        it — the panel is a region of the shell, never an overlay. */
     expect(document.querySelectorAll('.sim-unit > .view-box').length).toBe(3)
-    expect(document.querySelector('.sim-zone > canvas.zone-backdrop')).not.toBeNull()
+    const backdrop = document.querySelector<HTMLCanvasElement>('.sim-zone > canvas.zone-backdrop')
+    expect(backdrop).not.toBeNull()
+    const bdRects = rectsOf(backdrop!)
+    expect(bdRects.length).toBeGreaterThan(0)
+    expect(bdRects.every(r => r.style === GAME_BG)).toBe(true) // one flat game-background fill — no scene colours on the border
+    expect(bdRects.some(r => r.x === 0 && r.y === 0 && r.w === backdrop!.width && r.h === backdrop!.height)).toBe(true)
     const storyScroll = document.querySelector('.story-scroll')
     expect(storyScroll).not.toBeNull()
     expect(storyScroll!.querySelector('.speech')).not.toBeNull()
