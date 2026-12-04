@@ -1,4 +1,4 @@
-type MusicMode = 'title' | 'field' | 'village' | 'quarry' | 'dungeon' | 'combat'
+type MusicMode = 'title' | 'field' | 'night' | 'village' | 'quarry' | 'dungeon' | 'combat'
 type SfxName = 'ui' | 'confirm' | 'reject' | 'footstep' | 'rustle' | 'metal' | 'impact' | 'magic' | 'door' | 'pickup' | 'save' | 'dialogue' | 'danger'
 
 const NOTES: Record<string, number> = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }
@@ -143,32 +143,45 @@ class WaywardAudio {
   private sequence(mode: MusicMode) {
     if (!this.ctx || !this.musicGain) return
     const now = this.ctx.currentTime + 0.04
-    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : 0.58
+    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : mode === 'night' ? 0.72 : 0.58
     const progressions: Record<MusicMode, number[]> = {
       title: [0, 7, 3, 10, 0, 5, 3, 7],
       field: [0, 7, 3, 5, 0, 10, 3, 7],
+      night: [0, 3, 10, 5, 0, 8, 3, 10],
       village: [0, 5, 3, 7, 0, 5, 10, 7],
       quarry: [0, 3, 8, 10, 0, 3, 5, 8],
       dungeon: [0, 3, 8, 6, 0, 10, 8, 3],
       combat: [0, 3, 5, 8, 0, 3, 10, 8],
     }
-    const roots = progressions[mode]
-    const root = roots[Math.floor(this.step / 2) % roots.length]
-    const scale = mode === 'dungeon' || mode === 'quarry' || mode === 'combat' ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14]
-    const pattern = [0, 2, 4, 2, 1, 3, 4, 3]
-    const n = scale[pattern[this.step % pattern.length]]
-    const melody = (mode === 'title' ? 440 : 392) * Math.pow(2, (root + n) / 12)
-    this.chord(root, now, beat * 4, mode === 'combat' ? 1.35 : 1)
-    if (this.step % 2 === 0) this.note(melody, now + 0.04, beat * (mode === 'combat' ? 1.5 : 2.8), mode === 'combat' ? 0.026 : 0.018, 'flute')
-    if (mode === 'combat') {
-      const bass = 82.4 * Math.pow(2, root / 12)
-      this.note(bass, now, 0.24, 0.048, 'string')
-      if (this.step % 2 === 0) {
-        this.noise(now, 0.075, 0.009, 180, this.musicGain)
-        this.tone(190, now + 0.16, 0.08, 0.009, 'triangle', this.musicGain)
-      }
-    } else if (this.step % 4 === 0) {
-      this.note(164.8 * Math.pow(2, root / 12), now, beat * 3.8, 0.014, 'string')
+    const bar = Math.floor(this.step / 4)
+    const beatInBar = this.step % 4
+    const root = progressions[mode][bar % progressions[mode].length]
+    const minor = mode === 'night' || mode === 'dungeon' || mode === 'quarry' || mode === 'combat'
+    const scale = minor ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14]
+    const motif = [0, 2, 4, 2, 1, 3, 4, 3]
+    const phraseIndex = (bar * 2 + beatInBar) % motif.length
+    const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : 392) * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
+
+    // Harmonic bed and eight-note harp figure begin once per bar, not on every beat.
+    if (beatInBar === 0) this.chord(root, now, beat * 4, mode === 'combat' ? 1.35 : mode === 'night' ? 0.78 : 1)
+
+    // A clear, singable melody carries across the bar with breathing room.
+    if (beatInBar !== 3 || bar % 2 === 0) {
+      this.note(melody, now + 0.035, beat * (mode === 'combat' ? 1.25 : 1.65), mode === 'combat' ? 0.024 : mode === 'night' ? 0.014 : 0.018, 'flute')
+    }
+
+    // Bass anchors the harmony; combat gets a restrained pulse instead of a constant drum loop.
+    if (beatInBar === 0 || beatInBar === 2) {
+      const bass = (mode === 'combat' ? 82.4 : mode === 'night' ? 65.4 : 110) * Math.pow(2, root / 12)
+      this.note(bass, now, beat * (beatInBar === 0 ? 1.8 : 1.25), mode === 'combat' ? 0.044 : 0.012, 'string')
+    }
+    if (mode === 'combat' && beatInBar % 2 === 0) {
+      this.noise(now, 0.075, 0.009, 180, this.musicGain)
+      this.tone(190, now + 0.16, 0.08, 0.009, 'triangle', this.musicGain)
+    }
+    if (mode !== 'combat' && beatInBar === 2 && bar % 2 === 0) {
+      const accent = 660 * Math.pow(2, (root + 12) / 12)
+      this.note(accent, now + 0.08, beat * 1.2, mode === 'night' ? 0.004 : 0.006, 'harp')
     }
     this.ambientAccent(mode, now + 0.18)
     this.step++
@@ -217,10 +230,10 @@ class WaywardAudio {
     }
     this.setAmbient(mode)
     this.sequence(mode)
-    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : 0.58
+    const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : mode === 'night' ? 0.72 : 0.58
     this.timer = window.setInterval(() => {
       if (this.ctx && this.ctx.state === 'running') this.sequence(mode)
-    }, beat * 1000 * 4)
+    }, beat * 1000)
   }
 
   play(name: SfxName) {
@@ -297,5 +310,5 @@ export const modeForWorld = (scene: string, combat: boolean, hour: number): Musi
   if (scene === 'lower-passage' || scene === 'deep-chamber') return 'dungeon'
   if (scene === 'quarry') return 'quarry'
   if (scene === 'village') return 'village'
-  return hour >= 20 || hour < 6 ? 'field' : 'field'
+  return hour >= 20 || hour < 6 ? 'night' : 'field'
 }
