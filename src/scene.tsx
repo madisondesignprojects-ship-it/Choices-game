@@ -704,7 +704,7 @@ function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number) 
   if (cyc >= 24) return
   const p = cyc / 24
   const sx = -30 + p * (W + 60) + camOff
-  const sy = 88 + Math.sin(p * Math.PI) * 5
+  const sy = STAGE_HORIZON - 3 + Math.sin(p * Math.PI) * 2
   const lp = Math.round(Math.sin(time * 5.2) * 1)
   ctx.fillStyle = 'rgba(10,14,22,0.8)'
   ctx.fillRect(Math.round(sx - 8), Math.round(sy - 6), 15, 5)            // body
@@ -728,29 +728,43 @@ export function cineCamStep(camX: number, playerX: number): number {
 
 /* =========================================================================
  * The stage projection — a camera ON the ground, not above it.
- * The third-person views used to spread feet over ~130px of screen
- * depth, which read as an aerial tilt no matter how the sprites were
- * drawn. Now the horizon sits high in the frame, the whole world's
- * depth compresses into a shallow ground band at the bottom, and
- * position reads by x and by the y-sorted layering — Octopath-style.
- * Depth is still honest: a farther z stands higher in the band and a
- * touch smaller, nearer the horizon; it just never sprawls.
+ * The first ground-camera round (horizon at y=96, feet in a band at
+ * the very bottom) still read as an AIR view in the clearing, and the
+ * measurements said why: the ground plane filled 174 of 270 rows
+ * (64% of the frame), the farthest feet stood ~108px BELOW the
+ * horizon with nothing but empty textured dirt in between, the
+ * ground's tonal patches and speckle were one size spread evenly
+ * over that whole plane (a floor seen from above), and a person
+ * rendered ~20px tall — 7% of the frame. Sprites were already
+ * upright side elevations; the PLANE was the problem.
+ *
+ * So now the geometry is a true ground view. The horizon sits LOW
+ * in the frame (y=178): the sky and ridge backdrop own the top
+ * two-thirds, and the ground is a 92px band at the bottom. Distant
+ * feet land just under the horizon (z=-12 → 8px below it), so far
+ * figures and props stand ON the horizon line and their heads,
+ * roofs and canopies cross into the sky; near feet reach the bottom
+ * edge. And figures are drawn at STAGE_FIGURE — deliberately larger
+ * than the world window's scale (the Octopath trick): a person at
+ * the baseline is ~41-44px tall, ~16% of the frame, not a token on
+ * a floor. Depth stays honest: farther z = higher feet, smaller
+ * scale, nearer the horizon — it just reads across, not down.
  * ========================================================================= */
-export const STAGE_HORIZON = 96
-export const stageFootY = (z: number): number => STAGE_HORIZON + 126 + (z + 2) * 2.3
-export const stageScale = (z: number): number => 0.84 + (z + 12) * 0.0135
+export const STAGE_HORIZON = 178
+export const stageFootY = (z: number): number => STAGE_HORIZON + 8 + (z + 12) * 3.55
+export const stageScale = (z: number): number => 0.60 + (z + 12) * 0.0217
 /* The pull-back (Jacob: "more zoomed out — I want to see more of the
  * world in frame"). The stage used to map 27px to a world unit, so the
  * main view showed 480/27 ≈ 17.8 world units across and the side views
  * ≈ 9.8. WORLD_PX is now 18: the main view shows ≈ 26.7 units across,
- * the side views ≈ 14.7 — half again as much world — and every actor
- * and prop is drawn through STAGE_ZOOM (= 18/27), so figures get
- * proportionally smaller in frame by exactly the same factor. The
- * depth component (stageScale/stageFootY) is untouched: far things
- * still stand higher and smaller, the band stays shallow, and the
- * cinematic follow still converges on the player's screen position. */
+ * the side views ≈ 14.7 — half again as much world. Figure size no
+ * longer follows the window down: actors and props are drawn through
+ * STAGE_FIGURE, oversized against the widened window the way HD-2D
+ * games draw their people, so the world can be wide AND the figures
+ * readable. The cinematic follow still converges on the player's
+ * screen position (playerScreenX is window math, unchanged). */
 export const WORLD_PX = 18
-export const STAGE_ZOOM = WORLD_PX / 27
+export const STAGE_FIGURE = 1.6
 /** Where the player lands on screen for a given camera state. With the
  *  cinematic follow this converges to exactly viewW / 2 and stays there. */
 export function playerScreenX(viewW: number, playerX: number, camX: number): number {
@@ -979,11 +993,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
     const footY = stageFootY
     const projX = (x: number, camX: number, par: number) => W / 2 + (x - camX * par) * WORLD_PX
     /* draw fn with the depth scale applied about the figure's feet, so
-       far things stand a touch smaller toward the horizon line — and
-       the camera pull-back (STAGE_ZOOM) folded in, so figures shrink
-       by the same factor the world window widened */
+       far things stand smaller toward the horizon line — and the
+       ground-view figure size (STAGE_FIGURE) folded in, so figures
+       stand at readable size on the baseline instead of shrinking
+       with the widened world window */
     const atScale = (sx: number, fy: number, s: number, fn: () => void) => {
-      const zs = s * STAGE_ZOOM
+      const zs = s * STAGE_FIGURE
       if (Math.abs(zs - 1) < 0.01) { fn(); return }
       ctx.save(); ctx.translate(sx, fy); ctx.scale(zs, zs); ctx.translate(-sx, -fy); fn(); ctx.restore()
     }
@@ -1053,12 +1068,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       /* -- backdrop (parallax 0.25) -- */
       let cloudPts: Array<[number, number]> = []
       const grad = ctx.createLinearGradient(0, 0, 0, H)
-      grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.34, pal.skyLow); grad.addColorStop(0.36, pal.groundDark); grad.addColorStop(1, pal.groundDark)
+      grad.addColorStop(0, pal.skyTop); grad.addColorStop((horizon - 3) / H, pal.skyLow); grad.addColorStop((horizon + 3) / H, pal.groundDark); grad.addColorStop(1, pal.groundDark)
       ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
       if (!interior) {
         if (night) {
           const rnd = seeded(7)
-          for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * 78, 1, 1, 'rgba(230,225,200,0.7)')
+          for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * (horizon - 16), 1, 1, 'rgba(230,225,200,0.7)')
           drawMoon(ctx, W - 82, 27, 7)
         } else if (phase === 'day') {
           rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
@@ -1071,20 +1086,25 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)')
           }
         } else {
-          rect(ctx, phase === 'dawn' ? 60 : W - 94, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, 71, 7, 5, '#ffc79a')
+          /* dawn/dusk: the sun sits ON the horizon now — the camera is
+             down at ground level, so the day's ends happen at eye line */
+          rect(ctx, phase === 'dawn' ? 60 : W - 94, horizon - 24, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, horizon - 27, 7, 5, '#ffc79a')
         }
         const off = -camX * WORLD_PX * 0.25 + orbitSway * 11
         /* three receding ridge layers with haze between them — the distance
-           goes blue and quiet instead of stopping at one silhouette */
-        poly(ctx, [[0, horizon], [X(70) + off * 0.5, 52], [X(150) + off * 0.5, 76], [X(230) + off * 0.5, 48], [X(310) + off * 0.5, 74], [X(390) + off * 0.5, 56], [W, 66], [W, horizon]], pal.farFar)
+           goes blue and quiet instead of stopping at one silhouette.
+           Their crests are anchored to the horizon (same offsets as
+           ever): the far range rides high in the sky, the near treeline
+           straddles the horizon line itself. */
+        poly(ctx, [[0, horizon], [X(70) + off * 0.5, horizon - 44], [X(150) + off * 0.5, horizon - 20], [X(230) + off * 0.5, horizon - 48], [X(310) + off * 0.5, horizon - 22], [X(390) + off * 0.5, horizon - 40], [W, horizon - 30], [W, horizon]], pal.farFar)
         const hz = ctx.createLinearGradient(0, horizon - 22, 0, horizon)
         hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
         ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
-        poly(ctx, [[0, horizon], [X(60) + off, 66], [X(128) + off, 92], [X(196) + off, 58], [X(268) + off, 90], [X(338) + off, 64], [X(408) + off, 94], [W, 72], [W, horizon]], pal.far)
-        poly(ctx, [[0, horizon], [X(44) + off, 88], [X(110) + off, 102], [X(188) + off, 82], [X(262) + off, 104], [X(330) + off, 86], [X(404) + off, 100], [W, 88], [W, horizon]], pal.farSoft)
+        poly(ctx, [[0, horizon], [X(60) + off, horizon - 30], [X(128) + off, horizon - 4], [X(196) + off, horizon - 38], [X(268) + off, horizon - 6], [X(338) + off, horizon - 32], [X(408) + off, horizon - 2], [W, horizon - 24], [W, horizon]], pal.far)
+        poly(ctx, [[0, horizon], [X(44) + off, horizon - 8], [X(110) + off, horizon + 6], [X(188) + off, horizon - 14], [X(262) + off, horizon + 8], [X(330) + off, horizon - 10], [X(404) + off, horizon + 4], [W, horizon - 8], [W, horizon]], pal.farSoft)
         if (w.scene === 'quarry') {
-          poly(ctx, [[0, horizon], [0, 40], [X(52), 58], [X(66), horizon]], '#6b6359')
-          poly(ctx, [[W, horizon], [W, 34], [W - X(56), 54], [W - X(72), horizon]], '#655d54')
+          poly(ctx, [[0, horizon], [0, horizon - 56], [X(52), horizon - 38], [X(66), horizon]], '#6b6359')
+          poly(ctx, [[W, horizon], [W, horizon - 62], [W - X(56), horizon - 42], [W - X(72), horizon]], '#655d54')
         }
         if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 4)
         if (!night) drawRidgeSilhouette(ctx, time, W, off)
@@ -1116,15 +1136,21 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
 
-      /* -- midground ground: base, then broad tonal patches so the earth
-            reads as worn ground with light on it, not a flat fill -- */
+      /* -- midground ground: base, then tonal patches so the earth reads
+            as worn ground with light on it, not a flat fill. The patches
+            are PERSPECTIVE-scaled: a patch's size and strength grow with
+            its depth fraction down the band, so near the horizon they
+            are thin faint smears and only open out toward the viewer's
+            feet. Uniform patches spread over the whole plane was the
+            plan-view tell of the old aerial read. -- */
       rect(ctx, 0, horizon, W, H - horizon, pal.ground)
       {
         const prnd = seeded(sceneSeed(w.scene) + 7)
         for (let i = 0; i < 11; i++) {
-          const px2 = prnd() * W, py2 = horizon + 12 + prnd() * (H - horizon - 18)
-          ctx.fillStyle = hexA(prnd() > 0.5 ? pal.groundLight : pal.groundDark, 0.13)
-          ctx.beginPath(); ctx.ellipse(px2, py2, 24 + prnd() * 48, 5 + prnd() * 7, 0, 0, Math.PI * 2); ctx.fill()
+          const px2 = prnd() * W, py2 = horizon + 10 + prnd() * (H - horizon - 14)
+          const depthT = (py2 - horizon) / (H - horizon)
+          ctx.fillStyle = hexA(prnd() > 0.5 ? pal.groundLight : pal.groundDark, 0.04 + depthT * 0.10)
+          ctx.beginPath(); ctx.ellipse(px2, py2, 10 + depthT * 46, 1.5 + depthT * 6, 0, 0, Math.PI * 2); ctx.fill()
         }
         if (interior) {
           for (let gx = 0; gx < W; gx += 34) rect(ctx, gx, horizon, 1, H - horizon, 'rgba(10,12,20,0.16)')
@@ -1133,13 +1159,15 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       }
       for (const [ccx] of cloudPts) {
         ctx.fillStyle = 'rgba(20,26,20,0.07)'
-        ctx.beginPath(); ctx.ellipse(ccx + 30, 216, 54, 10, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.ellipse(ccx + 30, horizon + 34, 54, 8, 0, 0, Math.PI * 2); ctx.fill()
       }
       {
         const rnd = seeded(sceneSeed(w.scene) + 3)
         for (let i = 0; i < 240; i++) {
-          const gx = rnd() * W, gy = horizon + 6 + rnd() * (H - horizon - 10)
-          rect(ctx, gx, gy, 2, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
+          const gx = rnd() * W, gy = horizon + 5 + rnd() * (H - horizon - 8)
+          /* speckle compresses with depth too: single pixels up by the
+             horizon, two-pixel flecks down by the viewer's feet */
+          rect(ctx, gx, gy, (gy - horizon) / (H - horizon) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
           poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, horizon + 6], [X(240) - camX * WORLD_PX, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
@@ -1147,9 +1175,9 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
         if (w.scene === 'quarry') {
           ctx.fillStyle = 'rgba(30,26,22,0.20)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, horizon + 32, 120, 17, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, horizon + 32, 88, 11, 0, 0, Math.PI * 2); ctx.fill()
           /* gravel beds: grey speckle and a few two-tone stones */
           const grnd = seeded(sceneSeed(w.scene) + 31)
           for (let i = 0; i < 90; i++) {
@@ -1181,7 +1209,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * WORLD_PX * 0.74
-          const ly = 196 + Math.cos(time * 0.31 + i * 1.7) * 10 + i * 11
+          const ly = horizon + 28 + Math.cos(time * 0.31 + i * 1.7) * 8 + i * 12
           const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
           const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
           const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr)
@@ -1238,9 +1266,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
               else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
             })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
+              /* the label rides above the figure's scaled head — figures
+                 are drawn at STAGE_FIGURE now, so a fixed offset would
+                 land mid-body */
+              const topNative = a.kind === 'dog' ? 17 : a.kind === 'boar' ? 16 : a.kind === 'bramble' ? 28 : 31
+              const labelY = fy - Math.round(topNative * stageScale(az) * STAGE_FIGURE) - 3
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
-              ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 25)
-              ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, fy - 26)
+              ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, labelY + 1)
+              ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, labelY)
             }
           },
         })

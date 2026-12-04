@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
+import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -155,15 +155,26 @@ describe('creature rendering rules (playtest fix round)', () => {
 })
 
 describe('ground-level stage + first-person viewmodel (playtest round 2)', () => {
-  it('the stage projection compresses world depth into a shallow band under a high horizon', () => {
-    expect(STAGE_HORIZON).toBeLessThan(110) // horizon high in a 270px frame
-    const spread = stageFootY(8) - stageFootY(-12)
-    expect(spread).toBeGreaterThan(30) // depth still reads...
-    expect(spread).toBeLessThan(60) // ...but the band is shallow (was ~128)
-    expect(stageFootY(-12)).toBeGreaterThan(STAGE_HORIZON + 90) // feet live at the bottom
+  it('the stage is a true ground view: low horizon, feet ON the horizon, readable figures', () => {
+    /* The first ground-camera round still read as an air view in the
+       clearing, and the numbers said why: horizon at 96 put a 174px
+       ground plane (64% of the frame) under the sky, the farthest feet
+       stood ~108px below the horizon across a moat of empty dirt, and
+       a person rendered ~20px tall. These assertions pin the fix. */
+    expect(STAGE_HORIZON).toBeGreaterThan(VIEW_H * 0.6) // horizon low: sky owns the frame
+    expect(VIEW_H - STAGE_HORIZON).toBeLessThan(100) // the ground is a band, not a plane (was 174px)
+    expect(stageFootY(-12) - STAGE_HORIZON).toBeLessThanOrEqual(10) // farthest feet land ON the horizon (was ~108px below it)
+    expect(stageFootY(8)).toBeGreaterThan(VIEW_H - 20) // near feet reach the bottom edge
     expect(stageScale(-12)).toBeLessThan(stageScale(8)) // far = smaller, near = larger
-    expect(stageScale(-12)).toBeGreaterThan(0.75)
-    expect(stageScale(8)).toBeLessThan(1.2)
+    expect(stageScale(-12)).toBeGreaterThanOrEqual(0.55)
+    expect(stageScale(8)).toBeLessThan(1.1)
+    /* a person is 30px tall natively (drawPerson, foot to hood top):
+       at the baseline she must render at readable size — and a far
+       figure's head must cross the horizon into the sky, the way a
+       person stands against the distance at ground level */
+    const PERSON_NATIVE_H = 30
+    expect(PERSON_NATIVE_H * stageScale(0) * STAGE_FIGURE).toBeGreaterThanOrEqual(40) // was ~20px
+    expect(stageFootY(-7.2) - PERSON_NATIVE_H * stageScale(-7.2) * STAGE_FIGURE).toBeLessThan(STAGE_HORIZON) // Mara's head is in the sky
   })
 
   const fakeCtx = () => {
@@ -307,7 +318,10 @@ describe('camera pull-back (zoom-out round)', () => {
     expect(WORLD_PX).toBe(18) // was 27px per world unit
     expect(VIEW_W / WORLD_PX).toBeCloseTo(26.7, 1) // main diorama, was ≈17.8 units
     expect(SIDE_W / WORLD_PX).toBeCloseTo(14.7, 1) // cinematic, was ≈9.8 units
-    expect(STAGE_ZOOM).toBeCloseTo(2 / 3, 3) // figures shrink by the same factor
+    /* figures do NOT shrink with the widened window any more: they are
+       drawn at STAGE_FIGURE, oversized against the window scale — the
+       ground-view round decoupled figure size from window size */
+    expect(STAGE_FIGURE).toBe(1.6)
     // the follow point math is scale-consistent: centred stays centred
     expect(playerScreenX(480, 2, 2)).toBe(240)
     expect(playerScreenX(264, 2, 2)).toBe(132)

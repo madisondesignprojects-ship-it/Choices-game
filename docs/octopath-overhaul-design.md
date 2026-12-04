@@ -286,3 +286,40 @@ want the background color the rest of the game has." Two changes:
   one flat app-background colour. The layer itself stays (full-zone,
   behind the unit, input-transparent); only its visible output
   changed. The three displays keep their full scene rendering.
+
+## Addendum — the clearing camera is a ground view now, for real
+
+Jacob, on the shipped ground-camera round: *"In the clearing camera,
+it's still an air view. I want ground view."* He was right, and the
+measurements in `scene.tsx` said why: the horizon sat at y=96, so the
+ground plane filled 174 of 270 rows (64% of the frame); the farthest
+feet stood ~108px BELOW the horizon across a moat of empty textured
+dirt; the ground's patches and speckle were one size spread evenly
+over the whole plane — a floor seen from above; and a person rendered
+~20px tall, 7% of the frame. The sprites were already upright side
+elevations; the plane was the problem.
+
+- **The horizon dropped to y=178** (`STAGE_HORIZON`). Sky and ridges
+  own the top two-thirds; the ground is a 92px band at the bottom.
+  Ridge crests keep their old offsets from the horizon line, so the
+  far range rides in the sky and the near treeline straddles the
+  horizon itself; the dawn/dusk sun sits on the horizon; the ridge
+  silhouette walks the horizon line.
+- **Feet land ON the horizon.** `stageFootY(z) = horizon + 8 +
+  (z+12)·3.55`: the farthest ground (z=-12) stands 8px under the
+  horizon, near feet reach the bottom edge. Far figures' heads, the
+  shack's roof and the tree canopies now cross into the sky.
+- **Figures are drawn at `STAGE_FIGURE` = 1.6**, decoupled from the
+  widened world window (`WORLD_PX` stays 18): a person at the
+  baseline is ~41–44px tall (~16% of the frame, was ~20px). Depth
+  stays honest — `stageScale` runs 0.60 far → 1.03 near.
+- **Ground texture is perspective-scaled.** Tonal patches and
+  speckle shrink and fade toward the horizon instead of spreading
+  plan-view over the plane; the quarry pit shading and light pools
+  shrank into the band with it. Name labels ride above each figure's
+  scaled head.
+- The first-person view already converged feet to its horizon and
+  scaled figures by depth; it is unchanged and now agrees with the
+  diorama. Tests pin the new geometry (horizon fraction, ground-band
+  height, far-feet gap ≤10px, baseline figure height ≥40px, a far
+  figure's head above the horizon).
