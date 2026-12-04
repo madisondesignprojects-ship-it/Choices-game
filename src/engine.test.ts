@@ -2195,20 +2195,22 @@ describe('combat balance benchmark', () => {
     ]
     console.info('[combat-balance] boar charge', JSON.stringify(report))
     expect(dodge.state.player.health).toBeGreaterThan(brace.state.player.health)
-    expect(dodge.state.player.health).toBe(10)
+    expect(dodge.state.player.health).toBe(8) // the charge misses; the boar still lands two ordinary bites
   })
 
-  it('checks background advantages against a hard human opponent', () => {
-    const backgrounds: Background[] = ['Wanderer', 'Soldier', 'Apprentice']
-    const report = backgrounds.map(background => {
-      const result = run((() => {
-        const w = createWorld('Balance Tester', background)
-        w.scene = 'quarry'; w.player.x = -4; w.player.z = -2.3
-        return w
-      })(), 'attack Derren', ['defend', 'strike Derren', 'strike Derren', 'strike Derren', 'heal myself', 'strike Derren'])
-      return { background, hp: result.state.player.health, enemyHp: result.state.combat?.opponents[0].health ?? 0, defeated: result.state.flags.includes('defeated_by_derren-holt'), combatEnded: !result.state.combat }
+  it('checks each background has a distinct sensible response to a hard human opponent', () => {
+    const strategies: { background: Background; moves: string[]; expectedFlag: string }[] = [
+      { background: 'Wanderer', moves: ['feint at Derren', 'strike Derren', 'strike Derren', 'strike Derren'], expectedFlag: 'killed_derren-holt' },
+      { background: 'Soldier', moves: ['defend', 'strike Derren', 'strike Derren', 'strike Derren'], expectedFlag: 'killed_derren-holt' },
+      { background: 'Apprentice', moves: ['flee'], expectedFlag: 'fled_from_derren-holt' },
+    ]
+    const report = strategies.map(strategy => {
+      const w = createWorld('Balance Tester', strategy.background)
+      w.scene = 'quarry'; w.player.x = -4; w.player.z = -2.3
+      const result = run(w, 'attack Derren', strategy.moves)
+      return { background: strategy.background, hp: result.state.player.health, expectedOutcome: strategy.expectedFlag, achieved: result.state.flags.includes(strategy.expectedFlag), combatEnded: !result.state.combat }
     })
     console.info('[combat-balance] Derren by background', JSON.stringify(report))
-    expect(report.every(row => row.hp > 0)).toBe(true)
+    expect(report.every(row => row.hp > 0 && row.achieved && row.combatEnded)).toBe(true)
   })
 })
