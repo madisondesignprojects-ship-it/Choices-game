@@ -412,3 +412,45 @@ what I've been looking for"), asked for three things on top of it:
   anyone you can speak to is someone you can see. The cinematic
   view shares the projection and spreads with it; the first-person
   pinhole projection was already honest and is unchanged.
+
+## Textbox stretch, FP distance calibration, and a first enemy (round notes)
+
+- **The textbox stretches out.** Jacob: "make the textbox at the
+  bottom stretch out so we don't have to scroll." The CMD panel's
+  760px width cap is gone — it spans the full shell width like the
+  sim zone — and the sim zone gives back height for it: 60% → 54%
+  of the shell (short-landscape phones 52% → 48%). The sim stays
+  the bigger half; the story region gains roughly half again as
+  many visible lines on desktop (about 11 → 14 at 1080p, and 2.5×
+  the width) before scrolling is ever needed. Input and meta stay
+  pinned; kb-open behaviour and the no-overlap invariants are
+  untouched.
+- **First person now agrees with the middle about distance.**
+  Jacob: "the house on my first person screen looks wayyyyy
+  further than the middle." Measured from the player's start, the
+  shack stood 92.5px tall in the main view and 24.8px in FP (27%),
+  its feet 85.5px below the main horizon against 30.8px in FP:
+  FP's depth law was a true pinhole falloff (2.7 / fwd) while the
+  main view's stage law barely shrinks with distance. FP's depth
+  law is now CALIBRATED to the main view: `fpScale` =
+  45 / (fwd + 17) tracks `mainFigureScale` within ±4% from 2 to
+  14 units, and `fpGroundY` = horizon + 500 / (fwd + 1.4) tracks
+  the main view's feet position within ±20% from 3 to 12 units.
+  The lens (focal 100, ≈106°), the horizon, the gaze and the
+  viewmodel are untouched — only how big things are and where
+  their feet land changed. Regression tests pin the agreement
+  across the range, not at one tuned point.
+- **A first enemy, a little way down the road.** Jacob: "put an
+  enemy at almost the very beginning of the game, just a little
+  forward down the road — don't change any battle mechanics." A
+  second feral dog — the stray dog (`road-dog`) — now ranges the
+  Eastbound Track at (2.2, -3.4): ~13 paces from where the player
+  steps onto the road, well before the boar's ground. It is pure
+  placement through the creature data tables (`CREATURE_META`,
+  `OPPONENT_STATS` — the dog's own 8 HP / 2 damage, the generic
+  beast decision function, the dog's lunge range): no new moves,
+  no stat changes, no combat changes. Old saves gain it through
+  the same merge-by-id migration the boar used; it prowls, flees
+  at the dog threshold, and stays dead exactly like the quarry
+  dog, and it renders in all three views through the existing
+  dog path in `collectActors`.

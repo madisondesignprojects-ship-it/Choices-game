@@ -77,13 +77,15 @@ html.kb-open .story-panel { margin-top: 6px; }
 .sim-zone {
   /* The simulation's share of the shell. It was 52% originally, then
      64% when Jacob asked for a bigger sim; he then asked for the
-     boxes cut vertically "by just a little more," so it is 60% now —
-     the sim is still the bigger half of the game, and the CMD panel
-     keeps the rest: a scrolling story region plus its pinned input,
-     which is all the panel ever needed. The zone's own background is
-     the game's background (#07080d, the body colour): the frame
-     around the displays is the app's ground, never scene paint. */
-  flex: 0 0 60%;
+     boxes cut vertically "by just a little more" (60%), and then for
+     the textbox to stretch out so the story stops needing to scroll
+     — so the sim gives back six more points and sits at 54%: still
+     the bigger half of the game, still dominant, and the CMD panel
+     below gets the height (and, now, the full width) to show the
+     story in. The zone's own background is the game's background
+     (#07080d, the body colour): the frame around the displays is
+     the app's ground, never scene paint. */
+  flex: 0 0 54%;
   position: relative;
   display: flex;
   /* The three views pack as one centered unit (.sim-unit, each view-box
@@ -184,7 +186,13 @@ html.kb-open .story-panel { margin-top: 6px; }
    pinned to its bottom, always visible. */
 .story-panel {
   position: relative;
-  margin: 12px auto; width: min(760px, calc(100% - 28px));
+  /* Full available width (Jacob: "make the textbox stretch out so
+     we don't have to scroll") — the old min(760px, …) cap kept a
+     readable measure on wide screens but wasted half a desktop;
+     the panel now spans the shell like the sim zone does, and with
+     the sim trimmed to 54% the story region shows roughly half
+     again as many lines before scrolling is ever needed. */
+  margin: 12px auto; width: calc(100% - 28px);
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
   background: #0c0c0c;
@@ -349,11 +357,11 @@ html.kb-open .story-panel { margin-top: 6px; }
 }
 @media (max-height: 560px) {
   /* Short landscape screens (phones) keep the same bargain at a
-     smaller height: the sim still gets the bigger share (52% — it was
-     46%, then 56%, trimmed back a touch alongside the main share),
-     and the panel — strip, scrolling story, pinned input — fits in
-     what remains. */
-  .sim-zone { flex-basis: 52%; padding: 2px 2px 0; }
+     smaller height: the sim still gets the bigger share (48% — it was
+     46%, then 56%, then 52%, trimmed again alongside the main share
+     when the textbox stretched out), and the panel — strip, story,
+     pinned input — fits in what remains. */
+  .sim-zone { flex-basis: 48%; padding: 2px 2px 0; }
   .story-panel { margin: 8px auto; padding: 10px 14px 8px; }
   .story-panel .speech { font-size: 15px; }
   .top-strip { padding: 6px 12px; margin-top: 6px; }

@@ -120,6 +120,7 @@ const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
  ...s.npcs.map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,...npc.role.split(" "),npc.id.replace(/-/g," "),...npc.name.split(" "),...(npc.id==="old-bramble"?["bush"]:[])],x:npc.x,z:npc.z})),
  ...(s.scene==="quarry"&&(s.creatures??[]).some(creature=>creature.id==="quarry-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"quarry-dog",name:"the feral dog",aliases:["dog","feral dog","hound","mutt","beast","animal"],x:3.4,z:-5.2}]:[]),
  ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="track-boar"&&creature.alive&&creature.fledDay!==s.day)?[{id:"track-boar",name:"the territorial boar",aliases:["boar","territorial boar","tusker","pig","sow","beast","animal"],x:5.5,z:-6}]:[]),
+ ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="road-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"road-dog",name:"the stray dog",aliases:["dog","stray dog","feral dog","hound","mutt","beast","animal"],x:2.2,z:-3.4}]:[]),
  {id:"shack",name:"the shack",aliases:["shack","door","house"],x:-4.1,z:-1.8},
  {id:"quarry",name:"the old quarry",aliases:["quarry","stone pit"],x:0,z:-9},
  {id:"winch",name:"the winch",aliases:["winch","gear","mechanism"],x:-2.8,z:-2.5},
@@ -243,7 +244,7 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
 /** Examinable scenery and the scenes it actually exists in. Examining
  * something that belongs to another scene gets a truthful "not here"
@@ -303,16 +304,20 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/attack|stab|slash|strike|fight|swing|hit|punch|kick|lunge/.test(t)){
   if(s.scene==="quarry"&&/dog|hound|beast|mutt/.test(t)&&creatureOf(s,"quarry-dog")&&!creatureOf(s,"quarry-dog")!.alive)return reject(s,creatureMeta("quarry-dog")!.deadText);
   if(s.scene==="road"&&/boar|tusker/.test(t)&&creatureOf(s,"track-boar")&&!creatureOf(s,"track-boar")!.alive)return reject(s,creatureMeta("track-boar")!.deadText);
+  if(s.scene==="road"&&/dog|hound|beast|mutt/.test(t)&&creatureOf(s,"road-dog")&&!creatureOf(s,"road-dog")!.alive)return reject(s,creatureMeta("road-dog")!.deadText);
   if(s.scene==="quarry"&&/dog|hound|mutt/.test(t)&&creatureOf(s,"quarry-dog")?.alive&&creatureOf(s,"quarry-dog")!.fledDay===s.day)return reject(s,"The feral dog fled into the dark after your last fight and is keeping well away. It is still out there, hurt — but you will not corner it again today.");
   if(s.scene==="road"&&/boar|tusker/.test(t)&&creatureOf(s,"track-boar")?.alive&&creatureOf(s,"track-boar")!.fledDay===s.day)return reject(s,"The territorial boar crashed off into the pines after your last fight and is keeping well away. It is still out there, hurt — but you will not corner it again today.");
+  if(s.scene==="road"&&/dog|hound|mutt/.test(t)&&creatureOf(s,"road-dog")?.alive&&creatureOf(s,"road-dog")!.fledDay===s.day)return reject(s,"The stray dog slunk off into the pines after your last fight and is keeping well away. It is still out there, hurt — but you will not corner it again today.");
   const targetId=intent.entityId==="quarry-dog"?"quarry-dog"
    :intent.entityId==="track-boar"?"track-boar"
+   :intent.entityId==="road-dog"?"road-dog"
    :intent.entityId&&s.npcs.some(npc=>npc.id===intent.entityId)?intent.entityId
    :s.scene==="quarry"&&/keeper|guard|quarryman/.test(t)?"derren-holt"
    :(s.scene==="clearing"||s.scene==="road")&&/traveler|woman|stranger/.test(t)?"mara-venn"
    :null;
   if(targetId==="quarry-dog")return startCombat(s,"quarry-dog","player","You set yourself against the feral dog stalking the quarry pit. This is a fight now.",true);
   if(targetId==="track-boar")return startCombat(s,"track-boar","player","You set yourself against the territorial boar holding the eastbound track. This is a fight now.",true);
+  if(targetId==="road-dog")return startCombat(s,"road-dog","player","You set yourself against the stray dog ranging the eastbound track. This is a fight now.",true);
   if(targetId){
    const npc=s.npcs.find(person=>person.id===targetId)!;
    if(!(NPC_SCENES[npc.id]??[]).includes(s.scene))return reject(s,npc.id==="derren-holt"?"That target is at the Old Quarry, beyond the pine ridge. Travel there first (try \"travel to the quarry\") before attacking it.":`${npc.name} is not here to fight.`);
@@ -340,10 +345,12 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(registeredTarget&&registeredTarget.id==="quarry-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"quarry-dog","opponent","You are already within the feral dog's reach — it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar"&&distance<=BOAR_TERRITORY_RANGE)return startCombat(s,"track-boar","opponent","You are already inside the territorial boar's ground — it wheels on you, snorting.")
+  if(registeredTarget&&registeredTarget.id==="road-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"road-dog","opponent","You are already within the stray dog's reach — it lunges, all teeth and scrabbling claws.")
   if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
   movePlayerToward(s,target.x,target.z,0.55)
   if(registeredTarget&&registeredTarget.id==="quarry-dog")return startCombat(s,"quarry-dog","opponent","You close in on the feral dog — and it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar")return startCombat(s,"track-boar","opponent","You close in on the territorial boar — it wheels on you, snorting, and drops its head.")
+  if(registeredTarget&&registeredTarget.id==="road-dog")return startCombat(s,"road-dog","opponent","You close in on the stray dog — and it lunges, all teeth and scrabbling claws.")
   const arrival=`You make your way to ${target.name}, keeping your attention on the surroundings.`
   if(registeredTarget&&["mara-venn","derren-holt","old-bramble"].includes(registeredTarget.id)){
    const clause=input.split(/\s+and\s+/i).slice(1).find(part=>/talk|speak|ask|say|greet|hello|hail|question|tell|chat|call/.test(part.toLowerCase()))
@@ -844,6 +851,12 @@ const COMBAT_STRIDE = 2.6
 const DOG_LUNGE_RANGE = 1.6
 const DOG_HOME = { x: 3.4, z: -5.2 }
 const BOAR_HOME = { x: 5.5, z: -6 }
+/** The stray dog's ground: a little way down the eastbound track from
+ *  where the player steps onto it (the road begins at (0, -2), so the
+ *  dog ranges ~2.6 units — about 13 paces — into the game, well
+ *  before the boar's ground further east). Placement only: it is a
+ *  second feral dog, with the dog's existing stats and behaviour. */
+const ROAD_DOG_HOME = { x: 2.2, z: -3.4 }
 const BOAR_TERRITORY_RANGE = 2.4
 const BOAR_CHARGE_DAMAGE = 4
 const OPPONENT_STATS: Record<string, { maxHealth: number; damage: number }> = {
@@ -852,6 +865,7 @@ const OPPONENT_STATS: Record<string, { maxHealth: number; damage: number }> = {
   'old-bramble': { maxHealth: 6, damage: 1 },
   'quarry-dog': { maxHealth: 8, damage: 2 },
   'track-boar': { maxHealth: 12, damage: 2 },
+  'road-dog': { maxHealth: 8, damage: 2 },
 }
 /** Everything the combat system needs to know about a creature lives
  * here, so a second (or third) beast is data, not new branches: where
@@ -874,6 +888,13 @@ const CREATURE_META: Record<string, {
     killJournal: 'You killed the territorial boar that held the eastbound track. The track is safer for it, and quieter.',
     killClosing: 'The territorial boar is dead. The track feels different already — wider, and less watched.',
     deadText: 'The territorial boar is dead — you killed it. The track stays quiet.',
+  },
+  'road-dog': {
+    name: 'The stray dog', scene: 'road', home: ROAD_DOG_HOME,
+    killFlag: 'road_dog_dead', fledFlag: 'road_dog_fled',
+    killJournal: 'You killed the stray dog that ranged the eastbound track. The track is quieter for it.',
+    killClosing: 'The stray dog is dead. The track feels different already — quieter, and less watched.',
+    deadText: 'The stray dog is dead — you killed it. The track stays quiet.',
   },
 }
 const creatureMeta = (id: string) => CREATURE_META[id]
@@ -1280,7 +1301,7 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
     : /mara|traveler|woman/.test(t) ? 'mara-venn'
     : /bramble|\bbush\b/.test(t) ? 'old-bramble'
     : /boar|tusker/.test(t) ? 'track-boar'
-    : /dog|hound|mutt/.test(t) ? 'quarry-dog' : null
+    : /dog|hound|mutt/.test(t) ? (s.scene === 'road' ? 'road-dog' : 'quarry-dog') : null
   if (namedOpponentId && namedOpponentId !== opp.id && /attack|strike|stab|slash|\bhit\b|punch|kick|swing|lunge|throw|toss|hurl|fling|shove|push|tackle/.test(t)) {
     return combatReject(`Your fight is with ${midName(opp)} — one opponent at a time. ${opp.name} is the one in front of you.`)
   }

@@ -1173,7 +1173,7 @@ describe('strategic turn-based combat', () => {
     expect(revived.combat?.opponents[0].health).toBe(8)
     const legacy = migrateWorldState({ player: { name: 'Ada', background: 'Soldier' } })
     expect(legacy.combat).toBeNull()
-    expect(legacy.creatures).toEqual([{ id: 'quarry-dog', health: 8, alive: true }, { id: 'track-boar', health: 12, alive: true }])
+    expect(legacy.creatures).toEqual([{ id: 'quarry-dog', health: 8, alive: true }, { id: 'track-boar', health: 12, alive: true }, { id: 'road-dog', health: 8, alive: true }])
   })
 
   it('refuses invented reality in combat: unheld blade, non-weapon throw, absent target', () => {
@@ -1736,6 +1736,50 @@ describe('battle testing round: new features', () => {
       expect(killed.state.creatures.find(c => c.id === 'track-boar')?.alive).toBe(false)
       expect(killed.state.flags).toContain('track_boar_dead')
       expect(resolveScenario('attack the boar', killed.state).message).toMatch(/boar is dead/)
+    })
+  })
+
+  describe('the stray dog on the track (the first enemy — placement only)', () => {
+    it('a new game places it on the road at full health', () => {
+      const world = createWorld('Rowan', 'Wanderer')
+      expect(world.creatures.find(c => c.id === 'road-dog')).toEqual({ id: 'road-dog', health: 8, alive: true })
+    })
+
+    it('an old save gains it through migration, wounds elsewhere untouched', () => {
+      const saved = JSON.parse(JSON.stringify(createWorld('Rowan', 'Wanderer'))) as ReturnType<typeof createWorld>
+      saved.creatures = saved.creatures.filter(c => c.id !== 'road-dog')
+      saved.creatures.find(c => c.id === 'track-boar')!.health = 5
+      const migrated = migrateWorldState(saved)
+      expect(migrated.creatures.find(c => c.id === 'road-dog')).toEqual({ id: 'road-dog', health: 8, alive: true })
+      expect(migrated.creatures.find(c => c.id === 'track-boar')?.health).toBe(5)
+    })
+
+    it('approaching it from the road entrance starts the existing dog fight — it lunges', () => {
+      const world = place(roadWorld(), 0, -2) // where the player steps onto the Eastbound Track
+      const entry = resolveScenario('approach the dog', world)
+      expect(entry.state.combat?.opponents[0].id).toBe('road-dog')
+      expect(entry.state.combat?.opponents[0].name).toBe('The stray dog')
+      expect(entry.state.combat?.opponents[0].health).toBe(8) // the feral dog's existing stats, unchanged
+      expect(entry.state.combat?.aggressor).toBe('opponent')
+    })
+
+    it('a wounded stray dog flees at the dog threshold and keeps away for the day', () => {
+      const world = place(roadWorld(), 2.2, -2.5)
+      world.creatures.find(c => c.id === 'road-dog')!.health = 4
+      const fled = resolveScenario('attack the dog', world) // opening strike -> 1 HP -> bolts, like the quarry dog
+      expect(fled.state.combat).toBeNull()
+      expect(fled.state.flags).toContain('road_dog_fled')
+      expect(resolveScenario('attack the dog', fled.state).accepted).toBe(false)
+    })
+
+    it('a killed stray dog stays dead, with the road_dog_dead flag', () => {
+      const world = place(roadWorld(), 2.2, -2.5)
+      world.creatures.find(c => c.id === 'road-dog')!.health = 3
+      const killed = resolveScenario('attack the dog', world) // opening strike kills outright
+      expect(killed.state.combat).toBeNull()
+      expect(killed.state.creatures.find(c => c.id === 'road-dog')?.alive).toBe(false)
+      expect(killed.state.flags).toContain('road_dog_dead')
+      expect(resolveScenario('attack the dog', killed.state).message).toMatch(/stray dog is dead/)
     })
   })
 

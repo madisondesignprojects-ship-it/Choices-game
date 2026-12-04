@@ -162,6 +162,7 @@ const WINCH_POS: [number, number] = [-2.8, -2.5]
 const SCARF_POS: [number, number] = [1.4, -3.5]
 const DOG_POS: [number, number] = [3.4, -5.2]
 const BOAR_POS: [number, number] = [5.5, -6]
+export const ROAD_DOG_POS: [number, number] = [2.2, -3.4]
 const DOOR_POS: [number, number] = [0, -10]
 const ALTAR_POS: [number, number] = [0, -5]
 
@@ -852,9 +853,13 @@ export function mainProject(viewW: number, x: number, z: number, camX: number, p
   return {
     sx: viewW / 2 + (x - camX) * WORLD_PX * MAIN_ZOOM,
     fy: MAIN_ANCHOR_Y + (stageFootY(z) - stageFootY(playerZ)) * MAIN_ZOOM,
-    figureScale: stageScale(z) * STAGE_FIGURE * MAIN_ZOOM,
+    figureScale: mainFigureScale(z),
   }
 }
+/** The main view's total draw scale for a figure standing at depth z —
+ *  the reference truth every other view's distances are judged
+ *  against (see the FP calibration below). */
+export const mainFigureScale = (z: number): number => stageScale(z) * STAGE_FIGURE * MAIN_ZOOM
 
 /* =========================================================================
  * The stage projection — a camera ON the ground, not above it.
@@ -989,6 +994,15 @@ export function collectActors(w: GameState): Actor[] {
   if (w.scene === 'road' && boar) {
     if (boar.alive && boar.fledDay !== w.day) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: true })
     else if (!boar.alive) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: false, dead: true })
+  }
+  /* The stray dog: a second feral dog, ranging the eastbound track a
+     little way down from the clearing — the game's first enemy. It
+     renders exactly like the quarry dog (same kind, so the prowl and
+     the corpse come free in every view). */
+  const roadDog = (w.creatures ?? []).find(c => c.id === 'road-dog')
+  if (w.scene === 'road' && roadDog) {
+    if (roadDog.alive && roadDog.fledDay !== w.day) actors.push({ id: 'road-dog', kind: 'dog', x: ROAD_DOG_POS[0], z: ROAD_DOG_POS[1], name: 'Stray dog', alive: true })
+    else if (!roadDog.alive) actors.push({ id: 'road-dog', kind: 'dog', x: ROAD_DOG_POS[0], z: ROAD_DOG_POS[1], name: 'Stray dog', alive: false, dead: true })
   }
   if (w.combat) for (const opp of w.combat.opponents) {
     if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? (opp.id === 'track-boar' ? 'boar' : 'dog') : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
@@ -1694,12 +1708,40 @@ export function drawViewmodel(ctx: Ctx, W: number, H: number, kind: 'blade' | 'b
 /* The FP lens. The projection's focal length sets the field of view:
  * at 132px the 264-wide view spanned exactly 90°. Jacob asked for a
  * wider look, so the focal is now 100px — a ≈106° horizontal field —
- * broad enough to catch more of what's ahead at the edges, while the
- * depth scale (2.7 / fwd) is deliberately UNCHANGED: things ahead keep
- * their honest sizes and distances, only the peripheral reach grows.
- * No fisheye: it is the same pinhole projection with a shorter lens. */
+ * broad enough to catch more of what's ahead at the edges.
+ * No fisheye: it is the same pinhole projection with a shorter lens.
+ *
+ * THE DEPTH LAW IS CALIBRATED TO THE MAIN VIEW (Jacob: "the house on
+ * my first person screen looks wayyyyy further than the middle").
+ * Measured, he was right, and it was not close: FP shrank things by
+ * a true pinhole falloff (2.7 / fwd) while the centre view's stage
+ * law (mainFigureScale) barely shrinks with distance at all — size
+ * there encodes scene depth. From the player's start, the shack
+ * (4.8 units ahead) stood 92.5px tall in the middle view and 24.8px
+ * in FP — 27% — and its feet sat 85.5px below the main view's
+ * on-screen horizon against 30.8px in FP. Both cues said "much
+ * farther away" in first person, and the gap widened with distance
+ * (15% of the main view's size at 12 units).
+ *
+ * So FP's depth law is no longer a pinhole's: fpScale is a
+ * reciprocal-with-offset fitted to mainFigureScale for an object
+ * that many units ahead of the player's start (z = 3), and it
+ * tracks the centre view within ±4% from 2 to 14 units out.
+ * fpGroundY is fitted the same way to the main view's feet position
+ * (stageFootY through the hero transform), within ±20% from 3 to
+ * 12 units, exact at the shack's distance. The bearing math — and
+ * with it the fast look-around and gaze feel Jacob praised — is
+ * untouched: only how BIG things are and where their feet land
+ * changed. The regression tests pin the agreement. */
 export const FP_FOCAL = 100
 export const fpHalfFov = (): number => Math.atan((SIDE_W / 2) / FP_FOCAL)
+export const FP_HORIZON = 116
+/** FP draw scale for a thing `fwd` units ahead — calibrated to the
+ *  main view (see above): 45 / (fwd + 17), safety-clamped. */
+export const fpScale = (fwd: number): number => Math.min(3.4, Math.max(0.1, 45 / (fwd + 17)))
+/** FP ground line (the y of a thing's feet) `fwd` units ahead —
+ *  calibrated to the main view the same way. */
+export const fpGroundY = (fwd: number): number => FP_HORIZON + 500 / (fwd + 1.4)
 
 export function FirstPersonView({ world }: { world: GameState }) {
   const W = SIDE_W, H = SIDE_H
@@ -1723,7 +1765,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
     ctx.imageSmoothingEnabled = false
     let raf = 0
     let disposed = false
-    const horizon = 116
+    const horizon = FP_HORIZON
 
     const draw = (t: number) => {
       const w = worldRef.current
@@ -1770,8 +1812,8 @@ export function FirstPersonView({ world }: { world: GameState }) {
         return {
           fwd,
           sx: W / 2 + (right / fwd) * FP_FOCAL,
-          groundY: horizon + 148 / fwd,
-          scale: Math.min(3.4, Math.max(0.1, 2.7 / fwd)),
+          groundY: fpGroundY(fwd),
+          scale: fpScale(fwd),
         }
       }
 
@@ -1836,7 +1878,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
       rect(ctx, 0, horizon, W, H - horizon, pal.ground)
       ctx.fillStyle = pal.groundDark
       for (const d of [14, 9, 6, 4, 2.8, 2, 1.4, 1]) {
-        const y = horizon + 148 / d
+        const y = fpGroundY(d)
         ctx.globalAlpha = 0.25; ctx.fillRect(0, Math.round(y), W, 1); ctx.globalAlpha = 1
       }
       {

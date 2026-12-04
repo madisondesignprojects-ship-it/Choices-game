@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { ACTOR_SPEED, cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
+import { ACTOR_SPEED, cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -256,6 +256,34 @@ describe('creature rendering rules (playtest fix round)', () => {
     expect(boar!.dead).toBe(true)
   })
 
+  it('the stray dog stands on the track a little way down from the clearing (the first enemy)', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    const dog = collectActors(world).find(a => a.id === 'road-dog')
+    expect(dog).toBeDefined()
+    expect(dog!.kind).toBe('dog') // renders — and prowls — exactly like the quarry dog, in every view
+    expect(dog!.x).toBe(ROAD_DOG_POS[0])
+    expect(dog!.z).toBe(ROAD_DOG_POS[1])
+    /* ~13 paces from where the player steps onto the road at (0, -2):
+       met in the first minutes, visible before it is on top of you —
+       and on its own ground, well short of the boar's further east. */
+    const pacesFromEntry = Math.hypot(dog!.x - 0, dog!.z - (-2)) * 5
+    expect(pacesFromEntry).toBeGreaterThan(10)
+    expect(pacesFromEntry).toBeLessThan(20)
+    expect(Math.hypot(dog!.x - 5.5, dog!.z - (-6))).toBeGreaterThan(4)
+  })
+
+  it('a dead stray dog is collected as a corpse on the track; one that fled today is gone', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.creatures.find(c => c.id === 'road-dog')!.alive = false
+    expect(collectActors(world).find(a => a.id === 'road-dog')!.dead).toBe(true)
+    const world2 = createWorld('Rowan', 'Wanderer')
+    world2.scene = 'road'
+    world2.creatures.find(c => c.id === 'road-dog')!.fledDay = world2.day
+    expect(collectActors(world2).some(a => a.id === 'road-dog')).toBe(false)
+  })
+
   it('the moon is rasterised as a disc of varying row widths, not a square', () => {
     const rows: Array<{ style: string; x: number; y: number; w: number; h: number }> = []
     const ctx = {
@@ -411,11 +439,15 @@ describe('mobile interaction layer (iPhone fix round)', () => {
        get the rotate prompt; every landscape iPad (≥1024px) and the
        1024px-wide portrait iPad Pro run the unmodified desktop rules. */
     expect(css).toContain('@media (orientation: portrait) and (max-width: 1015px)')
-    /* The story panel keeps its desktop readable measure at any width.
-       (Matched at line start: the kb-open override shares the name.) */
+    /* The story panel spans the full available width at any size —
+       Jacob asked for the textbox to stretch out so the story stops
+       needing to scroll, so the old 760px readable-measure cap is
+       gone. (Matched at line start: the kb-open override shares the
+       name.) */
     const panelAt = css.search(/(^|\n)\.story-panel \{/)
     expect(panelAt).toBeGreaterThanOrEqual(0)
-    expect(css.slice(panelAt, panelAt + 420)).toContain('min(760px')
+    expect(css.slice(panelAt, panelAt + 700)).toContain('width: calc(100% - 28px)')
+    expect(css.slice(panelAt, panelAt + 700)).not.toContain('width: min(')
     /* The touch layer keys on ANY coarse pointer, so an iPad with a
        trackpad attached still counts as a touch device. */
     expect(css).toContain('@media (any-pointer: coarse)')
@@ -445,11 +477,54 @@ describe('camera pull-back (zoom-out round)', () => {
     expect(playerScreenX(264, 2, 2)).toBe(132)
   })
 
-  it('the first-person lens widened to ≈106° while the depth scale stayed honest', () => {
+  it('the first-person lens widened to ≈106°', () => {
     expect(FP_FOCAL).toBe(100) // was 132 (≈90°)
     const halfDeg = (fpHalfFov() * 180) / Math.PI
     expect(halfDeg).toBeGreaterThan(50)
     expect(halfDeg).toBeLessThan(56)
+  })
+})
+
+describe('cross-view distance agreement (FP calibrated to the main view)', () => {
+  /* Jacob: "the house on my first person screen looks wayyyyy
+     further than the middle." Measured before the fix, from the
+     player's start: the shack stood 92.5px tall in the main view
+     and 24.8px in FP (27% of the size), and its feet sat 85.5px
+     below the main view's horizon against 30.8px in FP — both cues
+     read "much farther" in first person. FP's depth law (2.7 / fwd,
+     a true pinhole falloff) was replaced by one fitted to the main
+     view's figure scale; these tests pin the AGREEMENT across a
+     range of distances, not one tuned point. */
+  const PLAYER_START_Z = 3 // createWorld spawn: (0, 3) in the clearing
+
+  it('FP object size tracks the main view within ±10% from 2 to 14 units', () => {
+    for (const d of [2, 3, 4.8, 6, 8, 10, 12, 14]) {
+      const ratio = fpScale(d) / mainFigureScale(PLAYER_START_Z - d)
+      expect(ratio, `size at ${d} units`).toBeGreaterThan(0.9)
+      expect(ratio, `size at ${d} units`).toBeLessThan(1.1)
+    }
+  })
+
+  it('the shack from the start reads the same distance in both views', () => {
+    /* the shack stands at z=-1.8 — 4.8 units ahead of the spawn */
+    const ratio = fpScale(4.8) / mainFigureScale(-1.8)
+    expect(ratio).toBeGreaterThan(0.95)
+    expect(ratio).toBeLessThan(1.05)
+  })
+
+  it('FP feet land where the main view puts them, within ±30% from 3 to 12 units', () => {
+    for (const d of [3, 4.8, 6, 8, 10, 12]) {
+      const fpBelow = fpGroundY(d) - FP_HORIZON
+      const mainBelow = (stageFootY(PLAYER_START_Z - d) - STAGE_HORIZON) * MAIN_ZOOM
+      const ratio = fpBelow / mainBelow
+      expect(ratio, `feet at ${d} units`).toBeGreaterThan(0.7)
+      expect(ratio, `feet at ${d} units`).toBeLessThan(1.3)
+    }
+  })
+
+  it('the calibration left the lens and horizon — the gaze geometry — untouched', () => {
+    expect(FP_FOCAL).toBe(100)
+    expect(FP_HORIZON).toBe(116)
   })
 })
 
@@ -517,8 +592,8 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
-    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 60%') // its reserved share of the shell (was 52%, then 64%, trimmed back a touch)
-    expect(css).toContain('.sim-zone { flex-basis: 52%') // short-landscape (phone) share, trimmed with it (was 46%, then 56%)
+    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 54%') // its reserved share of the shell (was 52%, 64%, 60% — trimmed again so the textbox can stretch)
+    expect(css).toContain('.sim-zone { flex-basis: 48%') // short-landscape (phone) share, trimmed with it (was 46%, 56%, 52%)
     expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
     expect(ruleBody('.game-shell')).toContain('overflow: hidden')
