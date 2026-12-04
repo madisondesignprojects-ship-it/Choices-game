@@ -20,10 +20,14 @@ import { playerWeapon } from './engine'
  * Every canvas has a fixed internal resolution and is displayed at the
  * largest INTEGER scale that fits its box, letterboxed. Pixels are never
  * stretched — fractional/non-uniform scaling was the old build's distortion
- * bug and it does not come back. On a screen too small for even scale 1,
- * the canvases stay at scale 1 and the whole three-view unit is shrunk
- * uniformly, like one image, until all three displays are fully visible
- * (see fitUnit) — the unit never clips and never spills over the panel.
+ * bug and it does not come back. The three-view unit is then scaled as ONE
+ * image by a single uniform transform (see fitUnit): it shrinks when even
+ * scale 1 cannot fit a small screen, and it GROWS to fill the sim zone on
+ * larger ones — the displays always occupy the zone, the unit never clips
+ * and never spills over the panel, and no canvas is ever scaled alone.
+ * Whatever margin the zone's aspect still leaves is painted by
+ * ZoneBackdrop — the scene's own sky and ground, extended edge to edge —
+ * so there is no dead grey space around the unit either.
  */
 
 export const VIEW_W = 480
@@ -814,26 +818,40 @@ type RenderActor = { x: number; z: number; walk: number; moving: boolean }
  * with two 2px seams — 1012px wide, 270px tall at scale 1. */
 export const UNIT_W = SIDE_W + VIEW_W + SIDE_W
 
-/** Fit the three-view unit into the sim zone. Canvases are only ever
- * displayed at INTEGER scales (the anti-distortion rule) — but on a
- * screen too small for even scale 1 (a landscape phone is ~180px of
- * zone height and often <1012px of usable width, especially inside an
- * in-app browser whose visible width is less than innerWidth claims),
- * flooring the scale at 1 made the unit OVERFLOW the zone: the scene
- * spilled down behind the story panel and the left display slid off
- * the screen edge. So when scale 1 does not fit, the canvases stay at
- * scale 1 and the whole unit is shrunk as ONE image-like unit
- * (a uniform transform on .sim-unit) until every display is fully
- * visible. The unit fits, or the unit shrinks — it never clips and
- * never spills. */
-export function fitUnit(zoneW: number, zoneH: number): { scale: number; shrink: number } {
+/** Fit the three-view unit into the sim zone, and make it FILL the zone.
+ * Canvases are only ever displayed at INTEGER scales (the
+ * anti-distortion rule) — but on a screen too small for even scale 1
+ * (a landscape phone is ~180px of zone height and often <1012px of
+ * usable width, especially inside an in-app browser whose visible
+ * width is less than innerWidth claims), flooring the scale at 1 made
+ * the unit OVERFLOW the zone: the scene spilled down behind the story
+ * panel and the left display slid off the screen edge. And on a large
+ * screen the integer scale left the unit floating in dead margin —
+ * grey space that was not the simulation.
+ *
+ * So the fit is two steps, one truth. First the largest integer canvas
+ * scale that fits. Then ONE uniform transform on the whole .sim-unit
+ * (`unit`): below 1 it shrinks the unit, as one image, until every
+ * display is fully visible; above 1 it grows the unit until it touches
+ * the zone on its limiting axis — full width, or full height, whichever
+ * the aspect reaches first — so the displays occupy the zone instead
+ * of sitting in it. The canvases themselves are never scaled
+ * fractionally or individually; the unit scales, or the unit fits —
+ * it never clips and never spills. */
+export function fitUnit(zoneW: number, zoneH: number): { scale: number; unit: number } {
   const availW = zoneW - 4 // the zone's horizontal padding
   const availH = zoneH - 2 // the zone's top padding
-  if (!(availW > 0) || !(availH > 0)) return { scale: 1, shrink: 1 }
+  if (!(availW > 0) || !(availH > 0)) return { scale: 1, unit: 1 }
   const s = Math.floor(Math.min((availW - 4) / UNIT_W, availH / VIEW_H))
-  if (s >= 1) return { scale: s, shrink: 1 }
+  if (s >= 1) {
+    /* Grow the whole unit to the zone's limiting axis. (On this branch
+       both ratios are ≥ 1 by construction — s only fits if the room
+       for it exists — the max() is belt and braces.) */
+    const grow = Math.min(availW / (UNIT_W * s + 4), availH / (VIEW_H * s))
+    return { scale: s, unit: Math.max(1, grow) }
+  }
   const shrink = Math.min(availW / (UNIT_W + 4), availH / VIEW_H)
-  return { scale: 1, shrink: Math.min(1, Math.max(0.05, shrink)) }
+  return { scale: 1, unit: Math.min(1, Math.max(0.05, shrink)) }
 }
 
 /** Integer-scale a canvas inside its wrapper — the anti-distortion rule.
@@ -842,7 +860,8 @@ export function fitUnit(zoneW: number, zoneH: number): { scale: number; shrink: 
  * space lands in the outer margins, evenly, instead of opening black
  * gaps between the displays — the views sit edge to edge with only the
  * 2px seams between them. All three hooks measure the same zone and run
- * the same fitUnit math, so they agree on one scale and one shrink. */
+ * the same fitUnit math, so they agree on one scale and one unit
+ * transform (shrink on small screens, growth to fill on large ones). */
 function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number) {
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current
@@ -858,7 +877,7 @@ function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRe
         scale = fitted.scale
         box.style.width = `${W * scale}px`
         box.style.height = `${H * scale}px`
-        if (unit) unit.style.transform = fitted.shrink < 1 ? `scale(${fitted.shrink})` : ''
+        if (unit) unit.style.transform = fitted.unit !== 1 ? `scale(${fitted.unit})` : ''
       } else {
         const r = wrap.getBoundingClientRect()
         scale = Math.max(1, Math.floor(Math.min(r.width / W, r.height / H)))
@@ -871,6 +890,113 @@ function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRe
     ro.observe(zone ?? wrap)
     return () => ro.disconnect()
   }, [wrapRef, canvasRef, W, H])
+}
+
+/* =========================================================================
+ * ZoneBackdrop — the scene, extended to the edges of the sim zone.
+ * The display unit fills the zone on its limiting axis, but the zone's
+ * aspect rarely matches the unit's exactly, so a margin can remain on
+ * the other axis. That margin used to be flat near-black — dead grey
+ * space that was not the simulation. This layer sits behind the unit
+ * and paints the CURRENT scene's backdrop across the whole zone: the
+ * same palette, the same horizon line (STAGE_HORIZON as a fraction of
+ * the frame), sky and ridge silhouettes above it, ground below. The
+ * unit's detailed rendering sits on top; around it, the world simply
+ * continues. Backdrop only — no actors, no props, nothing the engine
+ * would have to answer for — and no canvas is stretched to make it:
+ * this is a separate full-zone layer painted at half resolution.
+ * ========================================================================= */
+export function ZoneBackdrop({ world }: { world: GameState }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const worldRef = useRef(world)
+  worldRef.current = world
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const zone = canvas.parentElement as HTMLElement | null
+    const paint = () => {
+      const w = worldRef.current
+      const r = (zone ?? canvas).getBoundingClientRect()
+      const W = Math.max(2, Math.round(r.width / 2)) // half-res: chunky pixels, cheap paint
+      const H = Math.max(2, Math.round(r.height / 2))
+      if (canvas.width !== W) canvas.width = W
+      if (canvas.height !== H) canvas.height = H
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.imageSmoothingEnabled = false
+      const hour = Number(w.time.slice(0, 2)) || 0
+      const phase = DAY_PHASE(hour)
+      const pal = palette(w.scene, hour)
+      const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
+      const horizon = Math.max(2, Math.round(H * (STAGE_HORIZON / VIEW_H)))
+
+      /* sky, down to the horizon line */
+      const sky = ctx.createLinearGradient(0, 0, 0, horizon)
+      sky.addColorStop(0, pal.skyTop); sky.addColorStop(1, pal.skyLow)
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, horizon + 1)
+      if (interior) {
+        ctx.fillStyle = '#202839'; ctx.fillRect(0, 0, W, horizon + 1)
+        const rnd = seeded(sceneSeed(w.scene) + 5)
+        ctx.fillStyle = 'rgba(120,135,165,0.10)'
+        for (let i = 0; i < 60; i++) ctx.fillRect(Math.round(rnd() * W), Math.round(rnd() * horizon), 10 + rnd() * 18, 1)
+      } else {
+        if (phase === 'night') {
+          const rnd = seeded(7)
+          ctx.fillStyle = 'rgba(230,225,200,0.7)'
+          for (let i = 0; i < 60; i++) ctx.fillRect(Math.round(rnd() * W), Math.round(rnd() * horizon * 0.8), 1, 1)
+          drawMoon(ctx, W - Math.round(W * 0.17), Math.max(6, Math.round(H * 0.1)), Math.max(3, Math.round(H * 0.028)))
+        } else if (phase === 'day') {
+          ctx.fillStyle = 'rgba(255,237,181,0.20)'
+          ctx.fillRect(W - Math.round(W * 0.19), Math.round(H * 0.05), 16, 16)
+          ctx.fillStyle = '#ffedb5'
+          ctx.fillRect(W - Math.round(W * 0.19) + 3, Math.round(H * 0.05) + 3, 10, 10)
+        }
+        /* two receding ridge lines, seeded per scene so the extension
+           is stable from frame to frame */
+        const ridge = (base: number, amp: number, c: string, seedOff: number) => {
+          const rnd = seeded(sceneSeed(w.scene) + seedOff)
+          ctx.fillStyle = c
+          ctx.beginPath()
+          ctx.moveTo(0, horizon)
+          const steps = 7
+          for (let i = 0; i <= steps; i++) {
+            const x = (W / steps) * i
+            const y = horizon - Math.round(horizon * (base + rnd() * amp))
+            ctx.lineTo(x, Math.max(2, y))
+          }
+          ctx.lineTo(W, horizon); ctx.closePath(); ctx.fill()
+        }
+        ridge(0.30, 0.42, pal.farFar, 41)
+        ridge(0.06, 0.26, pal.far, 43)
+        /* haze where the ridges meet the sky's low band */
+        const hz = ctx.createLinearGradient(0, Math.max(0, horizon - 10), 0, horizon)
+        hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.30))
+        ctx.fillStyle = hz; ctx.fillRect(0, Math.max(0, horizon - 10), W, 10)
+      }
+
+      /* ground: the stage's earth, dark at the horizon, lit below */
+      const gnd = ctx.createLinearGradient(0, horizon, 0, H)
+      gnd.addColorStop(0, pal.groundDark); gnd.addColorStop(1, pal.ground)
+      ctx.fillStyle = gnd; ctx.fillRect(0, horizon, W, Math.max(0, H - horizon))
+      const srnd = seeded(sceneSeed(w.scene) + 3)
+      ctx.globalAlpha = 0.5
+      for (let i = 0; i < 160; i++) {
+        const gx = Math.round(srnd() * W), gy = horizon + 2 + Math.round(srnd() * Math.max(1, H - horizon - 4))
+        ctx.fillStyle = srnd() > 0.5 ? pal.groundLight : pal.groundDark
+        ctx.fillRect(gx, gy, 2, 1)
+      }
+      ctx.globalAlpha = 1
+      /* the phase's darkness, so a night extension is night-dark */
+      if (pal.dark > 0) { ctx.fillStyle = `rgba(6,8,18,${pal.dark})`; ctx.fillRect(0, 0, W, H) }
+    }
+    paint()
+    const ro = new ResizeObserver(paint)
+    if (zone) ro.observe(zone)
+    return () => ro.disconnect()
+  }, [world])
+
+  return <canvas ref={canvasRef} className="zone-backdrop" aria-hidden="true" />
 }
 
 /* =========================================================================

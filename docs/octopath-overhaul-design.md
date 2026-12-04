@@ -236,3 +236,31 @@ tones, not a generic shape with a character's name on it. Performance
 is unchanged in shape: figures are a few dozen rects each, first-person
 stamps are prerendered once and cached, and nothing per-frame redraws
 art that could have been baked.
+
+## Addendum — the sim fills its space (fill-the-grey round)
+
+Jacob: "fill up the grey space and make the visual sim a little bigger
+to replace the non-visual-sim space." Three changes:
+
+- **The zone's share grew.** `.sim-zone` is now `flex: 0 0 64%` of the
+  shell (was 52%); the short-landscape override (max-height 560px,
+  i.e. phones) is 56% (was 46%). The CMD panel keeps the rest — its
+  story region scrolls and its input stays pinned, which is all the
+  room it ever needed.
+- **fitUnit grows as well as shrinks.** The fit is still: largest
+  integer canvas scale that fits, then ONE uniform transform on the
+  whole `.sim-unit`. That transform used to only shrink (small
+  screens). It now also grows the unit to the zone's limiting axis —
+  full width or full height — so on any screen with room to spare the
+  displays occupy the zone instead of floating in margin. Canvases are
+  still never scaled individually or fractionally. `fitUnit` returns
+  `{ scale, unit }` (the old `shrink` field is the same transform,
+  generalised).
+- **The leftover margin is the scene, extended.** A new full-zone
+  backdrop layer (`ZoneBackdrop` in scene.tsx, `.zone-backdrop` in
+  CSS) sits behind the unit and paints the current scene's backdrop
+  across the whole zone — same palette, same horizon fraction
+  (STAGE_HORIZON / VIEW_H), sky, ridge silhouettes and ground — at
+  half resolution. Whatever margin the unit's aspect leaves shows the
+  world continuing, not flat near-black. Backdrop only: no actors, no
+  props, nothing the engine would have to answer for.

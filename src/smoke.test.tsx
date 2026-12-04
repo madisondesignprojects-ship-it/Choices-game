@@ -321,23 +321,47 @@ describe('camera pull-back (zoom-out round)', () => {
   })
 })
 
-describe('sim-unit fit: the unit fits, shrinks as one image, or never spills (textbox fix)', () => {
-  it('fitUnit picks integer scales when they fit and a unit shrink when they cannot', () => {
-    expect(fitUnit(2560, 748)).toEqual({ scale: 2, shrink: 1 }) // desktop: scale 2
-    expect(fitUnit(1016, 272)).toEqual({ scale: 1, shrink: 1 }) // exactly scale-1 sized
-    const phone = fitUnit(700, 182) // landscape phone in an in-app browser
+describe('sim-unit fit: the unit fills the zone, shrinks as one image, or never spills', () => {
+  it('fitUnit picks integer scales, then grows the unit to fill — or shrinks it when it cannot fit', () => {
+    /* Desktop: integer scale 2 fits, then the unit grows to the zone's
+       limiting axis (width here) instead of floating in dead margin. */
+    const desk = fitUnit(2560, 748)
+    expect(desk.scale).toBe(2)
+    expect(desk.unit).toBeCloseTo(1.265, 2)
+    /* Exactly scale-1 sized: no transform at all. */
+    expect(fitUnit(1016, 272)).toEqual({ scale: 1, unit: 1 })
+    /* A wide-but-short zone: growth is limited by height. */
+    const squat = fitUnit(3000, 400)
+    expect(squat.scale).toBe(1)
+    expect(squat.unit).toBeCloseTo(398 / 270, 3)
+    /* Landscape phone in an in-app browser: even scale 1 cannot fit. */
+    const phone = fitUnit(700, 182)
     expect(phone.scale).toBe(1) // canvases stay at integer scale 1...
-    expect(phone.shrink).toBeLessThan(1) // ...the UNIT shrinks instead of clipping
-    expect(fitUnit(0, 0)).toEqual({ scale: 1, shrink: 1 }) // degenerate rects are safe
+    expect(phone.unit).toBeLessThan(1) // ...the UNIT shrinks instead of clipping
+    expect(fitUnit(0, 0)).toEqual({ scale: 1, unit: 1 }) // degenerate rects are safe
   })
 
   it('the displayed unit never exceeds the zone, at any viewport size', () => {
-    for (const [zw, zh] of [[1920, 561], [1180, 320], [1016, 272], [844, 187], [700, 182], [660, 170]] as const) {
-      const { scale, shrink } = fitUnit(zw, zh)
-      const dispW = (UNIT_W * scale + 4) * shrink
-      const dispH = VIEW_H * scale * shrink
+    for (const [zw, zh] of [[2560, 748], [3000, 400], [1920, 561], [1180, 320], [1016, 272], [844, 187], [700, 182], [660, 170]] as const) {
+      const { scale, unit } = fitUnit(zw, zh)
+      const dispW = (UNIT_W * scale + 4) * unit
+      const dispH = VIEW_H * scale * unit
       expect(dispW, `width at ${zw}x${zh}`).toBeLessThanOrEqual(zw - 4 + 0.01)
       expect(dispH, `height at ${zw}x${zh}`).toBeLessThanOrEqual(zh - 2 + 0.01)
+    }
+  })
+
+  it('on screens with room to spare, the unit touches the zone on its limiting axis', () => {
+    /* "Fill the grey space": when the zone is bigger than the unit,
+       the displayed unit must reach the zone edge on at least one
+       axis — full width or full height — not sit in the middle of
+       leftover margin. */
+    for (const [zw, zh] of [[2560, 748], [3000, 400], [1920, 561], [1180, 320], [1600, 900]] as const) {
+      const { scale, unit } = fitUnit(zw, zh)
+      expect(unit, `growth at ${zw}x${zh}`).toBeGreaterThan(1)
+      const fillW = ((UNIT_W * scale + 4) * unit) / (zw - 4)
+      const fillH = (VIEW_H * scale * unit) / (zh - 2)
+      expect(Math.max(fillW, fillH), `fill at ${zw}x${zh}`).toBeCloseTo(1, 2)
     }
   })
 })
@@ -361,14 +385,26 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
-    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 52%') // its reserved share of the shell
+    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 64%') // its reserved share of the shell (was 52%)
+    expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
     expect(ruleBody('.game-shell')).toContain('overflow: hidden')
   })
 
-  it('the three views live inside one .sim-unit that the fit transform shrinks as a whole', () => {
+  it('the three views live inside one .sim-unit that the fit transform scales as a whole', () => {
     expect(ruleBody('.sim-unit')).toContain('display: flex')
     expect(ruleBody('.sim-unit')).toContain('transform-origin: center center')
+  })
+
+  it('the zone’s leftover margin is the scene extended, not grey space', () => {
+    /* ZoneBackdrop paints the current scene's sky/ridges/ground across
+       the whole zone behind the unit. It must be a full-zone,
+       input-transparent layer, and the unit must stack above it. */
+    const bd = ruleBody('.zone-backdrop')
+    expect(bd).toContain('position: absolute')
+    expect(bd).toContain('inset: 0')
+    expect(bd).toContain('pointer-events: none')
+    expect(ruleBody('.sim-unit')).toContain('position: relative')
   })
 
   it('the story text scrolls inside the panel and the input is pinned to its bottom', () => {
@@ -442,15 +478,18 @@ describe('dashboard smoke pass', () => {
     await act(async () => { buttonByText('NEW GAME')!.click() })
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
 
-    const canvases = [...document.querySelectorAll<HTMLCanvasElement>('.sim-zone canvas')]
+    const canvases = [...document.querySelectorAll<HTMLCanvasElement>('.sim-unit canvas')]
     expect(canvases.map(c => c.width)).toEqual([264, 480, 264])
     const [, mainCanvas, cineCanvas] = canvases
 
     /* layout structure: the three views sit inside ONE .sim-unit (the
-       element the fit transform shrinks as a whole), and the story text
+       element the fit transform scales as a whole), the zone carries a
+       full-size backdrop canvas behind the unit (the scene extended,
+       so no margin reads as dead grey space), and the story text
        lives in its own scroll region with the input row pinned after
        it — the panel is a region of the shell, never an overlay. */
     expect(document.querySelectorAll('.sim-unit > .view-box').length).toBe(3)
+    expect(document.querySelector('.sim-zone > canvas.zone-backdrop')).not.toBeNull()
     const storyScroll = document.querySelector('.story-scroll')
     expect(storyScroll).not.toBeNull()
     expect(storyScroll!.querySelector('.speech')).not.toBeNull()

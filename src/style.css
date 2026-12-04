@@ -49,11 +49,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 }
 
 /* ---------- game stage: dashboard layout ----------
-   Top half: the simulation zone — three viewports side by side
-   (first person / main diorama / cinematic), deliberately wide and
-   letterboxed. The three sit edge-to-edge with hairline (2px) seams on
-   a shared near-black ground, so the zone reads as ONE wide display
-   with faint divides, not three framed boxes. Bottom half: status
+   Top share (64% of the shell): the simulation zone — three viewports
+   side by side (first person / main diorama / cinematic), deliberately
+   wide. The three sit edge-to-edge with hairline (2px) seams, so the
+   zone reads as ONE wide display with faint divides, not three framed
+   boxes, and the unit is scaled as one image to FILL the zone (see
+   fitUnit) over a backdrop layer that extends the scene's sky and
+   ground to the zone's edges — no dead grey margins. Below it: status
    strip + story panel. Every canvas keeps its fixed internal
    resolution at an integer display scale. */
 .game-shell {
@@ -72,7 +74,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 html.kb-open .sim-zone { display: none; }
 html.kb-open .story-panel { margin-top: 6px; }
 .sim-zone {
-  flex: 0 0 52%;
+  /* The simulation's share of the shell. It used to be 52%, which left
+     nearly half the screen to the dashboard and let the unit float in
+     dead margin; it is 64% now — the sim is the bigger half of the
+     game, and the CMD panel keeps the rest: a scrolling story region
+     plus its pinned input, which is all the panel ever needed. */
+  flex: 0 0 64%;
+  position: relative;
   display: flex;
   /* The three views pack as one centered unit (.sim-unit, each view-box
      sized to its canvas by useIntegerFit): only the 2px seams sit
@@ -91,11 +99,27 @@ html.kb-open .story-panel { margin-top: 6px; }
 .sim-unit {
   display: flex; gap: 2px;
   flex: 0 0 auto;
-  /* When even integer scale 1 is too big for the zone (a landscape
-     phone), useIntegerFit shrinks the whole unit with this transform —
-     the three displays scale down together, like one image, fully
-     visible, instead of one display clipping off the screen edge. */
+  position: relative; /* stacks above the .zone-backdrop layer */
+  /* fitUnit drives ONE transform on this element: below 1 it shrinks
+     the whole unit (a landscape phone, where even integer scale 1 is
+     too big) so the three displays scale down together, like one
+     image, fully visible instead of one clipping off the screen edge;
+     above 1 it grows the unit to fill the zone on larger screens, so
+     the displays occupy the space instead of floating in margin. */
   transform-origin: center center;
+}
+/* The scene, extended: a full-zone backdrop layer painted by the
+   renderer (ZoneBackdrop in scene.tsx) with the current scene's sky,
+   ridge lines and ground, at the same horizon fraction as the stage.
+   Whatever margin the unit's aspect leaves in the zone shows THIS —
+   the world continuing — not flat grey dead space. It is decoration
+   behind the unit: it takes no input, ever. */
+.zone-backdrop {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 .view-box {
   position: relative;
@@ -318,7 +342,11 @@ html.kb-open .story-panel { margin-top: 6px; }
   .rotate-prompt small { color: var(--ink-dim); letter-spacing: 1px; }
 }
 @media (max-height: 560px) {
-  .sim-zone { flex-basis: 46%; padding: 2px 2px 0; }
+  /* Short landscape screens (phones) keep the same bargain at a
+     smaller height: the sim still gets the bigger share (56%, up from
+     the 46% this rule used to carve out), and the panel — strip,
+     scrolling story, pinned input — fits in what remains. */
+  .sim-zone { flex-basis: 56%; padding: 2px 2px 0; }
   .story-panel { margin: 8px auto; padding: 10px 14px 8px; }
   .story-panel .speech { font-size: 15px; }
   .top-strip { padding: 6px 12px; margin-top: 6px; }

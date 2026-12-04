@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState } from './engine'
-import SceneView, { CharacterModel, FirstPersonView, sceneName } from './scene'
+import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAudioEnabled, setAudioMode, setAudioVolume } from './audio'
 
 const SAVE_KEY = 'wayward-world-save-v4'
@@ -203,6 +203,7 @@ export default function App() {
   return (
     <main className="game-shell">
       <div className="sim-zone">
+        <ZoneBackdrop world={world} />
         <div className="sim-unit">
           <div className="view-box fp-box">
             <span className="view-label">FIRST PERSON</span>
