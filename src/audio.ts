@@ -15,6 +15,9 @@ class WaywardAudio {
   private step = 0
   private enabled = true
   private volume = 0.72
+  private musicEnabled = true
+  private sfxEnabled = true
+  private ambientEnabled = true
   private ambient: AudioBufferSourceNode | null = null
   private ambientFilter: BiquadFilterNode | null = null
   private ambientEnvelope: GainNode | null = null
@@ -30,9 +33,9 @@ class WaywardAudio {
       this.musicGain = this.ctx.createGain()
       this.sfxGain = this.ctx.createGain()
       this.ambientGain = this.ctx.createGain()
-      this.musicGain.gain.value = 0.28
-      this.sfxGain.gain.value = 0.58
-      this.ambientGain.gain.value = 0.075
+      this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0
+      this.sfxGain.gain.value = this.sfxEnabled ? 0.58 : 0
+      this.ambientGain.gain.value = this.ambientEnabled ? 0.075 : 0
       this.musicGain.connect(this.master)
       this.sfxGain.connect(this.master)
       this.ambientGain.connect(this.master)
@@ -46,6 +49,21 @@ class WaywardAudio {
   setEnabled(enabled: boolean) {
     this.enabled = enabled
     if (this.ensure() && this.master && this.ctx) this.master.gain.setTargetAtTime(enabled ? this.volume : 0, this.ctx.currentTime, 0.12)
+  }
+
+  setMusicEnabled(enabled: boolean) {
+    this.musicEnabled = enabled
+    if (this.ensure() && this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(enabled && this.mode ? 0.3 : 0, this.ctx.currentTime, 0.18)
+  }
+
+  setSfxEnabled(enabled: boolean) {
+    this.sfxEnabled = enabled
+    if (this.ensure() && this.sfxGain && this.ctx) this.sfxGain.gain.setTargetAtTime(enabled ? 0.58 : 0, this.ctx.currentTime, 0.08)
+  }
+
+  setAmbientEnabled(enabled: boolean) {
+    this.ambientEnabled = enabled
+    if (this.ensure() && this.ambientGain && this.ctx) this.ambientGain.gain.setTargetAtTime(enabled ? 0.075 : 0, this.ctx.currentTime, 0.2)
   }
 
   setVolume(volume: number) {
@@ -220,7 +238,7 @@ class WaywardAudio {
     this.timer = null
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime)
-      this.musicGain.gain.setTargetAtTime(mode ? 0.3 : 0, this.ctx.currentTime, 0.9)
+      this.musicGain.gain.setTargetAtTime(mode && this.musicEnabled ? 0.3 : 0, this.ctx.currentTime, 0.9)
     }
     if (!mode) {
       if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
@@ -303,6 +321,9 @@ class WaywardAudio {
 const audio = new WaywardAudio()
 export const setAudioEnabled = (enabled: boolean) => audio.setEnabled(enabled)
 export const setAudioVolume = (volume: number) => audio.setVolume(volume)
+export const setMusicEnabled = (enabled: boolean) => audio.setMusicEnabled(enabled)
+export const setSfxEnabled = (enabled: boolean) => audio.setSfxEnabled(enabled)
+export const setAmbientEnabled = (enabled: boolean) => audio.setAmbientEnabled(enabled)
 export const setAudioMode = (mode: MusicMode | null) => audio.setMode(mode)
 export const playSfx = (name: SfxName) => audio.play(name)
 export const modeForWorld = (scene: string, combat: boolean, hour: number): MusicMode => {
