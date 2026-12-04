@@ -39,4 +39,4 @@ The game is designed for desktop play. Use WASD or the arrow keys to move. Inter
 
 GitHub Actions runs the test/type-check/build pipeline on pushes to `main`, and publishes the production build to GitHub Pages.
 
-See [DEVELOPMENT.md](./DEVELOPMENT.md) for working agreements and [ROADMAP.md](./ROADMAP.md) for the current development sequence.
+See [DEVELOPMENT.md](./DEVELOPMENT.md) for working agreements, [ROADMAP.md](./ROADMAP.md) for the current development sequence, and [the local Qwen setup guide](./docs/qwen-local-setup.md) to enable AI-assisted command interpretation.
