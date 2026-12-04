@@ -732,10 +732,22 @@ export function cineCamStep(camX: number, playerX: number): number {
 export const STAGE_HORIZON = 96
 export const stageFootY = (z: number): number => STAGE_HORIZON + 126 + (z + 2) * 2.3
 export const stageScale = (z: number): number => 0.84 + (z + 12) * 0.0135
+/* The pull-back (Jacob: "more zoomed out — I want to see more of the
+ * world in frame"). The stage used to map 27px to a world unit, so the
+ * main view showed 480/27 ≈ 17.8 world units across and the side views
+ * ≈ 9.8. WORLD_PX is now 18: the main view shows ≈ 26.7 units across,
+ * the side views ≈ 14.7 — half again as much world — and every actor
+ * and prop is drawn through STAGE_ZOOM (= 18/27), so figures get
+ * proportionally smaller in frame by exactly the same factor. The
+ * depth component (stageScale/stageFootY) is untouched: far things
+ * still stand higher and smaller, the band stays shallow, and the
+ * cinematic follow still converges on the player's screen position. */
+export const WORLD_PX = 18
+export const STAGE_ZOOM = WORLD_PX / 27
 /** Where the player lands on screen for a given camera state. With the
  *  cinematic follow this converges to exactly viewW / 2 and stays there. */
 export function playerScreenX(viewW: number, playerX: number, camX: number): number {
-  return viewW / 2 + (playerX - camX) * 27
+  return viewW / 2 + (playerX - camX) * WORLD_PX
 }
 
 /** The quarry dog prowls: it paces a short patrol around its engine post,
@@ -867,12 +879,15 @@ export default function SceneView({ world, interactive = false, variant = 'main'
     /* projection for this instance's internal resolution — the ground-
        level stage: feet live in the shallow band under a high horizon */
     const footY = stageFootY
-    const projX = (x: number, camX: number, par: number) => W / 2 + (x - camX * par) * 27
+    const projX = (x: number, camX: number, par: number) => W / 2 + (x - camX * par) * WORLD_PX
     /* draw fn with the depth scale applied about the figure's feet, so
-       far things stand a touch smaller toward the horizon line */
+       far things stand a touch smaller toward the horizon line — and
+       the camera pull-back (STAGE_ZOOM) folded in, so figures shrink
+       by the same factor the world window widened */
     const atScale = (sx: number, fy: number, s: number, fn: () => void) => {
-      if (Math.abs(s - 1) < 0.01) { fn(); return }
-      ctx.save(); ctx.translate(sx, fy); ctx.scale(s, s); ctx.translate(-sx, -fy); fn(); ctx.restore()
+      const zs = s * STAGE_ZOOM
+      if (Math.abs(zs - 1) < 0.01) { fn(); return }
+      ctx.save(); ctx.translate(sx, fy); ctx.scale(zs, zs); ctx.translate(-sx, -fy); fn(); ctx.restore()
     }
     const X = (v: number) => v * (W / VIEW_W) // backdrop artwork was composed for 480 wide
 
@@ -960,7 +975,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         } else {
           rect(ctx, phase === 'dawn' ? 60 : W - 94, 74, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, 71, 7, 5, '#ffc79a')
         }
-        const off = -camX * 27 * 0.25 + orbitSway * 11
+        const off = -camX * WORLD_PX * 0.25 + orbitSway * 11
         /* three receding ridge layers with haze between them — the distance
            goes blue and quiet instead of stopping at one silhouette */
         poly(ctx, [[0, horizon], [X(70) + off * 0.5, 52], [X(150) + off * 0.5, 76], [X(230) + off * 0.5, 48], [X(310) + off * 0.5, 74], [X(390) + off * 0.5, 56], [W, 66], [W, horizon]], pal.farFar)
@@ -973,7 +988,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           poly(ctx, [[0, horizon], [0, 40], [X(52), 58], [X(66), horizon]], '#6b6359')
           poly(ctx, [[W, horizon], [W, 34], [W - X(56), 54], [W - X(72), horizon]], '#655d54')
         }
-        if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 6)
+        if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 4)
         if (!night) drawRidgeSilhouette(ctx, time, W, off)
       } else {
         rect(ctx, 0, 0, W, horizon + 30, '#202839')
@@ -1029,14 +1044,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           rect(ctx, gx, gy, 2, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
-          poly(ctx, [[X(236) - camX * 27, H], [X(252) - camX * 27, H], [X(246) - camX * 27, horizon + 6], [X(240) - camX * 27, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
-          poly(ctx, [[X(240) - camX * 27, H], [X(247) - camX * 27, H], [X(244) - camX * 27, horizon + 6], [X(242) - camX * 27, horizon + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, horizon + 6], [X(240) - camX * WORLD_PX, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+          poly(ctx, [[X(240) - camX * WORLD_PX, H], [X(247) - camX * WORLD_PX, H], [X(244) - camX * WORLD_PX, horizon + 6], [X(242) - camX * WORLD_PX, horizon + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
         }
         if (w.scene === 'quarry') {
           ctx.fillStyle = 'rgba(30,26,22,0.20)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, 196, 120, 26, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * 20, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, 196, 88, 17, 0, 0, Math.PI * 2); ctx.fill()
           /* gravel beds: grey speckle and a few two-tone stones */
           const grnd = seeded(sceneSeed(w.scene) + 31)
           for (let i = 0; i < 90; i++) {
@@ -1067,7 +1082,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); atScale(sx, fy, stageScale(SCARF_POS[1]), () => drawScarf(ctx, sx, fy, time)) } })
         }
         for (let i = 0; i < 3; i++) {
-          const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * 20
+          const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * WORLD_PX * 0.74
           const ly = 196 + Math.cos(time * 0.31 + i * 1.7) * 10 + i * 11
           const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
           const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
@@ -1126,8 +1141,8 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             })
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
-              ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 33)
-              ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, fy - 34)
+              ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, fy - 25)
+              ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, fy - 26)
             }
           },
         })
@@ -1167,7 +1182,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const rnd = seeded(sceneSeed(w.scene) + 99)
         fgCtx.fillStyle = interior ? '#10141f' : pal.groundDark
         for (let i = 0; i < 26; i++) {
-          const gx = ((rnd() * W - camX * 27 * 0.35) % (W + 30) + W + 30) % (W + 30) - 15
+          const gx = ((rnd() * W - camX * WORLD_PX * 0.35) % (W + 30) + W + 30) % (W + 30) - 15
           const gh = 8 + rnd() * 16
           if (interior) { fgCtx.fillRect(gx, H - gh - 4, 10 + rnd() * 16, gh + 4) }
           else { fgCtx.beginPath(); fgCtx.moveTo(gx, H); fgCtx.lineTo(gx + 3, H - gh); fgCtx.lineTo(gx + 6, H); fgCtx.fill() }
@@ -1302,6 +1317,16 @@ export function drawViewmodel(ctx: Ctx, W: number, H: number, kind: 'blade' | 'b
   for (const fx of [13, 17, 21]) rect(ctx, gx + fx, gy - 40, 3, 4, '#e2ab7d')
 }
 
+/* The FP lens. The projection's focal length sets the field of view:
+ * at 132px the 264-wide view spanned exactly 90°. Jacob asked for a
+ * wider look, so the focal is now 100px — a ≈106° horizontal field —
+ * broad enough to catch more of what's ahead at the edges, while the
+ * depth scale (2.7 / fwd) is deliberately UNCHANGED: things ahead keep
+ * their honest sizes and distances, only the peripheral reach grows.
+ * No fisheye: it is the same pinhole projection with a shorter lens. */
+export const FP_FOCAL = 100
+export const fpHalfFov = (): number => Math.atan((SIDE_W / 2) / FP_FOCAL)
+
 export function FirstPersonView({ world }: { world: GameState }) {
   const W = SIDE_W, H = SIDE_H
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -1370,7 +1395,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
         const right = dx * rx + dz * rz
         return {
           fwd,
-          sx: W / 2 + (right / fwd) * 132,
+          sx: W / 2 + (right / fwd) * FP_FOCAL,
           groundY: horizon + 148 / fwd,
           scale: Math.min(3.4, Math.max(0.1, 2.7 / fwd)),
         }
@@ -1381,13 +1406,16 @@ export function FirstPersonView({ world }: { world: GameState }) {
       grad.addColorStop(0, pal.skyTop); grad.addColorStop(0.44, pal.skyLow); grad.addColorStop(0.45, pal.ground); grad.addColorStop(1, pal.groundDark)
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H)
       if (!interior) {
-        const drift = -a * 46
+        /* sky layers drift with the facing angle; their rates scale with
+           the focal length so the sky turns at the same rate as the
+           projected world (46 and 60 at the old 132px lens) */
+        const drift = -a * 35
         if (night) {
           const rnd = seeded(7)
           for (let i = 0; i < 30; i++) rect(ctx, ((rnd() * (W + 90) + drift) % (W + 90) + W + 90) % (W + 90) - 45, rnd() * 70, 1, 1, 'rgba(230,225,200,0.7)')
-          drawMoon(ctx, W / 2 - a * 60, 26, 6)
+          drawMoon(ctx, W / 2 - a * 45, 26, 6)
         } else if (phase === 'day') {
-          rect(ctx, W / 2 - a * 60 - 8, 16, 15, 15, '#ffedb5')
+          rect(ctx, W / 2 - a * 45 - 8, 16, 15, 15, '#ffedb5')
           const rnd = seeded(13)
           for (let i = 0; i < 4; i++) {
             const bx = rnd() * (W + 60) - 30, cy = 12 + rnd() * 34
@@ -1395,7 +1423,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
             rect(ctx, cx, cy, 24, 3, 'rgba(250,248,238,0.8)'); rect(ctx, cx + 6, cy - 3, 13, 3, 'rgba(250,248,238,0.8)')
           }
         } else {
-          rect(ctx, W / 2 - a * 60 - 7, 66, 13, 13, '#ffb37a')
+          rect(ctx, W / 2 - a * 45 - 7, 66, 13, 13, '#ffb37a')
         }
         poly(ctx, [[0, horizon], [48 + drift, 58], [110 + drift, 80], [168 + drift, 54], [226 + drift, 78], [W, 62], [W, horizon]], pal.farFar)
         const hz = ctx.createLinearGradient(0, horizon - 20, 0, horizon)
@@ -1414,8 +1442,8 @@ export function FirstPersonView({ world }: { world: GameState }) {
             let rel = ang - a
             while (rel > Math.PI) rel -= Math.PI * 2
             while (rel < -Math.PI) rel += Math.PI * 2
-            if (Math.abs(rel) < 1.05) {
-              const esx = W / 2 + rel * 118, ey = horizon - 4
+            if (Math.abs(rel) < 0.95) {
+              const esx = W / 2 + rel * 90, ey = horizon - 4
               ctx.fillStyle = `rgba(255,214,140,${(ea * 0.85).toFixed(3)})`
               ctx.fillRect(Math.round(esx - 3), Math.round(ey), 2, 2)
               ctx.fillRect(Math.round(esx + 2), Math.round(ey), 2, 2)

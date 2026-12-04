@@ -13,9 +13,11 @@
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, gazeProfile, gazeStep, playerScreenX, stageFootY, stageScale, STAGE_HORIZON } from './scene'
+import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, FP_FOCAL, fpHalfFov, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, VIEW_W, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -220,6 +222,77 @@ describe('ground-level stage + first-person viewmodel (playtest round 2)', () =>
     const switched = gazeStep({ offset: 0, target: 0, next: 0 }, 5, 0.016, true, false, () => 0.999)
     expect(Math.abs(switched.target)).toBeLessThanOrEqual(gazeProfile(true, false).amp)
     expect(switched.next).toBeGreaterThan(5)
+  })
+})
+
+describe('mobile interaction layer (iPhone fix round)', () => {
+  /* Vitest stubs CSS imports, so the stylesheet is read from disk —
+     the suite always runs from the package root. */
+  const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+  const ruleBody = (selector: string): string => {
+    const at = css.indexOf(selector)
+    expect(at, `rule for ${selector}`).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', at)
+    const close = css.indexOf('}', open)
+    return css.slice(open + 1, close)
+  }
+  const fontSizeOf = (selector: string): number => {
+    const m = ruleBody(selector).match(/font-size:\s*([\d.]+)px/)
+    expect(m, `font-size in ${selector}`).not.toBeNull()
+    return Number(m![1])
+  }
+
+  it('no text field is under 16px, so iOS Safari never auto-zooms on focus', () => {
+    expect(fontSizeOf('.input-row textarea')).toBeGreaterThanOrEqual(16)
+    expect(fontSizeOf('.create-card input, .create-card select')).toBeGreaterThanOrEqual(16)
+  })
+
+  it('taps are manipulation-only (no double-tap zoom delay) and the page cannot rubber-band away', () => {
+    expect(css).toContain('touch-action: manipulation')
+    expect(css).toContain('overscroll-behavior: none')
+    expect(ruleBody('.overlay-body')).toContain('overscroll-behavior: contain')
+  })
+
+  it('decorative layers never intercept touches', () => {
+    expect(ruleBody('.scene-canvas')).toContain('pointer-events: none')
+    expect(ruleBody('.title-veil')).toContain('pointer-events: none')
+    expect(ruleBody('.view-label')).toContain('pointer-events: none')
+    expect(ruleBody('.character-halo')).toContain('pointer-events: none')
+    expect(ruleBody('.character-ground')).toContain('pointer-events: none')
+  })
+
+  it('the shells size from the visual viewport, and the keyboard hides the sim zone, not the input', () => {
+    expect(ruleBody('.game-shell')).toContain('var(--app-height')
+    expect(ruleBody('.title-shell')).toContain('var(--app-height')
+    expect(css).toContain('html.kb-open .sim-zone')
+  })
+
+  it('coarse pointers get full 44px hit areas on the essential controls', () => {
+    const at = css.indexOf('@media (pointer: coarse)')
+    expect(at).toBeGreaterThanOrEqual(0)
+    const block = css.slice(at)
+    expect(block).toContain('min-height: 44px') // strip / title / submit buttons
+    expect(block).toContain('min-width: 44px') // overlay close button
+    expect(block).toMatch(/\.input-row textarea\s*\{\s*font-size: 16px/)
+  })
+})
+
+describe('camera pull-back (zoom-out round)', () => {
+  it('the third-person views show half again as much world across the frame', () => {
+    expect(WORLD_PX).toBe(18) // was 27px per world unit
+    expect(VIEW_W / WORLD_PX).toBeCloseTo(26.7, 1) // main diorama, was ≈17.8 units
+    expect(SIDE_W / WORLD_PX).toBeCloseTo(14.7, 1) // cinematic, was ≈9.8 units
+    expect(STAGE_ZOOM).toBeCloseTo(2 / 3, 3) // figures shrink by the same factor
+    // the follow point math is scale-consistent: centred stays centred
+    expect(playerScreenX(480, 2, 2)).toBe(240)
+    expect(playerScreenX(264, 2, 2)).toBe(132)
+  })
+
+  it('the first-person lens widened to ≈106° while the depth scale stayed honest', () => {
+    expect(FP_FOCAL).toBe(100) // was 132 (≈90°)
+    const halfDeg = (fpHalfFov() * 180) / Math.PI
+    expect(halfDeg).toBeGreaterThan(50)
+    expect(halfDeg).toBeLessThan(56)
   })
 })
 

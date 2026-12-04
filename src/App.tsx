@@ -28,6 +28,34 @@ export default function App() {
   const [audioEnabled, setAudioEnabledState] = useState(() => { try { return localStorage.getItem('wayward-audio-enabled') !== 'false' } catch { return true } })
   const [audioVolume, setAudioVolumeState] = useState(() => { try { const saved = Number(localStorage.getItem('wayward-audio-volume')); return Number.isFinite(saved) && localStorage.getItem('wayward-audio-volume') !== null ? Math.max(0, Math.min(1, saved)) : 0.72 } catch { return 0.72 } })
   const lastWorldTickRef = useRef(Date.now())
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  /* Mobile keyboard survival: iOS Safari does NOT shrink the layout
+     viewport when the keyboard opens — a fixed full-height shell keeps
+     its size and the keyboard simply covers the story panel and input.
+     Mirror the visualViewport into CSS vars (style.css sizes the shells
+     from them) and flag the keyboard-open state so the sim zone can
+     step aside while typing. */
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    const update = () => {
+      root.style.setProperty('--app-height', `${vv.height}px`)
+      root.style.setProperty('--app-top', `${vv.offsetTop}px`)
+      root.classList.toggle('kb-open', vv.height < window.innerHeight * 0.82)
+    }
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+      root.classList.remove('kb-open')
+      root.style.removeProperty('--app-height')
+      root.style.removeProperty('--app-top')
+    }
+  }, [])
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
   useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); try { localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume])
@@ -210,12 +238,19 @@ export default function App() {
           <p className="action-prompt">{prompt}</p>
           <div className="input-row">
             <textarea
+              ref={inputRef}
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
+              onFocus={() => {
+                /* Once the keyboard has had a moment to open, make sure
+                   the field is inside the visible area, not under it. */
+                window.setTimeout(() => inputRef.current?.scrollIntoView({ block: 'nearest' }), 350)
+              }}
               placeholder="What do you do?"
               maxLength={320}
               rows={2}
+              enterKeyHint="send"
               aria-label="Describe your action"
             />
             <button className="submit" onClick={submit} disabled={!input.trim()}>DO IT ▶</button>

@@ -15,6 +15,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
+html, body { overscroll-behavior: none; }
 body {
   margin: 0;
   background: #07080d;
@@ -24,6 +25,8 @@ body {
 }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
+/* No double-tap zoom delay on anything tappable — taps land when they land. */
+button, input, select, textarea, label, a { touch-action: manipulation; }
 
 /* ---------- scene ---------- */
 .scene-wrap {
@@ -37,6 +40,9 @@ button { cursor: pointer; }
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   display: block;
+  /* The canvases take no pointer input — a stray layer here must never
+     swallow a tap or a scroll gesture meant for the panel below. */
+  pointer-events: none;
 }
 
 /* ---------- game stage: dashboard layout ----------
@@ -47,7 +53,20 @@ button { cursor: pointer; }
    with faint divides, not three framed boxes. Bottom half: status
    strip + story panel. Every canvas keeps its fixed internal
    resolution at an integer display scale. */
-.game-shell { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.game-shell {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  /* Keyboard survival: App.tsx mirrors the visualViewport into
+     --app-height / --app-top (falling back to the dynamic viewport
+     height), so when the iOS keyboard opens the shell shrinks to the
+     VISIBLE area instead of leaving the story panel and input buried
+     behind the keyboard. */
+  height: var(--app-height, 100dvh);
+  transform: translateY(var(--app-top, 0px));
+}
+/* With the keyboard open the panel and the input are the whole game:
+   the simulation zone steps aside until the keyboard closes. */
+html.kb-open .sim-zone { display: none; }
+html.kb-open .story-panel { margin-top: 6px; }
 .sim-zone {
   flex: 0 0 52%;
   display: flex; gap: 2px;
@@ -147,7 +166,7 @@ button { cursor: pointer; }
   padding: 18px;
 }
 .overlay-card {
-  width: min(620px, 100%); max-height: min(78vh, 640px);
+  width: min(620px, 100%); max-height: min(78vh, 640px); max-height: min(78dvh, 640px);
   display: flex; flex-direction: column;
   background: rgba(17, 19, 27, 0.97);
   border: 1px solid var(--glass-edge); border-radius: 12px;
@@ -162,7 +181,10 @@ button { cursor: pointer; }
   background: none; border: none; color: var(--ink-dim); font-size: 15px; padding: 4px 6px;
 }
 .overlay-card .close:hover { color: #fff; }
-.overlay-body { overflow-y: auto; padding: 8px 18px 16px; }
+.overlay-body {
+  overflow-y: auto; padding: 8px 18px 16px;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
 .journal-group { margin-top: 14px; }
 .journal-group h4 {
   margin: 0 0 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 2px; color: var(--accent);
@@ -183,12 +205,17 @@ button { cursor: pointer; }
 .title-shell {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   background: #07080d; overflow: hidden;
+  /* Same keyboard treatment as the game shell: the create form's name
+     field must stay reachable above the iOS keyboard. */
+  height: var(--app-height, 100dvh);
+  transform: translateY(var(--app-top, 0px));
 }
 .title-shell.plain { background: radial-gradient(ellipse at 50% 30%, #1b2030 0, #07080d 70%); }
 .title-scene { position: absolute; inset: 0; }
 .title-veil {
   position: absolute; inset: 0;
   background: radial-gradient(ellipse at 50% 46%, rgba(5, 6, 10, 0.18) 0, rgba(5, 6, 10, 0.62) 78%);
+  pointer-events: none; /* pure decoration — never eats a tap */
 }
 .title-card {
   position: relative; text-align: center; padding: 26px 30px; max-width: min(560px, calc(100% - 32px));
@@ -251,7 +278,9 @@ button { cursor: pointer; }
 .inventory-card {
   width: min(1120px, 96vw);
   height: min(760px, 88vh);
+  height: min(760px, 88dvh);
   max-height: 88vh;
+  max-height: 88dvh;
   border-radius: 5px;
   border: 2px solid #74684e;
   background: #11151b;
@@ -317,6 +346,7 @@ button { cursor: pointer; }
   border-radius: 50%;
   background: radial-gradient(circle, rgba(135, 164, 154, .18), rgba(74, 99, 100, .07) 48%, transparent 72%);
   border: 1px solid rgba(184, 192, 155, .10);
+  pointer-events: none; /* decoration only */
 }
 .character-ground {
   position: absolute;
@@ -326,6 +356,7 @@ button { cursor: pointer; }
   border-radius: 50%;
   background: rgba(0,0,0,.45);
   filter: blur(5px);
+  pointer-events: none; /* decoration only */
 }
 .character-model {
   position: relative;
@@ -550,10 +581,32 @@ button { cursor: pointer; }
   .inventory-tabs button { padding: 6px 6px 7px; font-size: 8px; }
 }
 @media (max-height: 650px) {
-  .inventory-card { height: 94vh; max-height: 94vh; }
+  .inventory-card { height: 94vh; max-height: 94vh; height: 94dvh; max-height: 94dvh; }
   .character-pane { padding-top: 10px; padding-bottom: 9px; }
   .character-model { width: 180px; height: 216px; }
   .inventory-main { padding-top: 10px; padding-bottom: 9px; gap: 8px; }
   .equipment-slot { height: 58px; }
   .item-inspector { min-height: 60px; }
+}
+
+/* ---------- touch layouts: fingers, not cursors ----------
+   On coarse pointers every essential control gets a full 44px hit
+   area (the desktop rules above run ~26–30px tall — fine for a mouse,
+   a coin flip for a thumb), and the text fields re-assert the 16px
+   floor that keeps iOS Safari from auto-zooming on focus. */
+@media (pointer: coarse) {
+  .strip-actions button, .title-menu button, .actions button, .primary, .submit {
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+  .strip-actions { gap: 6px; }
+  .overlay-card .close {
+    min-width: 44px; min-height: 44px;
+    padding: 10px;
+    margin: -8px -6px -8px 0; /* visual size unchanged; the hit area is not */
+  }
+  .inventory-tabs button { min-height: 44px; padding: 10px 12px; }
+  .inventory-item { min-height: 48px; }
+  .input-row textarea { font-size: 16px; }
+  .create-card input, .create-card select { font-size: 16px; }
 }
