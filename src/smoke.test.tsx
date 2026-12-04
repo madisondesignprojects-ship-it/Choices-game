@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, FP_FOCAL, fpHalfFov, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, VIEW_W, WORLD_PX } from './scene'
+import { cineCamStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, fpHalfFov, gazeProfile, gazeStep, playerScreenX, SIDE_W, stageFootY, stageScale, STAGE_HORIZON, STAGE_ZOOM, UNIT_W, VIEW_H, VIEW_W, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -321,6 +321,115 @@ describe('camera pull-back (zoom-out round)', () => {
   })
 })
 
+describe('sim-unit fit: the unit fits, shrinks as one image, or never spills (textbox fix)', () => {
+  it('fitUnit picks integer scales when they fit and a unit shrink when they cannot', () => {
+    expect(fitUnit(2560, 748)).toEqual({ scale: 2, shrink: 1 }) // desktop: scale 2
+    expect(fitUnit(1016, 272)).toEqual({ scale: 1, shrink: 1 }) // exactly scale-1 sized
+    const phone = fitUnit(700, 182) // landscape phone in an in-app browser
+    expect(phone.scale).toBe(1) // canvases stay at integer scale 1...
+    expect(phone.shrink).toBeLessThan(1) // ...the UNIT shrinks instead of clipping
+    expect(fitUnit(0, 0)).toEqual({ scale: 1, shrink: 1 }) // degenerate rects are safe
+  })
+
+  it('the displayed unit never exceeds the zone, at any viewport size', () => {
+    for (const [zw, zh] of [[1920, 561], [1180, 320], [1016, 272], [844, 187], [700, 182], [660, 170]] as const) {
+      const { scale, shrink } = fitUnit(zw, zh)
+      const dispW = (UNIT_W * scale + 4) * shrink
+      const dispH = VIEW_H * scale * shrink
+      expect(dispW, `width at ${zw}x${zh}`).toBeLessThanOrEqual(zw - 4 + 0.01)
+      expect(dispH, `height at ${zw}x${zh}`).toBeLessThanOrEqual(zh - 2 + 0.01)
+    }
+  })
+})
+
+describe('play-screen layout invariants (the panel can never cover the scene)', () => {
+  const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+  const ruleBody = (selector: string): string => {
+    const at = css.indexOf(selector)
+    expect(at, `rule for ${selector}`).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', at)
+    const close = css.indexOf('}', open)
+    return css.slice(open + 1, close)
+  }
+  const anchoredBody = (selector: string): string => {
+    const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')} \\{`))
+    expect(at, `anchored rule for ${selector}`).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', at)
+    const close = css.indexOf('}', open)
+    return css.slice(open + 1, close)
+  }
+
+  it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
+    expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
+    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 52%') // its reserved share of the shell
+    expect(ruleBody('.game-shell')).toContain('flex-direction: column')
+    expect(ruleBody('.game-shell')).toContain('overflow: hidden')
+  })
+
+  it('the three views live inside one .sim-unit that the fit transform shrinks as a whole', () => {
+    expect(ruleBody('.sim-unit')).toContain('display: flex')
+    expect(ruleBody('.sim-unit')).toContain('transform-origin: center center')
+  })
+
+  it('the story text scrolls inside the panel and the input is pinned to its bottom', () => {
+    const panel = anchoredBody('.story-panel')
+    expect(panel).toContain('flex: 1 1 auto')
+    expect(panel).toContain('min-height: 0')
+    expect(panel).toContain('flex-direction: column')
+    expect(anchoredBody('.story-scroll')).toContain('overflow-y: auto')
+    expect(anchoredBody('.story-scroll')).toContain('min-height: 0')
+    expect(anchoredBody('.input-row')).toContain('flex: 0 0 auto')
+    expect(ruleBody('.input-meta')).toContain('flex: 0 0 auto')
+    expect(ruleBody('.dash-zone')).toContain('min-height: 0')
+  })
+})
+
+describe('story panel is a Windows command prompt (CMD restyle)', () => {
+  const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+  const ruleBody = (selector: string): string => {
+    const at = css.indexOf(selector)
+    expect(at, `rule for ${selector}`).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', at)
+    const close = css.indexOf('}', open)
+    return css.slice(open + 1, close)
+  }
+  const anchoredBody = (selector: string): string => {
+    const at = css.search(new RegExp(`(^|\\n)${selector.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')} \\{`))
+    expect(at, `anchored rule for ${selector}`).toBeGreaterThanOrEqual(0)
+    const open = css.indexOf('{', at)
+    const close = css.indexOf('}', open)
+    return css.slice(open + 1, close)
+  }
+
+  it('pure black background and the Consolas-class monospace stack', () => {
+    expect(css).toContain("--cmd: Consolas, 'Lucida Console', 'Courier New', monospace")
+    const panel = anchoredBody('.story-panel')
+    expect(panel).toContain('background: #0c0c0c')
+    expect(panel).toContain('font-family: var(--cmd)')
+    expect(ruleBody('.input-row textarea')).toContain('background: #0c0c0c')
+    expect(ruleBody('.input-row textarea')).toContain('caret-color: #cccccc')
+  })
+
+  it('light-grey text, white emphasis — and no green or italic anywhere in the panel', () => {
+    expect(ruleBody('.story-panel .speech')).toContain('color: #cccccc')
+    const prompt = ruleBody('.story-panel .action-prompt')
+    expect(prompt).toContain('color: #ffffff')
+    expect(prompt).not.toContain('italic')
+    expect(ruleBody('.input-meta .good')).toContain('color: #ffffff')
+    /* The whole panel region of the stylesheet: no accent green, no
+       italic, in any rule the panel renders with. */
+    const region = css.slice(css.indexOf('/* ---------- story panel'), css.indexOf('/* ---------- overlays'))
+    expect(region).not.toContain('--accent')
+    expect(region).not.toContain('#a8c686')
+    expect(region).not.toContain('italic')
+    expect(region).not.toContain('backdrop-filter')
+  })
+
+  it('the input line carries the CMD prompt caret', () => {
+    expect(ruleBody('.input-row::before')).toContain("content: '>'")
+  })
+})
+
 describe('dashboard smoke pass', () => {
   it('three views, a player-centred cinematic, a prowling dog, combat, journal, autosave', async () => {
     localStorage.clear()
@@ -336,6 +445,16 @@ describe('dashboard smoke pass', () => {
     const canvases = [...document.querySelectorAll<HTMLCanvasElement>('.sim-zone canvas')]
     expect(canvases.map(c => c.width)).toEqual([264, 480, 264])
     const [, mainCanvas, cineCanvas] = canvases
+
+    /* layout structure: the three views sit inside ONE .sim-unit (the
+       element the fit transform shrinks as a whole), and the story text
+       lives in its own scroll region with the input row pinned after
+       it — the panel is a region of the shell, never an overlay. */
+    expect(document.querySelectorAll('.sim-unit > .view-box').length).toBe(3)
+    const storyScroll = document.querySelector('.story-scroll')
+    expect(storyScroll).not.toBeNull()
+    expect(storyScroll!.querySelector('.speech')).not.toBeNull()
+    expect(storyScroll!.nextElementSibling?.classList.contains('input-row')).toBe(true)
 
     /* cinematic: player tunic rects centred on the follow point (132) */
     const tunicCentres = () =>

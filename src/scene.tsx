@@ -20,7 +20,10 @@ import { playerWeapon } from './engine'
  * Every canvas has a fixed internal resolution and is displayed at the
  * largest INTEGER scale that fits its box, letterboxed. Pixels are never
  * stretched — fractional/non-uniform scaling was the old build's distortion
- * bug and it does not come back.
+ * bug and it does not come back. On a screen too small for even scale 1,
+ * the canvases stay at scale 1 and the whole three-view unit is shrunk
+ * uniformly, like one image, until all three displays are fully visible
+ * (see fitUnit) — the unit never clips and never spills over the panel.
  */
 
 export const VIEW_W = 480
@@ -807,28 +810,55 @@ export function collectActors(w: GameState): Actor[] {
 
 type RenderActor = { x: number; z: number; walk: number; moving: boolean }
 
+/** The dashboard unit: the three canvases side by side (264 + 480 + 264)
+ * with two 2px seams — 1012px wide, 270px tall at scale 1. */
+export const UNIT_W = SIDE_W + VIEW_W + SIDE_W
+
+/** Fit the three-view unit into the sim zone. Canvases are only ever
+ * displayed at INTEGER scales (the anti-distortion rule) — but on a
+ * screen too small for even scale 1 (a landscape phone is ~180px of
+ * zone height and often <1012px of usable width, especially inside an
+ * in-app browser whose visible width is less than innerWidth claims),
+ * flooring the scale at 1 made the unit OVERFLOW the zone: the scene
+ * spilled down behind the story panel and the left display slid off
+ * the screen edge. So when scale 1 does not fit, the canvases stay at
+ * scale 1 and the whole unit is shrunk as ONE image-like unit
+ * (a uniform transform on .sim-unit) until every display is fully
+ * visible. The unit fits, or the unit shrinks — it never clips and
+ * never spills. */
+export function fitUnit(zoneW: number, zoneH: number): { scale: number; shrink: number } {
+  const availW = zoneW - 4 // the zone's horizontal padding
+  const availH = zoneH - 2 // the zone's top padding
+  if (!(availW > 0) || !(availH > 0)) return { scale: 1, shrink: 1 }
+  const s = Math.floor(Math.min((availW - 4) / UNIT_W, availH / VIEW_H))
+  if (s >= 1) return { scale: s, shrink: 1 }
+  const shrink = Math.min(availW / (UNIT_W + 4), availH / VIEW_H)
+  return { scale: 1, shrink: Math.min(1, Math.max(0.05, shrink)) }
+}
+
 /** Integer-scale a canvas inside its wrapper — the anti-distortion rule.
  * In the dashboard the three views pack together as ONE centered unit:
- * each view-box is sized to exactly its canvas (its 3:5:3 share of the
- * zone), so leftover horizontal space lands in the outer margins,
- * evenly, instead of opening black gaps between the displays — the
- * views sit edge to edge with only the 2px seams between them. */
+ * each view-box is sized to exactly its canvas, so leftover horizontal
+ * space lands in the outer margins, evenly, instead of opening black
+ * gaps between the displays — the views sit edge to edge with only the
+ * 2px seams between them. All three hooks measure the same zone and run
+ * the same fitUnit math, so they agree on one scale and one shrink. */
 function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number) {
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current
     if (!wrap || !canvas) return
     const zone = wrap.closest('.sim-zone') as HTMLElement | null
     const box = wrap.closest('.view-box') as HTMLElement | null
+    const unit = wrap.closest('.sim-unit') as HTMLElement | null
     const fit = () => {
       let scale: number
       if (zone && box) {
         const zr = zone.getBoundingClientRect()
-        const share = box.classList.contains('main-box') ? 5 / 11 : 3 / 11
-        const availW = (zr.width - 8) * share // zone padding + the two 2px seams
-        const availH = zr.height - 4
-        scale = Math.max(1, Math.floor(Math.min(availW / W, availH / H)))
+        const fitted = fitUnit(zr.width, zr.height)
+        scale = fitted.scale
         box.style.width = `${W * scale}px`
         box.style.height = `${H * scale}px`
+        if (unit) unit.style.transform = fitted.shrink < 1 ? `scale(${fitted.shrink})` : ''
       } else {
         const r = wrap.getBoundingClientRect()
         scale = Math.max(1, Math.floor(Math.min(r.width / W, r.height / H)))

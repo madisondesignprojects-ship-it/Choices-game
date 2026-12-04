@@ -11,6 +11,9 @@
   --bad: #e08a7d;
   --serif: Georgia, 'Times New Roman', serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* The story panel is a Windows command prompt: this stack, pure
+     black, light-grey text. No green, no parchment, no serif. */
+  --cmd: Consolas, 'Lucida Console', 'Courier New', monospace;
 }
 
 * { box-sizing: border-box; }
@@ -55,6 +58,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    resolution at an integer display scale. */
 .game-shell {
   position: fixed; inset: 0; display: flex; flex-direction: column;
+  overflow: hidden;
   /* Keyboard survival: App.tsx mirrors the visualViewport into
      --app-height / --app-top (falling back to the dynamic viewport
      height), so when the iOS keyboard opens the shell shrinks to the
@@ -69,15 +73,29 @@ html.kb-open .sim-zone { display: none; }
 html.kb-open .story-panel { margin-top: 6px; }
 .sim-zone {
   flex: 0 0 52%;
-  display: flex; gap: 2px;
-  /* The three views pack as one centered unit (each view-box is sized
-     to its canvas by useIntegerFit): only the 2px seams sit between
-     the displays, and any leftover width becomes the outer margins —
-     never black gaps between the views, at any viewport size. */
+  display: flex;
+  /* The three views pack as one centered unit (.sim-unit, each view-box
+     sized to its canvas by useIntegerFit): only the 2px seams sit
+     between the displays, and any leftover width becomes the outer
+     margins — never black gaps between the views, at any viewport
+     size. overflow: hidden is the hard invariant behind the fit math:
+     the scene can NEVER paint outside this zone — not behind the
+     status bar, not behind the story panel — whatever the viewport. */
   justify-content: center;
+  align-items: center;
+  overflow: hidden;
   padding: 2px 2px 0;
   background: #05060a;
   min-height: 0;
+}
+.sim-unit {
+  display: flex; gap: 2px;
+  flex: 0 0 auto;
+  /* When even integer scale 1 is too big for the zone (a landscape
+     phone), useIntegerFit shrinks the whole unit with this transform —
+     the three displays scale down together, like one image, fully
+     visible, instead of one display clipping off the screen edge. */
+  transform-origin: center center;
 }
 .view-box {
   position: relative;
@@ -98,6 +116,7 @@ html.kb-open .story-panel { margin-top: 6px; }
 }
 
 .top-strip {
+  flex: 0 0 auto;
   display: flex; align-items: center; gap: 18px;
   padding: 9px 16px; margin-top: 10px;
   font-family: var(--mono); font-size: 12px; letter-spacing: 1.6px;
@@ -125,39 +144,61 @@ html.kb-open .story-panel { margin-top: 6px; }
 /* (:hover styles for these live in the (hover: hover) block at the end
    of the file — touch devices must never get a stuck hover state.) */
 
-/* ---------- story panel ---------- */
+/* ---------- story panel: a Windows command prompt ----------
+   Pure black, Consolas-class monospace, light-grey text, white for
+   emphasis. No green, no parchment, no translucency, no serif — the
+   panel reads as a CMD window sitting under the simulation. Layout:
+   the panel is an in-flow flex region of the dashboard (never an
+   overlay): it takes exactly the height the dashboard leaves it, the
+   story text scrolls INSIDE it (.story-scroll), and the input line is
+   pinned to its bottom, always visible. */
 .story-panel {
   position: relative;
   margin: 12px auto; width: min(760px, calc(100% - 28px));
-  background: var(--glass);
-  border: 1px solid var(--glass-edge); border-radius: 12px;
-  padding: 14px 18px 10px;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  background: #0c0c0c;
+  border: 1px solid #333333; border-radius: 4px;
+  padding: 12px 14px 9px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-family: var(--cmd);
+}
+.story-scroll {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  margin-bottom: 10px;
 }
 .story-panel .speech {
   white-space: pre-line; margin: 0 0 6px;
-  font-size: 19px; line-height: 1.35; color: #f4ecd9;
+  font-size: 16px; line-height: 1.45; color: #cccccc;
 }
 .story-panel .action-prompt {
-  margin: 0 0 10px; font-size: 15.5px; line-height: 1.35; color: var(--accent); font-style: italic;
+  margin: 0; font-size: 15px; line-height: 1.45; color: #ffffff;
 }
-.input-row { display: flex; gap: 10px; align-items: stretch; }
+.input-row { display: flex; gap: 10px; align-items: stretch; flex: 0 0 auto; }
+/* The prompt caret: the input line reads as a CMD line. Presentation
+   only — the engine's prompt text above is untouched. */
+.input-row::before {
+  content: '>';
+  align-self: center;
+  font-family: var(--cmd); font-size: 16px; color: #cccccc;
+}
 .input-row textarea {
   flex: 1; resize: none;
-  background: rgba(5, 6, 10, 0.65); color: var(--ink);
-  border: 1px solid var(--glass-edge); border-radius: 8px;
+  background: #0c0c0c; color: #cccccc; caret-color: #cccccc;
+  border: 1px solid #3a3a3a; border-radius: 2px;
   padding: 9px 11px; font-size: 16.5px; line-height: 1.3;
 }
-.input-row textarea:focus { outline: none; border-color: var(--accent); }
-.submit { align-self: stretch; padding: 0 18px; background: rgba(46, 58, 40, 0.85); }
+.input-row textarea:focus { outline: none; border-color: #7a7a7a; }
+.submit { align-self: stretch; padding: 0 18px; background: #262626; color: #cccccc; border-color: #3a3a3a; border-radius: 2px; font-family: var(--cmd); }
 .submit:disabled { opacity: .4; cursor: default; }
 .input-meta {
-  display: flex; justify-content: space-between; gap: 12px;
-  margin-top: 7px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.2px; color: var(--ink-dim);
+  display: flex; justify-content: space-between; gap: 12px; flex: 0 0 auto;
+  margin-top: 7px; font-family: var(--cmd); font-size: 10.5px; letter-spacing: 1.2px; color: #7a7a7a;
 }
-.input-meta .good { color: var(--accent); }
-.input-meta .bad { color: var(--bad); }
+.input-meta .good { color: #ffffff; }
+.input-meta .bad { color: #9a9a9a; }
 
 /* ---------- overlays ---------- */
 .overlay-veil {
@@ -277,9 +318,9 @@ html.kb-open .story-panel { margin-top: 6px; }
   .rotate-prompt small { color: var(--ink-dim); letter-spacing: 1px; }
 }
 @media (max-height: 560px) {
-  .sim-zone { flex-basis: 46%; padding: 2px 2px 0; gap: 2px; }
+  .sim-zone { flex-basis: 46%; padding: 2px 2px 0; }
   .story-panel { margin: 8px auto; padding: 10px 14px 8px; }
-  .story-panel .speech { font-size: 16.5px; }
+  .story-panel .speech { font-size: 15px; }
   .top-strip { padding: 6px 12px; margin-top: 6px; }
 }
 

@@ -203,17 +203,19 @@ export default function App() {
   return (
     <main className="game-shell">
       <div className="sim-zone">
-        <div className="view-box fp-box">
-          <span className="view-label">FIRST PERSON</span>
-          <FirstPersonView world={world} />
-        </div>
-        <div className="view-box main-box">
-          <span className="view-label">{sceneName(world.scene).toUpperCase()}</span>
-          <SceneView world={world} interactive />
-        </div>
-        <div className="view-box cine-box">
-          <span className="view-label">CINEMATIC</span>
-          <SceneView world={world} variant="cine" width={264} paused={!!world.combat || overlay !== null} />
+        <div className="sim-unit">
+          <div className="view-box fp-box">
+            <span className="view-label">FIRST PERSON</span>
+            <FirstPersonView world={world} />
+          </div>
+          <div className="view-box main-box">
+            <span className="view-label">{sceneName(world.scene).toUpperCase()}</span>
+            <SceneView world={world} interactive />
+          </div>
+          <div className="view-box cine-box">
+            <span className="view-label">CINEMATIC</span>
+            <SceneView world={world} variant="cine" width={264} paused={!!world.combat || overlay !== null} />
+          </div>
         </div>
       </div>
       <div className="dash-zone">
@@ -234,8 +236,10 @@ export default function App() {
         </header>
 
         <section className="story-panel">
-          <p className="speech">{message}</p>
-          <p className="action-prompt">{prompt}</p>
+          <div className="story-scroll">
+            <p className="speech">{message}</p>
+            <p className="action-prompt">{prompt}</p>
+          </div>
           <div className="input-row">
             <textarea
               ref={inputRef}
