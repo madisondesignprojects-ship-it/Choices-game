@@ -78,6 +78,53 @@ function SettingsPanel(props: SettingsProps) {
   </div>
 }
 
+type DialogueTextProps = { text: string; scene: string; combat: boolean }
+
+function DialogueText({ text, scene, combat }: DialogueTextProps) {
+  const [visibleCount, setVisibleCount] = useState(0)
+  const [fast, setFast] = useState(false)
+  const visibleRef = useRef(0)
+
+  useEffect(() => {
+    visibleRef.current = 0
+    setVisibleCount(0)
+    setFast(false)
+    if (text.trim()) playVoice(text, scene, combat)
+    return () => stopVoice()
+  }, [text, scene, combat])
+
+  useEffect(() => {
+    if (visibleRef.current >= text.length) return
+    let carry = 0
+    let previous = performance.now()
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      carry += (now - previous) * (fast ? 4 : 1)
+      previous = now
+      const added = Math.floor(carry / 32)
+      if (added < 1) return
+      carry -= added * 32
+      const next = Math.min(text.length, visibleRef.current + added)
+      visibleRef.current = next
+      setVisibleCount(next)
+    }, 16)
+    return () => window.clearInterval(timer)
+  }, [text, fast])
+
+  const accelerate = () => {
+    if (visibleRef.current >= text.length || fast) return
+    setFast(true)
+    if (text.length) playVoice(text, scene, combat, 4, visibleRef.current / text.length)
+  }
+
+  return (
+    <p className="deck-scene" onClick={accelerate} role="button" tabIndex={0} aria-label="Speed up dialogue text" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerate() } }}>
+      {text.slice(0, visibleCount)}
+      {visibleCount < text.length && <span className="type-caret" aria-hidden="true">▍</span>}
+    </p>
+  )
+}
+
 export default function App() {
   const [screen, setScreen] = useState<'title' | 'create' | 'game' | 'settings'>('title')
   const [name, setName] = useState('Wanderer')
@@ -143,11 +190,6 @@ export default function App() {
 
   useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); setVoiceVolume(audioVolume); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
 
-  useEffect(() => {
-    if (screen === 'game' && message.trim()) playVoice(message, world?.scene ?? 'field', !!world?.combat)
-    else stopVoice()
-    return () => stopVoice()
-  }, [message, screen, world?.scene, world?.combat, voiceEnabled])
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   const canContinue = useMemo(() => {
@@ -515,7 +557,7 @@ export default function App() {
            * and never asks; the panels below spend the height. */}
           <aside className="deck-happening">
             <div className="deck-happening-body">
-              <p className="deck-scene">{message}</p>
+              <DialogueText text={message} scene={world.scene} combat={!!world.combat} />
               {situation && <p className="deck-situation">{situation}</p>}
             </div>
           </aside>
