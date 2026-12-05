@@ -18,12 +18,11 @@ type SettingsProps = {
   musicEnabled: boolean; setMusicEnabledState: (value: boolean) => void
   sfxEnabled: boolean; setSfxEnabledState: (value: boolean) => void
   ambientEnabled: boolean; setAmbientEnabledState: (value: boolean) => void
-  qwenEnabled: boolean; setQwenEnabledState: (value: boolean) => void
   onBack?: () => void
 }
 
 function SettingsPanel(props: SettingsProps) {
-  const { audioEnabled, setAudioEnabledState, audioVolume, setAudioVolumeState, musicEnabled, setMusicEnabledState, sfxEnabled, setSfxEnabledState, ambientEnabled, setAmbientEnabledState, qwenEnabled, setQwenEnabledState, onBack } = props
+  const { audioEnabled, setAudioEnabledState, audioVolume, setAudioVolumeState, musicEnabled, setMusicEnabledState, sfxEnabled, setSfxEnabledState, ambientEnabled, setAmbientEnabledState, onBack } = props
   return <div className="settings-content">
     <p className="quiet">AUDIO</p>
     <label className="setting-row"><span><b>MASTER SOUND</b><small>Mute or enable all game audio</small></span><input type="checkbox" checked={audioEnabled} onChange={e => { setAudioEnabledState(e.target.checked); if (e.target.checked) playSfx('confirm') }} /></label>
@@ -31,8 +30,7 @@ function SettingsPanel(props: SettingsProps) {
     <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
     <p className="quiet">COMMAND INTERPRETER</p>
-    <label className="setting-row"><span><b>LOCAL QWEN AI</b><small>Retry unclear commands with Qwen running through Ollama on this computer</small></span><input type="checkbox" checked={qwenEnabled} onChange={e => setQwenEnabledState(e.target.checked)} /></label>
-    <p className="quiet settings-note">Requires Ollama and the qwen3:4b model. See the Qwen setup guide in the project repository. If the local model is unavailable, normal command handling continues.</p>
+    <p className="settings-note">Online AI command assistance is automatic when the Wayward World service is available. No model download or device setup is required.</p>
     <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
     <p className="quiet settings-note">Settings are saved automatically on this device.</p>
     {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
@@ -58,7 +56,6 @@ export default function App() {
   const [musicEnabled, setMusicEnabledState] = useState(() => { try { return localStorage.getItem('wayward-music-enabled') !== 'false' } catch { return true } })
   const [sfxEnabled, setSfxEnabledState] = useState(() => { try { return localStorage.getItem('wayward-sfx-enabled') !== 'false' } catch { return true } })
   const [ambientEnabled, setAmbientEnabledState] = useState(() => { try { return localStorage.getItem('wayward-ambient-enabled') !== 'false' } catch { return true } })
-  const [qwenEnabled, setQwenEnabledState] = useState(() => { try { return localStorage.getItem('wayward-qwen-enabled') === 'true' } catch { return false } })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const lastWorldTickRef = useRef(Date.now())
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -92,7 +89,6 @@ export default function App() {
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
   useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); try { localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled])
-  useEffect(() => { try { localStorage.setItem('wayward-qwen-enabled', String(qwenEnabled)) } catch { /* optional local setting */ } }, [qwenEnabled])
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   const canContinue = useMemo(() => {
@@ -163,7 +159,7 @@ export default function App() {
 
       // Qwen is an optional recovery layer, not the authority. Only ask it
       // when the deterministic resolver rejects the original wording.
-      if (!result.accepted && qwenEnabled) {
+      if (!result.accepted) {
         const interpreted = await interpretWithQwen(rawInput, world)
         if (interpreted) {
           const aiResult = resolveScenario(interpreted, world)
@@ -231,7 +227,7 @@ export default function App() {
         <p className="eyebrow">CONFIGURATION</p>
         <h2>SETTINGS</h2>
         <p className="tagline">Your journey is stored locally in this browser.</p>
-        <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} qwenEnabled={qwenEnabled} setQwenEnabledState={setQwenEnabledState} />
+        <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} />
         <button className="primary" onClick={() => { playSfx('ui'); setScreen('title') }}>BACK</button>
       </div>
     </main>
@@ -339,7 +335,7 @@ export default function App() {
                   <button className="pause-option return-title" onClick={() => { save(); setOverlay(null); setScreen('title') }}><span>RETURN TO TITLE</span><small>Save and leave your current session</small></button>
                 </div>
               ) : overlay === 'settings' ? (
-                <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} qwenEnabled={qwenEnabled} setQwenEnabledState={setQwenEnabledState} onBack={() => setOverlay('menu')} />
+                <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} onBack={() => setOverlay('menu')} />
               ) : overlay === 'journal' ? (
                 <div className="overlay-body">
                   {(['lead', 'commitment', 'rumor', 'discovery'] as const).map(category => {
