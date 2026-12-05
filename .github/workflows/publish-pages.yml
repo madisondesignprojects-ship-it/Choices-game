@@ -25,6 +25,8 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Build for the GitHub Pages project path
+        env:
+          VITE_COMMAND_API_URL: ${{ vars.WAYWARD_COMMAND_API_URL }}
         run: npm run build -- --base=/Choices-game/
       - name: Publish production build to gh-pages
         uses: peaceiris/actions-gh-pages@v4
