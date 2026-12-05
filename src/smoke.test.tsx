@@ -1097,7 +1097,9 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(options.querySelector('textarea')).toBeNull()
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('input[type="text"]')).toBeNull()
-    const happening = document.querySelector('.deck-happening')!
+    const happening = host.querySelector('.deck-happening')!
+    expect(happening.querySelector('.deck-scene')?.textContent).toContain('▍')
+    await speedUpHappening(host)
     expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
     expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
     /* the band and every panel, present and UNlabelled — and LEADS
@@ -1185,6 +1187,15 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     const el = await findDeckButton(host, label)
     expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
     await act(async () => { el!.click() })
+  }
+
+  const speedUpHappening = async (host: HTMLElement) => {
+    const panel = host.querySelector('.deck-happening')!
+    const fullText = host.querySelector('.deck-log .log-entry:last-child p')?.textContent ?? ''
+    await act(async () => {
+      panel.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await new Promise(resolve => setTimeout(resolve, fullText.length * 9 + 200))
+    })
   }
 
   it('no screen has a text field, and the name is chosen by tapping', async () => {
@@ -1335,6 +1346,7 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     Object.defineProperty(logEl, 'scrollHeight', { value: 500, configurable: true })
     logEl.scrollTop = 0
     await clickDeck(host, 'Look Around')
+    await speedUpHappening(host)
     expect(logEl.scrollTop).toBe(500)
     /* the entry itself arrived, newest LAST — the log reads
        chronologically, so the bottom is where the latest lives:
