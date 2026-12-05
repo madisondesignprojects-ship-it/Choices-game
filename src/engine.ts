@@ -54,7 +54,13 @@ export type WorldEvent = { id: string; day: number; time: string; description: s
 export type CreatureState = { id: string; health: number; alive: boolean; /** The day on which the creature fled a fight: it keeps away
    * for the rest of that day and cannot be re-engaged until the day
    * rolls over. Undefined when it has never fled (or has returned). */
-  fledDay?: number }
+  fledDay?: number;
+  /** Where the creature died, recorded at the killing blow. A creature
+   * has no schedule to carry its position, so without this the corpse
+   * could only be drawn back at its home post — the body teleported
+   * away from the ground the story said it fell on. Undefined while
+   * alive (and in old saves): the corpse rests at its home post. */
+  x?: number; z?: number }
 export type CombatIntent = 'close' | 'strike' | 'recover' | 'distracted' | 'yield' | 'flee' | 'hold' | 'rise' | 'windup' | 'charge'
 export type CombatOpponent = {
   id: string; name: string; kind: 'npc' | 'beast'; factionId: string | null;
@@ -1023,7 +1029,7 @@ const endCombat = (s: GameState, outcome: CombatOutcome): { text: string } => {
   const npc = opp.kind === 'npc' ? s.npcs.find(person => person.id === opp.id) : undefined
   if (npc) { npc.health = Math.max(0, opp.health); npc.x = opp.x; npc.z = opp.z }
   const creature = opp.kind === 'beast' ? creatureOf(s, opp.id) : undefined
-  if (creature) creature.health = Math.max(0, opp.health)
+  if (creature) { creature.health = Math.max(0, opp.health); if (outcome === 'killed') { creature.x = opp.x; creature.z = opp.z } }
   const meta = creatureMeta(opp.id)
   switch (outcome) {
     case 'killed': {

@@ -454,3 +454,88 @@ what I've been looking for"), asked for three things on top of it:
   at the dog threshold, and stays dead exactly like the quarry
   dog, and it renders in all three views through the existing
   dog path in `collectActors`.
+
+## Sim/story sync fix (2026-12-04)
+
+Jacob: "the visual sim is supposed to show what is happening on
+the screen [the story text]. It doesn't show it." A scenario
+battery (engine state vs the renderer's own `collectActors` and a
+recording-canvas draw pass) found the update path itself healthy —
+App passes live React state into the views and the RAF loop reads
+it through a ref — but `collectActors` discarded the fight:
+
+- Creatures were collected at fixed home posts (DOG_POS /
+  BOAR_POS / ROAD_DOG_POS) and NPCs at their schedule positions,
+  and the combat block only appended an opponent that wasn't
+  already listed — so during a fight the sim drew the dog standing
+  at its post while the story had it lunging, being shoved and
+  dying somewhere else. A killed creature's corpse also teleported
+  back to its post, because creature state recorded no position.
+- Combat statuses had no path to the renderer at all: the boar's
+  wind-up, a surrender offer, the player's climbed perch, and even
+  opponent health (a landed strike changed nothing visible).
+
+Fixes: the current opponent's live combat record now overrides
+its ambient actor entry (position, health, charging / exhausted /
+off-balance, and `yielding` from the surrender offer); NPC
+opponents use their combat position mid-fight (the engine only
+writes it back to the schedule record when the fight ends);
+`endCombat` records the death position on the creature record
+(`creature.x/z`, migrated with the save) and corpses rest there;
+the ambient prowl no longer applies to a fighting creature; a
+yielding actor is drawn folded to its knees; a player on high
+ground is drawn raised on their perch; a wound-up boar paws the
+ground; and a per-frame health watch flashes any actor red with a
+shake the moment its health drops, so every hit — the player's
+included — visibly lands. Regression coverage: `src/sim-sync.test.tsx`
+(8 tests: actor-data scenarios + a draw-level test asserting the
+dog's body rect moves to the fight projection and the flash
+paints). Battery before the fix: 3 of 11 scenarios matched the
+story; after: 11 of 11, full suite 266.
+
+## Animation speed ×3 + faster cinematic orbit
+
+Jacob, on the Valheim/Grounded camera and the spread/detail round:
+"we are getting closer to the right idea but again, the characters
+are moving slow. The animations are slow in the cinematic and third
+person. I want all animations sped up by 3 and also I want a much
+faster rotating camera for the cinematic box."
+
+One global factor, `ANIM_SPEED = 3` in scene.tsx, applied at the
+timing sources so nothing drifts apart:
+
+- Both render loops (SceneView main/cine, FirstPersonView) run on
+  animation time — `(t / 1000) * ANIM_SPEED` — so every cycle read
+  from that clock runs 3× faster together: prowl patrol, breathing
+  idles, head-turn look cycles, lantern sway/flicker, grass sway,
+  clouds, bird flocks, drifting motes, the night-eyes blink cycle,
+  the ridge silhouette, quarry light pulses, the hit flash and its
+  shake (the flash beat now lasts a third as long), and the scene
+  fade.
+- Travel constants multiplied in place: `ACTOR_SPEED` 4.6 → 13.8
+  units/s, `WALK_CYCLE_RATE` 30 → 90 rad/s — the stride length per
+  unit is unchanged, so actors stride faster instead of skating;
+  interpolation stays delta-timed and smooth.
+- Per-frame lerp rates go through `animRate(base) = 1 −
+  (1 − base)^ANIM_SPEED`: main follow 0.30 → ≈0.657 effective,
+  cinematic follow 0.09 → ≈0.246, FP facing settle 0.12 → ≈0.319.
+  The exported base constants keep their documented values.
+- The FP nervous gaze is fed animation time and dt at its step, so
+  saccades ease 3× faster and dwells run a third as long. (Jacob
+  previously called FP look-around "perfect"; his instruction this
+  round was ALL animations ×3, so the gaze is in — it is the same
+  single dial if he wants it back separately.)
+- NOT sped up: engine turn logic, the world clock / day-night
+  length, autosave — gameplay semantics, not animation.
+
+The cinematic orbit gets its own boost on top: the phase advance
+is `CINE_ORBIT_RATE (0.0021) × ANIM_SPEED × CINE_ORBIT_BOOST (3)`
+— nine times the old rate. One full sway of the parallax layers
+and breathing zoom took ~50s; it now takes ~5.5s. The orbit still
+never enters the camera position: the follow keeps the player on
+the anchor and the world rotates around them.
+
+Tests: 270 passing (266 + 4 new pinning the factor, the travelled
+constants, animRate convergence, and the orbit period). Assertions
+updated where rates genuinely changed: `ACTOR_SPEED` 4.6 → 13.8
+and the `mainCamStep` expectation (now the ×3-effective rate).

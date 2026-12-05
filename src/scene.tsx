@@ -793,6 +793,43 @@ function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number) 
 }
 
 /* =========================================================================
+ * ANIMATION SPEED — everything moves three times faster (Jacob:
+ * "the characters are moving slow. The animations are slow in the
+ * cinematic and third person. I want all animations sped up by 3").
+ *
+ * One factor, applied at the timing sources so nothing can drift
+ * out of sync with anything else:
+ *  - Both render loops run on ANIMATION time (real seconds ×
+ *    ANIM_SPEED), so every cycle the loops drive from that clock —
+ *    prowl, breathing, head-turn looks, lantern sway and flicker,
+ *    grass sway, clouds, birds, motes, the night eyes, the ridge
+ *    silhouette, the quarry light pulses, the hit-flash and its
+ *    shake, the scene fade — runs 3× faster, together.
+ *  - Actor travel and the walk cycle are constants (ACTOR_SPEED,
+ *    WALK_CYCLE_RATE below), each multiplied by 3 in place: travel
+ *    is 13.8 units/s and the legs cycle in exact proportion, so the
+ *    stride length per unit is unchanged — actors stride faster,
+ *    they do not skate.
+ *  - Per-frame lerp rates (both camera follows, the FP facing
+ *    settle) go through animRate(): the rate that reaches the same
+ *    convergence in a third of the frames.
+ *  - The FP nervous gaze is animation too, so it is sped up with
+ *    everything else: its step receives animation time and dt
+ *    (saccades ease 3× faster, dwells last a third as long). Jacob
+ *    earlier called the FP look-around speed "perfect" — his word
+ *    now is ALL animations ×3, so the gaze is included; it is one
+ *    dial (this factor) if he wants it back on its own.
+ * NOT animation, and NOT sped up: the engine's turn logic, the
+ * world clock / day-night length (App.tsx advances game time from
+ * real elapsed time), autosave, and every gameplay semantic.
+ * ========================================================================= */
+export const ANIM_SPEED = 3
+/** A per-frame lerp rate made ANIM_SPEED× faster: applying the
+ *  base rate for 1/ANIM_SPEED as many frames lands in the same
+ *  place, so the effective rate is 1 − (1 − base)^ANIM_SPEED. */
+export const animRate = (base: number): number => 1 - Math.pow(1 - base, ANIM_SPEED)
+
+/* =========================================================================
  * Cinematic camera — the player is the focal point, 24/7.
  * The camera state is a single world-x that lerps onto the player's
  * RENDERED position every frame; the orbit never enters the camera state
@@ -801,8 +838,18 @@ function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number) 
  * ========================================================================= */
 export const CINE_FOLLOW_RATE = 0.09
 export function cineCamStep(camX: number, playerX: number): number {
-  return camX + (playerX - camX) * CINE_FOLLOW_RATE
+  return camX + (playerX - camX) * animRate(CINE_FOLLOW_RATE)
 }
+/** The cinematic orbit: how fast the phase advances per frame, and
+ *  the extra boost Jacob asked for on top of the global ×3 ("a much
+ *  faster rotating camera for the cinematic box"). The phase drives
+ *  the parallax sway and the breathing zoom AROUND the anchored
+ *  player — the player stays the focal point; the world rotates
+ *  around them. One full sway cycle took ~50s at the old rate
+ *  (0.0021/frame); at 0.0021 × ANIM_SPEED × CINE_ORBIT_BOOST it
+ *  takes ~5.5s — nine times faster. */
+export const CINE_ORBIT_RATE = 0.0021
+export const CINE_ORBIT_BOOST = 3
 
 /* =========================================================================
  * Main camera — third person, close behind the player (Valheim /
@@ -836,7 +883,7 @@ export function cineCamStep(camX: number, playerX: number): number {
  * ========================================================================= */
 export const MAIN_FOLLOW_RATE = 0.3
 export function mainCamStep(camX: number, playerX: number): number {
-  return camX + (playerX - camX) * MAIN_FOLLOW_RATE
+  return camX + (playerX - camX) * animRate(MAIN_FOLLOW_RATE)
 }
 /** The hero framing: the whole stage rendering is magnified by this
  *  much about the player, and the player's feet are pinned this far
@@ -944,8 +991,15 @@ export function playerScreenX(viewW: number, playerX: number, camX: number): num
  * design — but its actors stride at the same ACTOR_SPEED, because
  * the world is the same world in every window.
  * ========================================================================= */
-export const ACTOR_SPEED = 4.6
-export const WALK_CYCLE_RATE = 30
+/* ×3 ROUND (Jacob: "all animations sped up by 3"): both constants
+ * multiplied by 3 in place — travel 4.6 → 13.8 units/s, walk cycle
+ * 30 → 90 rad/s — so the stride length per unit travelled is
+ * exactly what it was, only covered three times faster. A 10-unit
+ * walk is now ~0.7s of striding; interpolation is delta-timed, so
+ * it stays smooth at any display rate, no judder. See ANIM_SPEED
+ * above for the rest of the round. */
+export const ACTOR_SPEED = 13.8
+export const WALK_CYCLE_RATE = 90
 
 /** The quarry dog prowls: it paces a short patrol around its engine post,
  *  turning at each end. Presentation only — the engine still owns the
@@ -970,44 +1024,75 @@ type Actor = {
   x: number; z: number; name?: string; alive: boolean
   /** Dead, and staying in the world as a corpse (see drawCorpse). */
   dead?: boolean
+  /** Combat truth, when this actor is the current opponent (or the
+   * player): the renderer draws the fight the story is telling —
+   * position, wounds and posture — not the actor's ambient post. */
+  health?: number; maxHealth?: number
+  charging?: boolean; exhausted?: boolean; offBalance?: boolean
+  /** The opponent has yielded and is on their knees awaiting the
+   * player's word (combat.surrenderOffer). */
+  yielding?: boolean
+  /** The player has climbed (combat.playerHighGround): draw them up. */
+  highGround?: boolean
+  /** This actor is the current combat opponent: no ambient prowl,
+   * no patrol — it is where the fight puts it. */
+  inCombat?: boolean
 }
 
 /** Every actor the engine places in the current scene — shared by all views.
  * A creature that fled a fight is gone from its ground for the rest of
  * the day and is NOT collected; a dead one is collected as a corpse. A
- * creature the PLAYER fled from never left, so it stays. */
+ * creature the PLAYER fled from never left, so it stays.
+ *
+ * COMBAT SYNC (the bug Jacob caught — "the sim is supposed to show
+ * what is happening; it doesn't"): this used to place every creature
+ * at its fixed home post and every NPC at its schedule position, and
+ * the combat block below only added an opponent that wasn't already
+ * listed — so for the whole of a fight the sim drew the dog standing
+ * at its post while the story had it closing, lunging, charging,
+ * being shoved and dying somewhere else entirely. Now the combat
+ * opponent's live record (position, health, posture) OVERRIDES the
+ * ambient entry for the same id, and a creature's corpse rests where
+ * the engine recorded its death (creature.x/z), not back at its post. */
 export function collectActors(w: GameState): Actor[] {
   const actors: Actor[] = []
+  const opp = w.combat?.opponents[0]
+  const isOpp = (id: string) => !!opp && opp.id === id && w.combat?.scene === w.scene
   for (const npc of w.npcs) {
     if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
+    const fighting = isOpp(npc.id)
     actors.push({
       id: npc.id, kind: npc.id === 'mara-venn' ? 'mara' : npc.id === 'derren-holt' ? 'derren' : 'bramble',
-      x: npc.x, z: npc.z, name: npc.name, alive: npc.alive !== false, dead: npc.alive === false,
+      x: fighting ? opp!.x : npc.x, z: fighting ? opp!.z : npc.z, name: npc.name, alive: npc.alive !== false, dead: npc.alive === false,
+      ...(fighting ? { health: opp!.health, maxHealth: opp!.maxHealth, charging: !!opp!.charging, exhausted: !!opp!.exhausted, offBalance: !!opp!.offBalance, yielding: !!w.combat?.surrenderOffer, inCombat: true } : {}),
     })
   }
-  const dog = (w.creatures ?? []).find(c => c.id === 'quarry-dog')
-  if (w.scene === 'quarry' && dog) {
-    if (dog.alive && dog.fledDay !== w.day) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: true })
-    else if (!dog.alive) actors.push({ id: 'quarry-dog', kind: 'dog', x: DOG_POS[0], z: DOG_POS[1], name: 'Feral dog', alive: false, dead: true })
+  const creatureActor = (id: string, kind: 'dog' | 'boar', scene: string, home: [number, number], name: string) => {
+    const c = (w.creatures ?? []).find(cr => cr.id === id)
+    if (w.scene !== scene || !c) return
+    const fighting = isOpp(id)
+    if (c.alive && c.fledDay !== w.day) actors.push({
+      id, kind, name, alive: true,
+      x: fighting ? opp!.x : home[0], z: fighting ? opp!.z : home[1],
+      ...(fighting ? { health: opp!.health, maxHealth: opp!.maxHealth, charging: !!opp!.charging, exhausted: !!opp!.exhausted, offBalance: !!opp!.offBalance, inCombat: true } : {}),
+    })
+    else if (!c.alive) actors.push({ id, kind, x: c.x ?? home[0], z: c.z ?? home[1], name, alive: false, dead: true })
   }
-  const boar = (w.creatures ?? []).find(c => c.id === 'track-boar')
-  if (w.scene === 'road' && boar) {
-    if (boar.alive && boar.fledDay !== w.day) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: true })
-    else if (!boar.alive) actors.push({ id: 'track-boar', kind: 'boar', x: BOAR_POS[0], z: BOAR_POS[1], name: 'Territorial boar', alive: false, dead: true })
-  }
+  creatureActor('quarry-dog', 'dog', 'quarry', DOG_POS, 'Feral dog')
+  creatureActor('track-boar', 'boar', 'road', BOAR_POS, 'Territorial boar')
   /* The stray dog: a second feral dog, ranging the eastbound track a
      little way down from the clearing — the game's first enemy. It
      renders exactly like the quarry dog (same kind, so the prowl and
      the corpse come free in every view). */
-  const roadDog = (w.creatures ?? []).find(c => c.id === 'road-dog')
-  if (w.scene === 'road' && roadDog) {
-    if (roadDog.alive && roadDog.fledDay !== w.day) actors.push({ id: 'road-dog', kind: 'dog', x: ROAD_DOG_POS[0], z: ROAD_DOG_POS[1], name: 'Stray dog', alive: true })
-    else if (!roadDog.alive) actors.push({ id: 'road-dog', kind: 'dog', x: ROAD_DOG_POS[0], z: ROAD_DOG_POS[1], name: 'Stray dog', alive: false, dead: true })
+  creatureActor('road-dog', 'dog', 'road', ROAD_DOG_POS, 'Stray dog')
+  if (w.combat) for (const o of w.combat.opponents) {
+    if (!actors.some(a => a.id === o.id)) actors.push({
+      id: o.id, kind: o.kind === 'beast' ? (o.id === 'track-boar' ? 'boar' : 'dog') : o.id === 'derren-holt' ? 'derren' : o.id === 'mara-venn' ? 'mara' : 'derren',
+      x: o.x, z: o.z, name: o.name, alive: true,
+      health: o.health, maxHealth: o.maxHealth, charging: !!o.charging, exhausted: !!o.exhausted, offBalance: !!o.offBalance, yielding: !!w.combat?.surrenderOffer, inCombat: true,
+    })
   }
-  if (w.combat) for (const opp of w.combat.opponents) {
-    if (!actors.some(a => a.id === opp.id)) actors.push({ id: opp.id, kind: opp.kind === 'beast' ? (opp.id === 'track-boar' ? 'boar' : 'dog') : opp.id === 'derren-holt' ? 'derren' : opp.id === 'mara-venn' ? 'mara' : 'derren', x: opp.x, z: opp.z, name: opp.name, alive: true })
-  }
-  actors.push({ id: 'player', kind: 'player', x: w.player.x, z: w.player.z, alive: true })
+  actors.push({ id: 'player', kind: 'player', x: w.player.x, z: w.player.z, alive: true, health: w.player.health, maxHealth: w.player.maxHealth, highGround: !!w.combat?.playerHighGround })
   return actors
 }
 
@@ -1156,6 +1241,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
   const pausedRef = useRef(paused)
   pausedRef.current = paused
   const actorsRef = useRef<Map<string, RenderActor>>(new Map())
+  /* Hit feedback: the sim used to draw a strike exactly like a miss —
+   * nothing moved, nothing flashed, the story said "3 damage" and the
+   * picture shrugged. Track each actor's last-seen health; when it
+   * DROPS, the actor flashes and shakes for a beat. Derived purely
+   * from state diffs, so every damage source (strike, throw, charge,
+   * lunge) shows, in every view that shares this loop. */
+  const healthRef = useRef<Map<string, number>>(new Map())
+  const flashRef = useRef<Map<string, number>>(new Map())
   const fadeRef = useRef(1)
   const sceneRef = useRef(world.scene)
   const camRef = useRef({ x: world.player.x })
@@ -1199,9 +1292,15 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const pal = palette(w.scene, hour)
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
       const sceneChanged = sceneRef.current !== w.scene
-      if (sceneChanged) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear() }
-      fadeRef.current = Math.max(0, fadeRef.current - 0.018)
-      const time = t / 1000
+      if (sceneChanged) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear(); healthRef.current.clear(); flashRef.current.clear() }
+      fadeRef.current = Math.max(0, fadeRef.current - 0.018 * ANIM_SPEED)
+      /* the whole loop runs on animation time (see ANIM_SPEED): every
+         cycle below — prowl, bob, flicker, sway, clouds, birds,
+         motes, the hit flash — reads this clock, so all of it runs
+         3× faster together. The interpolation dt stays REAL seconds:
+         travel's ×3 lives in ACTOR_SPEED itself, and scaling both
+         would compound to ×9. */
+      const time = (t / 1000) * ANIM_SPEED
       const horizon = STAGE_HORIZON
       const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
       lastTRef.current = t
@@ -1210,6 +1309,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             so movement glides at the same speed on any display rate and an
             actor in transit visibly walks the whole way) -- */
       const actors = collectActors(w)
+      for (const a of actors) {
+        if (a.health === undefined) continue
+        const prev = healthRef.current.get(a.id)
+        if (prev !== undefined && a.health < prev) flashRef.current.set(a.id, time + 0.38)
+        healthRef.current.set(a.id, a.health)
+      }
       const rendered = new Map<string, RenderActor>()
       for (const a of actors) {
         const prev = actorsRef.current.get(a.id)
@@ -1230,8 +1335,14 @@ export default function SceneView({ world, interactive = false, variant = 'main'
          parallax layers and the breathing zoom, below. */
       const cine = cineRef.current
       if (variant === 'cine') {
-        cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03
-        cine.phase += cine.vel * 0.0021
+        cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03 * ANIM_SPEED
+        /* the orbit, much faster (Jacob): the global ×3 and the
+           orbit's own ×3 boost compound — one full sway of the
+           parallax layers and breathing zoom now takes ~5.5s
+           instead of ~50s. The phase still never enters the camera
+           position: the player stays on the follow point and the
+           world rotates around them. */
+        cine.phase += cine.vel * CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST
       } else { cine.vel = 0; cine.phase = 0 }
       const orbitSway = variant === 'cine' ? Math.sin(cine.phase) : 0
       const zoom = variant === 'cine' ? 1 + 0.045 * Math.sin(cine.phase * 0.63 + 1.3) : 1
@@ -1465,12 +1576,22 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
         if (!a.alive && a.kind !== 'player') continue
         const r = rendered.get(a.id)!
-        const pw = a.kind === 'dog' ? dogProwl(time) : null
+        /* The prowl is ambient life for a dog at its post. A dog IN a
+           fight is where the fight puts it — pacing its patrol while
+           the story has it lunging at your throat was half the sync
+           bug, so the prowl stands down for the combat opponent. */
+        const pw = a.kind === 'dog' && !a.inCombat ? dogProwl(time) : null
         const az = pw ? r.z + pw.dz : r.z
+        const flashing = (flashRef.current.get(a.id) ?? 0) > time
         layers.push({
           z: az, draw: () => {
             const ax = pw ? r.x + pw.dx : r.x
-            const sx = projX(ax, camX, 1), fy = footY(az)
+            const shake = (flashing ? (Math.floor(time * 24) % 2 === 0 ? 2 : -2) : 0) + (a.charging ? Math.round(Math.sin(time * 26) * 1.5) : 0)
+            const sx = projX(ax, camX, 1) + shake, fy = footY(az)
+            /* A player who climbed fights from up there: the figure
+               rises off the baseline (its shadow rides with it, onto
+               the pillar top / branch it is standing on). */
+            const figY = a.highGround ? fy - 15 : fy
             const ph = hashStr(a.id)
             /* breathing with variation, not a metronome */
             const bob = r.moving ? Math.abs(Math.sin(r.walk)) * -1.4 : Math.sin(time * 1.7 + ph) * 0.55 + Math.sin(time * 0.43 + ph * 1.7) * 0.3
@@ -1482,20 +1603,34 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             /* rim light: the phase's key colour on the lit edge — cool
                moonlight at night, gold at the day's ends, sky by day */
             const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
-            atScale(sx, fy, stageScale(az), () => {
-              if (a.kind === 'bramble') drawBramble(ctx, sx, fy, bob)
-              else if (pw) drawDog(ctx, sx, fy, pw.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw.moving ? pw.walk : 0, pw.flip)
-              else if (a.kind === 'boar') drawBoar(ctx, sx, fy, bob, !!w.combat, r.moving ? r.walk : 0)
-              else if (a.kind === 'mara') drawPerson(ctx, sx, fy, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
-              else if (a.kind === 'derren') drawPerson(ctx, sx, fy, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
-              else drawPerson(ctx, sx, fy, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
+            const drawFigure = () => atScale(sx, figY, stageScale(az), () => {
+              if (a.kind === 'bramble') drawBramble(ctx, sx, figY, bob)
+              else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : r.walk, pw?.flip ?? false)
+              else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, r.moving ? r.walk : 0)
+              else if (a.kind === 'mara') drawPerson(ctx, sx, figY, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
+              else if (a.kind === 'derren') drawPerson(ctx, sx, figY, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
+              else drawPerson(ctx, sx, figY, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
             })
+            if (a.yielding) {
+              /* On their knees, weapon down, waiting on the player's
+                 word: the figure folds to two-thirds height about its
+                 feet. Standing tall through a surrender offer was the
+                 story and the picture telling two different tales. */
+              ctx.save(); ctx.translate(sx, figY); ctx.scale(1, 0.68); ctx.translate(-sx, -figY); drawFigure(); ctx.restore()
+            } else drawFigure()
+            if (flashing) {
+              /* the hit lands HERE: a red beat over the figure the
+                 frame its health dropped */
+              const fs = stageScale(az) * STAGE_FIGURE
+              ctx.fillStyle = 'rgba(255,64,40,0.36)'
+              ctx.fillRect(Math.round(sx - 8 * fs), Math.round(figY - 33 * fs), Math.round(16 * fs), Math.round(33 * fs))
+            }
             if (a.name && a.kind !== 'player' && Math.hypot(a.x - w.player.x, a.z - w.player.z) < 3.2) {
               /* the label rides above the figure's scaled head — figures
                  are drawn at STAGE_FIGURE now, so a fixed offset would
                  land mid-body */
               const topNative = a.kind === 'dog' ? 17 : a.kind === 'boar' ? 16 : a.kind === 'bramble' ? 28 : 31
-              const labelY = fy - Math.round(topNative * stageScale(az) * STAGE_FIGURE) - 3
+              const labelY = figY - Math.round(topNative * stageScale(az) * STAGE_FIGURE * (a.yielding ? 0.68 : 1)) - 3
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, labelY + 1)
               ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, labelY)
@@ -1775,8 +1910,11 @@ export function FirstPersonView({ world }: { world: GameState }) {
       const pal = palette(w.scene, hour)
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
       if (sceneRef.current !== w.scene) { sceneRef.current = w.scene; fadeRef.current = 1; lastPosRef.current = null }
-      fadeRef.current = Math.max(0, fadeRef.current - 0.018)
-      const time = t / 1000
+      fadeRef.current = Math.max(0, fadeRef.current - 0.018 * ANIM_SPEED)
+      /* animation time, like the diorama loops (see ANIM_SPEED):
+         clouds, birds, the treeline eyes, the idle bob and the
+         viewmodel sway all run 3× faster on this clock */
+      const time = (t / 1000) * ANIM_SPEED
 
       /* facing follows the player's real movement, turning smoothly */
       const px = w.player.x, pz = w.player.z
@@ -1788,7 +1926,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
           let diff = target - facingRef.current
           while (diff > Math.PI) diff -= Math.PI * 2
           while (diff < -Math.PI) diff += Math.PI * 2
-          facingRef.current += diff * 0.12
+          facingRef.current += diff * animRate(0.12)
           lastPosRef.current = { x: px, z: pz }
         }
       } else lastPosRef.current = { x: px, z: pz }
@@ -1797,7 +1935,11 @@ export function FirstPersonView({ world }: { world: GameState }) {
          is a camera layer over it that eases back to its target. */
       const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
       lastTRef.current = t
-      gazeRef.current = gazeStep(gazeRef.current, time, dt, !!w.combat, night, Math.random)
+      /* the gaze is animation, so it takes the ×3 with everything
+         else (see ANIM_SPEED): animation time and an animation dt —
+         saccades ease 3× faster and dwells run a third as long.
+         gazeStep itself is unchanged; only the clock it is fed. */
+      gazeRef.current = gazeStep(gazeRef.current, time, dt * ANIM_SPEED, !!w.combat, night, Math.random)
       const gaze = gazeRef.current
       const a = facingRef.current + gaze.offset
       const fx = Math.sin(a), fz = -Math.cos(a) // forward
@@ -1909,10 +2051,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
       /* -- things in the world, far to near -- */
       type FPItem = { fwd: number; draw: () => void }
       const items: FPItem[] = []
-      const stampAt = (s: HTMLCanvasElement | null, x: number, z: number, name?: string) => {
+      const stampAt = (s: HTMLCanvasElement | null, x: number, z: number, name?: string, squashY = 1) => {
         const p = project(x, z)
         if (!p || !s) return
-        const dw = s.width * p.scale, dh = s.height * p.scale
+        const dw = s.width * p.scale, dh = s.height * p.scale * squashY
         if (p.sx + dw / 2 < -10 || p.sx - dw / 2 > W + 10) return
         items.push({
           fwd: p.fwd, draw: () => {
@@ -1963,10 +2105,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
         if (!act.alive) continue
         const bob = Math.sin(time * 1.7 + act.x) * 0.6
         if (act.kind === 'bramble') stampAt(stamp('bramble', 44, 38, c => drawBramble(c, 22, 34, bob)), act.x, act.z, act.name)
-        else if (act.kind === 'dog') { const pw = dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw.flip}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw.flip)), act.x + pw.dx, act.z + pw.dz, act.name) }
+        else if (act.kind === 'dog') { const pw = act.inCombat ? null : dogProwl(time); stampAt(stamp(`dog-${!!w.combat}-${pw?.flip ?? false}`, 34, 24, c => drawDog(c, 14, 20, 0, !!w.combat, 0, pw?.flip ?? false)), act.x + (pw?.dx ?? 0), act.z + (pw?.dz ?? 0), act.name) }
         else if (act.kind === 'boar') stampAt(stamp(`boar-${!!w.combat}`, 38, 26, c => drawBoar(c, 16, 22, 0, !!w.combat, 0)), act.x, act.z, act.name)
-        else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name)
-        else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name)
+        else if (act.kind === 'mara') stampAt(stamp('mara', 36, 40, c => drawPerson(c, 17, 36, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: 0, lantern: true })), act.x, act.z, act.name, act.yielding ? 0.68 : 1)
+        else if (act.kind === 'derren') stampAt(stamp('derren', 36, 40, c => drawPerson(c, 17, 36, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: 0 })), act.x, act.z, act.name, act.yielding ? 0.68 : 1)
       }
       items.sort((m, n) => n.fwd - m.fwd).forEach(i => i.draw())
 

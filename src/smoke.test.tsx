@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { ACTOR_SPEED, cineCamStep, CINE_FOLLOW_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
+import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_BOOST, CINE_ORBIT_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -117,7 +117,9 @@ describe('main camera — third person, close behind the player (Valheim / Groun
     expect(MAIN_ANCHOR_Y).toBeGreaterThan(VIEW_H * 0.82) // the lower foreground, not the middle distance
     // the main follow is tighter than the cinematic one, same lerp form
     expect(MAIN_FOLLOW_RATE).toBeGreaterThan(CINE_FOLLOW_RATE)
-    expect(mainCamStep(0, 10)).toBeCloseTo(10 * MAIN_FOLLOW_RATE, 10)
+    /* the step applies the ×3-effective rate (animRate), not the raw
+       base rate — see the ×3 round block below */
+    expect(mainCamStep(0, 10)).toBeCloseTo(10 * animRate(MAIN_FOLLOW_RATE), 10)
   })
 
   it('the player is BIG — about a quarter of the frame — and the world towers past the horizon', () => {
@@ -190,7 +192,7 @@ describe('spacing + world speed + detail (spread-out round)', () => {
   })
 
   it('world speed: actors stride at FP pace, and the main camera settles like the FP facing', () => {
-    expect(ACTOR_SPEED).toBe(4.6) // units/s, was 2.4 — a 10-unit walk took >4s of glide, now ~2.2s
+    expect(ACTOR_SPEED).toBe(13.8) // units/s: 4.6 ×3 in the ×3 round below (was 2.4 originally) — a 10-unit walk is now ~0.7s of striding
     /* the walk cycle speeds up WITH the travel: same stride length
        per unit (phase rate ÷ speed ≈ the old 16 ÷ 2.4), so legs move
        faster because the actor does */
@@ -213,6 +215,51 @@ describe('spacing + world speed + detail (spread-out round)', () => {
     const src = readFileSync(join(process.cwd(), 'src/scene.tsx'), 'utf8')
     for (const tone of ['#1a3247', '#46303e', '#4e271e']) expect(src).toContain(`deep: '${tone}'`) // player, Mara, Derren
     expect(src).toContain('FOUR tones per') // the art header documents the new standard
+  })
+})
+
+describe('animation speed ×3 + faster cinematic orbit (×3 round)', () => {
+  /* Jacob: "the characters are moving slow. The animations are slow
+     in the cinematic and third person. I want all animations sped up
+     by 3 and also I want a much faster rotating camera for the
+     cinematic box." One global factor at the timing sources. */
+  it('the global factor is 3, and travel + walk cycle are the old values ×3', () => {
+    expect(ANIM_SPEED).toBe(3)
+    expect(ACTOR_SPEED).toBeCloseTo(4.6 * ANIM_SPEED, 10) // 13.8 units/s
+    expect(WALK_CYCLE_RATE).toBe(30 * ANIM_SPEED) // 90 rad/s
+    /* stride length per unit travelled is unchanged: legs move
+       faster because the actor does, not because it skates */
+    expect(WALK_CYCLE_RATE / ACTOR_SPEED).toBeCloseTo(30 / 4.6, 1)
+  })
+
+  it('camera follows converge 3× faster through animRate, base rates unchanged', () => {
+    expect(MAIN_FOLLOW_RATE).toBe(0.3) // the pre-×3 base rates stay the documented constants
+    expect(CINE_FOLLOW_RATE).toBe(0.09)
+    expect(animRate(MAIN_FOLLOW_RATE)).toBeCloseTo(1 - Math.pow(0.7, 3), 10) // ≈0.657/frame
+    expect(animRate(CINE_FOLLOW_RATE)).toBeCloseTo(1 - Math.pow(0.91, 3), 10) // ≈0.246/frame
+    expect(mainCamStep(0, 10)).toBeCloseTo(10 * animRate(MAIN_FOLLOW_RATE), 10)
+    expect(cineCamStep(0, 10)).toBeCloseTo(10 * animRate(CINE_FOLLOW_RATE), 10)
+    /* convergence: the main follow now settles in a third of the frames */
+    let cam = -20
+    for (let i = 0; i < 20; i++) cam = mainCamStep(cam, 0)
+    expect(Math.abs(cam)).toBeLessThan(0.01)
+  })
+
+  it('the cinematic orbit is much faster: ~5.5s a sway, nine times the old rate', () => {
+    const effPerFrame = CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST
+    expect(effPerFrame / CINE_ORBIT_RATE).toBe(9) // ×3 global, ×3 orbit boost
+    const periodS = (Math.PI * 2) / (effPerFrame * 60) // at 60fps
+    expect(periodS).toBeGreaterThan(3)
+    expect(periodS).toBeLessThan(7) // was ~50s at the un-boosted rate
+  })
+
+  it('both render loops run on animation time — the ×3 is at the clock source', () => {
+    const src = readFileSync(join(process.cwd(), 'src/scene.tsx'), 'utf8')
+    /* SceneView and FirstPersonView each take their clock from
+       (t / 1000) * ANIM_SPEED, so every cycle they drive inherits
+       the factor — no per-animation constant can be left behind */
+    expect(src.split('(t / 1000) * ANIM_SPEED').length - 1).toBe(2)
+    expect(src).toContain('CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST')
   })
 })
 
