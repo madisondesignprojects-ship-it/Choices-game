@@ -352,7 +352,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-scene {
   white-space: pre-line; margin: 0;
   font-size: 15.5px; line-height: 1.4; color: #e6d9b8;
-  cursor: pointer; user-select: none; -webkit-user-select: none;
+  display: block; min-height: 48px; cursor: pointer; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 .deck-scene:focus-visible { outline: 1px solid rgba(230, 217, 184, 0.55); outline-offset: 3px; }
