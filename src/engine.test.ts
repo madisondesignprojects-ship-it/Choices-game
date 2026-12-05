@@ -2280,3 +2280,68 @@ describe('combat balance benchmark', () => {
     expect(report.every(row => row.hp > 0 && row.achieved && row.combatEnded)).toBe(true)
   })
 })
+
+
+describe('local natural-language command coverage', () => {
+  it('understands alternate ways to inspect the scene and check inventory', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const look = resolveScenario('I have a look around', world)
+    expect(look.accepted).toBe(true)
+    expect(look.message).toMatch(/shack|road|drag marks/i)
+
+    const inventory = resolveScenario('What am I carrying?', world)
+    expect(inventory.accepted).toBe(true)
+    expect(inventory.message).toMatch(/carrying/i)
+    expect(inventory.message).toContain('hunting knife')
+  })
+
+  it('understands conversational wording for speaking with a character', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.player.x = 2.6
+    world.player.z = -1.2
+    const result = resolveScenario('I would like to speak with the bush', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('met_bramble')
+    expect(result.message).toMatch(/Bramble|branches|shrub/i)
+  })
+
+  it('understands pickup phrasing without changing the item rules', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('I scoop up a fallen branch', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).toContain('heavy branch')
+  })
+
+  it('understands handing an item to a character', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'road'
+    world.player.location = 'The Eastbound Track'
+    world.player.x = 1.5
+    world.player.z = -7.2
+    world.player.inventory.push('blue scarf')
+    const result = resolveScenario('I hand the blue scarf over to Mara', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.player.inventory).not.toContain('blue scarf')
+    expect(result.state.flags).toContain('returned_scarf')
+  })
+
+  it('understands putting the blue fragment into the sealed door', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.scene = 'lower-passage'
+    world.player.location = 'The Lower Passage'
+    world.player.x = 0
+    world.player.z = -8
+    world.player.inventory.push('blue glass fragment')
+    const result = resolveScenario('I put the blue fragment into the door', world)
+    expect(result.accepted).toBe(true)
+    expect(result.state.flags).toContain('stone_door_open')
+  })
+
+  it('does not reinterpret unrelated sentences as actions', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const result = resolveScenario('The rain is getting heavier and the road is quiet', world)
+    expect(result.accepted).toBe(false)
+    expect(result.state.player.inventory).toEqual(world.player.inventory)
+    expect(result.state.scene).toBe(world.scene)
+  })
+})
