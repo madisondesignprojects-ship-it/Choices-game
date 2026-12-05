@@ -207,13 +207,13 @@ const inflectedVerb = (token: string): { action: IntentAction; order: number } |
     const stem = token.slice(0, -3)
     stems.add(stem)
     stems.add(stem + 'e')
-    if (/(.)\\1$/.test(stem)) stems.add(stem.slice(0, -1))
+    if (stem.length > 1 && stem.charAt(stem.length - 1) === stem.charAt(stem.length - 2)) stems.add(stem.slice(0, -1))
   }
   if (token.endsWith('ed') && token.length > 4) {
     const stem = token.slice(0, -2)
     stems.add(stem)
     stems.add(stem + 'e')
-    if (/(.)\\1$/.test(stem)) stems.add(stem.slice(0, -1))
+    if (stem.length > 1 && stem.charAt(stem.length - 1) === stem.charAt(stem.length - 2)) stems.add(stem.slice(0, -1))
   }
   if (token.endsWith('es') && token.length > 4) stems.add(token.slice(0, -2))
   if (token.endsWith('s') && token.length > 3) stems.add(token.slice(0, -1))
