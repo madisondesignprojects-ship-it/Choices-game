@@ -372,6 +372,24 @@ export function CharacterModel({ background = 'Wanderer', variant = 'full' }: { 
     if (!canvas || !ctx) return
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, canvas.width, canvas.height)
+    if (variant === 'bust') {
+      /* The medallion's ground (Jacob's face-card redesign): the
+       * bust no longer floats on transparency inside its frame —
+       * it stands against a dusk scene tint, three quiet bands of
+       * deepening colour with a warm lantern glow haloed behind
+       * the head, painted in canvas space before the figure's lens
+       * transform. The CSS frame and the engraved name plaque in
+       * App/style.css complete the card; the figure itself is the
+       * same PLAYER_FIGURE the sim draws. */
+      rect(ctx, 0, 0, 200, 54, '#2c3648')
+      rect(ctx, 0, 54, 200, 44, '#4a4453')
+      rect(ctx, 0, 98, 200, 52, '#5d5348')
+      rect(ctx, 0, 96, 200, 2, 'rgba(20,16,10,0.35)') // the ground line the shoulders sit against
+      ctx.fillStyle = 'rgba(232,179,75,0.16)'
+      ctx.beginPath(); ctx.ellipse(100, 62, 47, 41, 0, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = 'rgba(232,179,75,0.14)'
+      ctx.beginPath(); ctx.ellipse(100, 62, 31, 27, 0, 0, Math.PI * 2); ctx.fill()
+    }
     ctx.save()
     if (variant === 'bust') {
       /* drawPerson paints the figure around (20, foot 44): the head
@@ -582,7 +600,14 @@ function drawTree(ctx: Ctx, x: number, foot: number, s: number, dark: boolean) {
   rect(ctx, x + 5 * s, foot - 15 * s, 2 * s, 1 * s, pit); rect(ctx, x + 6 * s, foot - 23 * s, 1.6 * s, 1 * s, pit)
 }
 
-function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
+function drawShack(ctx: Ctx, x: number, foot: number, night: boolean, face: StructureFace = 'front') {
+  /* The cinematic orbit walks AROUND the building (orbitFaceFor):
+   * the back and the two sides are their own drawings in the same
+   * plank-and-shingle language — no door on the back, the chimney
+   * swung to the other end, a woodpile where the lean-to would be.
+   * Every other view passes 'front' and gets the facade below. */
+  if (face === 'back') return drawShackBack(ctx, x, foot)
+  if (face === 'east' || face === 'west') return drawShackSide(ctx, x, foot, night, face)
   ctx.fillStyle = 'rgba(10,14,10,0.28)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 31, 4, 0, 0, Math.PI * 2); ctx.fill()
   /* plank walls: alternating row tones, dark seams, lit corner posts */
@@ -631,7 +656,117 @@ function drawShack(ctx: Ctx, x: number, foot: number, night: boolean) {
   rect(ctx, x + 13, foot - 19, 1, 7, '#38291b'); rect(ctx, x + 10, foot - 16, 8, 1, '#38291b')
 }
 
-function drawWinch(ctx: Ctx, x: number, foot: number) {
+/* The shack's back: the same plank rows and roof, but the chimney
+ * stands at the other end of the ridge, there is no door and no
+ * window — a shuttered vent high in the wall, and the winter
+ * woodpile stacked against the base. */
+function drawShackBack(ctx: Ctx, x: number, foot: number) {
+  ctx.fillStyle = 'rgba(10,14,10,0.28)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 31, 4, 0, 0, Math.PI * 2); ctx.fill()
+  const rows = ['#8a6a48', '#7d5f3e', '#8a6a48', '#77572f', '#84643f', '#7d5f3e']
+  rows.forEach((c, i) => rect(ctx, x - 24, foot - 26 + i * 4, 48, 4, c))
+  for (let i = 1; i < 6; i++) rect(ctx, x - 24, foot - 26 + i * 4, 48, 1, '#5d4530')
+  rect(ctx, x - 14, foot - 22, 9, 1, 'rgba(30,20,10,0.20)'); rect(ctx, x + 6, foot - 14, 8, 1, 'rgba(30,20,10,0.20)')
+  rect(ctx, x + 12, foot - 20, 6, 1, 'rgba(30,20,10,0.16)')
+  rect(ctx, x - 23, foot - 24, 1, 1, '#2e2620'); rect(ctx, x + 22, foot - 24, 1, 1, '#2e2620')
+  rect(ctx, x - 23, foot - 8, 1, 1, '#2e2620'); rect(ctx, x + 22, foot - 8, 1, 1, '#2e2620')
+  rect(ctx, x - 24, foot - 26, 3, 26, '#543e28'); rect(ctx, x + 21, foot - 26, 3, 26, '#6e5136')
+  rect(ctx, x - 24, foot - 3, 48, 3, 'rgba(20,14,8,0.35)')   // contact shade
+  rect(ctx, x + 15, foot - 2, 6, 2, '#776e62') // a base stone clear of the pile
+  poly(ctx, [[x - 29, foot - 25], [x, foot - 42], [x + 29, foot - 25], [x + 22, foot - 21], [x, foot - 35], [x - 22, foot - 21]], '#5d4034')
+  poly(ctx, [[x - 23, foot - 25], [x, foot - 38], [x + 23, foot - 25], [x + 17, foot - 22], [x, foot - 32], [x - 17, foot - 22]], '#7a4a38')
+  poly(ctx, [[x - 14, foot - 29], [x, foot - 38], [x + 6, foot - 30], [x, foot - 34]], '#8a5a40')
+  rect(ctx, x - 20, foot - 31, 40, 1, 'rgba(24,16,10,0.35)'); rect(ctx, x - 13, foot - 35, 26, 1, 'rgba(24,16,10,0.35)')
+  rect(ctx, x - 24, foot - 26, 48, 2, 'rgba(24,16,10,0.4)')
+  /* chimney at the ridge's LEFT end — the front view's right */
+  rect(ctx, x - 24, foot - 36, 5, 14, '#6e675e')
+  rect(ctx, x - 22, foot - 36, 2, 14, '#7d766c'); rect(ctx, x - 25, foot - 37, 7, 2, '#5a544c')
+  rect(ctx, x - 24, foot - 30, 5, 1, '#5a544c'); rect(ctx, x - 24, foot - 24, 5, 1, '#5a544c')
+  /* shuttered vent, high in the wall: frame and slats, no glass */
+  rect(ctx, x + 6, foot - 22, 9, 8, '#38291b')
+  rect(ctx, x + 7, foot - 21, 7, 6, '#453325')
+  rect(ctx, x + 7, foot - 19, 7, 1, '#2c2015'); rect(ctx, x + 7, foot - 17, 7, 1, '#2c2015')
+  /* the woodpile: log ends in pale cut wood, bark sides below */
+  rect(ctx, x - 23, foot - 9, 4, 4, '#b08d5a'); rect(ctx, x - 18, foot - 9, 4, 4, '#b08d5a'); rect(ctx, x - 13, foot - 9, 4, 4, '#b08d5a')
+  rect(ctx, x - 21, foot - 5, 4, 4, '#b08d5a'); rect(ctx, x - 16, foot - 5, 4, 4, '#b08d5a')
+  rect(ctx, x - 23, foot - 8, 1, 2, '#8a6a48'); rect(ctx, x - 18, foot - 8, 1, 2, '#8a6a48'); rect(ctx, x - 14, foot - 4, 1, 2, '#8a6a48')
+  rect(ctx, x - 24, foot - 1, 20, 1, '#6e5136')
+}
+
+/* A gable end of the shack: a narrower wall (the building's depth,
+ * not its length) under a roof that slopes away to one side. The
+ * west end carries the small window; the east end carries a barrel
+ * and a few logs instead. The roofline slants — the slope faces
+ * front-to-back, so from the side it reads as one long pitch. */
+function drawShackSide(ctx: Ctx, x: number, foot: number, night: boolean, face: 'east' | 'west') {
+  ctx.fillStyle = 'rgba(10,14,10,0.28)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 19, 3.4, 0, 0, Math.PI * 2); ctx.fill()
+  const rows = ['#8a6a48', '#7d5f3e', '#8a6a48', '#77572f', '#84643f', '#7d5f3e']
+  rows.forEach((c, i) => rect(ctx, x - 16, foot - 26 + i * 4, 32, 4, c))
+  for (let i = 1; i < 6; i++) rect(ctx, x - 16, foot - 26 + i * 4, 32, 1, '#5d4530')
+  rect(ctx, x - 10, foot - 18, 7, 1, 'rgba(30,20,10,0.20)'); rect(ctx, x + 3, foot - 10, 6, 1, 'rgba(30,20,10,0.16)')
+  rect(ctx, x - 16, foot - 26, 3, 26, '#543e28'); rect(ctx, x + 13, foot - 26, 3, 26, '#6e5136')
+  rect(ctx, x - 16, foot - 3, 32, 3, 'rgba(20,14,8,0.35)')   // contact shade
+  rect(ctx, x - 12, foot - 2, 5, 2, '#6b6359')
+  /* the pitch: ridge at one end, eave at the other — west looks
+   * down the roof's front slope, east down its back slope */
+  if (face === 'west') {
+    poly(ctx, [[x - 19, foot - 25], [x + 13, foot - 39], [x + 19, foot - 25], [x + 12, foot - 21], [x + 9, foot - 33], [x - 13, foot - 21]], '#5d4034')
+    poly(ctx, [[x - 14, foot - 25], [x + 11, foot - 36], [x + 15, foot - 25], [x + 10, foot - 22], [x + 8, foot - 31], [x - 9, foot - 22]], '#7a4a38')
+    rect(ctx, x - 6, foot - 28, 16, 1, 'rgba(24,16,10,0.35)'); rect(ctx, x + 1, foot - 32, 11, 1, 'rgba(24,16,10,0.35)')
+  } else {
+    poly(ctx, [[x - 19, foot - 25], [x - 13, foot - 39], [x + 19, foot - 25], [x + 13, foot - 21], [x - 9, foot - 33], [x - 12, foot - 21]], '#5d4034')
+    poly(ctx, [[x - 15, foot - 25], [x - 11, foot - 36], [x + 14, foot - 25], [x + 9, foot - 22], [x - 8, foot - 31], [x - 10, foot - 22]], '#7a4a38')
+    rect(ctx, x - 10, foot - 28, 16, 1, 'rgba(24,16,10,0.35)'); rect(ctx, x - 12, foot - 32, 11, 1, 'rgba(24,16,10,0.35)')
+  }
+  rect(ctx, x - 17, foot - 26, 34, 2, 'rgba(24,16,10,0.4)')
+  if (face === 'west') {
+    /* the small window, same frame and glass as the front's */
+    rect(ctx, x - 5, foot - 20, 10, 9, '#38291b')
+    rect(ctx, x - 4, foot - 19, 8, 7, night ? '#ffca7a' : '#5d7a80')
+    if (night) rect(ctx, x - 3, foot - 18, 6, 5, '#ffe1a0')
+    else rect(ctx, x - 3, foot - 18, 3, 3, '#87a8ad')
+    rect(ctx, x - 1, foot - 19, 1, 7, '#38291b'); rect(ctx, x - 4, foot - 16, 8, 1, '#38291b')
+  } else {
+    /* a barrel against the wall, and two logs beside it */
+    rect(ctx, x + 3, foot - 10, 9, 10, '#6d5138')
+    rect(ctx, x + 3, foot - 10, 9, 1, '#8a744e'); rect(ctx, x + 3, foot - 6, 9, 1, '#3a3f46'); rect(ctx, x + 3, foot - 2, 9, 1, '#4c3a2a')
+    rect(ctx, x - 9, foot - 5, 4, 4, '#b08d5a'); rect(ctx, x - 9, foot - 9, 4, 4, '#b08d5a')
+    rect(ctx, x - 8, foot - 8, 1, 2, '#8a6a48')
+  }
+}
+
+function drawWinch(ctx: Ctx, x: number, foot: number, face: StructureFace = 'front') {
+  /* The orbit sees the winch from every side too: from behind it
+   * is the same machine mirrored (crank and rope swap ends); from
+   * either side it is one A-frame leg and the drum's round end. */
+  if (face === 'back') {
+    ctx.save(); ctx.translate(2 * x, 0); ctx.scale(-1, 1)
+    drawWinchFront(ctx, x, foot)
+    ctx.restore()
+    return
+  }
+  if (face === 'east' || face === 'west') return drawWinchSide(ctx, x, foot)
+  drawWinchFront(ctx, x, foot)
+}
+
+function drawWinchSide(ctx: Ctx, x: number, foot: number) {
+  ctx.fillStyle = 'rgba(10,14,10,0.26)'
+  ctx.beginPath(); ctx.ellipse(x, foot + 2, 8, 2.2, 0, 0, Math.PI * 2); ctx.fill()
+  /* one A-frame leg in profile, braced */
+  poly(ctx, [[x - 3, foot], [x + 3, foot], [x + 1, foot - 22], [x - 2, foot - 22]], '#5d4630')
+  rect(ctx, x - 3, foot - 11, 6, 2, '#4c3a2a')
+  rect(ctx, x - 4, foot - 25, 8, 3, '#77603f'); rect(ctx, x - 4, foot - 25, 8, 1, '#8a744e')
+  /* the drum end-on: a round of rope between iron bands */
+  rect(ctx, x - 5, foot - 21, 10, 6, '#8a6a48')
+  rect(ctx, x - 5, foot - 21, 2, 6, '#b39b6d'); rect(ctx, x + 3, foot - 21, 2, 6, '#b39b6d')
+  rect(ctx, x - 5, foot - 21, 10, 1, '#3a3f46'); rect(ctx, x - 5, foot - 16, 10, 1, '#2e2620')
+  /* the rope drops straight off the drum's near edge, hook at rest */
+  rect(ctx, x + 3, foot - 15, 1, 10, '#b39b6d'); rect(ctx, x + 3, foot - 5, 2, 1, '#3a3f46')
+  rect(ctx, x - 4, foot - 1, 4, 1, '#6b6359')
+}
+
+function drawWinchFront(ctx: Ctx, x: number, foot: number) {
   ctx.fillStyle = 'rgba(10,14,10,0.26)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 14, 2.6, 0, 0, Math.PI * 2); ctx.fill()
   /* A-frame posts and a diagonal brace, three wood tones */
@@ -696,11 +831,13 @@ function drawScarf(ctx: Ctx, x: number, fy: number, t: number) {
   rect(ctx, x + 7, fy - 1 + wave, 1, 2, '#5b8cc4'); rect(ctx, x + 5, fy + wave, 1, 1, '#2c5484')
 }
 
-function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = false) {
+/* The rune door's stone surround — shared by the front and the
+ * back, which is the same masonry seen from the other side. */
+function drawDoorSurround(ctx: Ctx, x: number, foot: number) {
   ctx.fillStyle = 'rgba(6,8,12,0.35)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 19, 3, 0, 0, Math.PI * 2); ctx.fill()
-  /* stone surround: block courses with lit left edges and a vertical
-     joint cut through each block */
+  /* block courses with lit left edges and a vertical joint cut
+     through each block */
   for (let i = 0; i < 6; i++) {
     rect(ctx, x - 19, foot - 54 + i * 9, 4, 9, i % 2 ? '#3d4450' : '#454e5c')
     rect(ctx, x + 15, foot - 54 + i * 9, 4, 9, i % 2 ? '#454e5c' : '#3d4450')
@@ -708,6 +845,32 @@ function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = fals
     rect(ctx, x - 17, foot - 54 + i * 9, 1, 9, '#333a44'); rect(ctx, x + 17, foot - 54 + i * 9, 1, 9, '#333a44')
   }
   rect(ctx, x - 19, foot - 58, 38, 5, '#4c5462'); rect(ctx, x - 19, foot - 58, 38, 1, '#68727f')
+}
+
+function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = false, face: StructureFace = 'front') {
+  /* The orbit's other faces of the door: from behind, plain stone
+   * courses — the slab's back, unbanded, unruned, shut from this
+   * side whatever its state; from either side, the jamb and the
+   * slab's edge, a stone slot in the passage wall. */
+  if (face === 'back') {
+    drawDoorSurround(ctx, x, foot)
+    rect(ctx, x - 15, foot - 53, 30, 53, '#454e5c')
+    rect(ctx, x - 15, foot - 53, 30, 2, '#59636f')
+    for (let i = 0; i < 5; i++) rect(ctx, x - 15, foot - 44 + i * 10, 30, 1, '#39424f')
+    rect(ctx, x - 1, foot - 53, 1, 53, '#39424f')
+    rect(ctx, x - 15, foot - 3, 30, 3, 'rgba(6,8,12,0.30)')
+    return
+  }
+  if (face === 'east' || face === 'west') {
+    ctx.fillStyle = 'rgba(6,8,12,0.35)'
+    ctx.beginPath(); ctx.ellipse(x, foot + 2, 7, 2.4, 0, 0, Math.PI * 2); ctx.fill()
+    rect(ctx, x - 4, foot - 58, 3, 58, '#454e5c'); rect(ctx, x - 4, foot - 58, 1, 58, '#59636f')
+    rect(ctx, x + 1, foot - 58, 3, 58, '#3d4450')
+    rect(ctx, x - 1, foot - 53, 2, 53, open ? '#22334a' : '#2e333b')
+    rect(ctx, x - 4, foot - 58, 8, 3, '#4c5462')
+    return
+  }
+  drawDoorSurround(ctx, x, foot)
   /* the slab: banded, studded, carved — or open onto blue dark */
   rect(ctx, x - 15, foot - 53, 30, 53, open ? '#22334a' : '#454e5c')
   if (!open) {
@@ -734,7 +897,30 @@ function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = fals
   rect(ctx, x - 1, foot - 13, 2, 3, rune); rect(ctx, x - 2, foot - 11, 4, 1, rune)   // a fifth rune, low and central
 }
 
-function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean) {
+function drawAltar(ctx: Ctx, x: number, foot: number, tablet: boolean, face: StructureFace = 'front') {
+  /* The orbit's other faces of the altar: from behind, the same
+   * tiers with a plain back — the carved panel faces the door, and
+   * only the door; from either side, the tiers at their depth
+   * (about three-fifths the width). The tablet rides the top from
+   * every side: it is a thing ON the altar, not a carving. */
+  if (face === 'back' || face === 'east' || face === 'west') {
+    const hw = face === 'back' ? 18 : 11 // half-width of the base course
+    ctx.fillStyle = 'rgba(6,8,12,0.32)'
+    ctx.beginPath(); ctx.ellipse(x, foot + 2, hw + 4, 3, 0, 0, Math.PI * 2); ctx.fill()
+    rect(ctx, x - hw, foot - 10, hw * 2, 10, '#55555f')
+    rect(ctx, x - hw, foot - 10, hw * 2, 1, '#6d6d7a'); rect(ctx, x - hw, foot - 2, hw * 2, 2, '#43434c')
+    rect(ctx, x - hw, foot - 6, hw * 2, 1, '#43434c')
+    rect(ctx, x - hw + 4, foot - 15, (hw - 4) * 2, 5, '#5d5d6a'); rect(ctx, x - hw + 4, foot - 15, (hw - 4) * 2, 1, '#757583')
+    rect(ctx, x - hw - 2, foot - 19, (hw + 2) * 2, 4, '#6d6d7a'); rect(ctx, x - hw - 2, foot - 19, (hw + 2) * 2, 1, '#83838f')
+    if (face === 'back') { rect(ctx, x + 9, foot - 5, 2, 1, '#4c7040'); rect(ctx, x - 13, foot - 8, 3, 1, '#4c7040') }
+    if (tablet) {
+      rect(ctx, x - 4, foot - 24, 8, 5, '#8fa8c8')
+      rect(ctx, x - 4, foot - 24, 8, 1, '#c8d8ee'); rect(ctx, x + 3, foot - 24, 1, 5, '#6d84a8')
+      rect(ctx, x - 4, foot - 20, 8, 1, '#6d84a8')
+      rect(ctx, x - 2, foot - 22, 1, 2, '#e6eefb'); rect(ctx, x + 1, foot - 23, 1, 3, '#e6eefb')
+    }
+    return
+  }
   ctx.fillStyle = 'rgba(6,8,12,0.32)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 22, 3, 0, 0, Math.PI * 2); ctx.fill()
   /* tiered stone, each course lit on top and shaded at the front,
@@ -849,12 +1035,12 @@ function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number, 
  *  - Per-frame lerp rates (both camera follows, the FP facing
  *    settle) go through animRate(): the rate that reaches the same
  *    convergence in a third of the frames.
- *  - The FP nervous gaze is animation too, so it is sped up with
- *    everything else: its step receives animation time and dt
- *    (saccades ease 3× faster, dwells last a third as long). Jacob
- *    earlier called the FP look-around speed "perfect" — his word
- *    now is ALL animations ×3, so the gaze is included; it is one
- *    dial (this factor) if he wants it back on its own.
+ *  - The FP nervous gaze WAS sped up with everything else in the
+ *    ×3 round; Jacob has since carved it out explicitly: the scan
+ *    now runs at one third of that rate (its own clock, divided by
+ *    GAZE_SCAN_SLOWDOWN below) and sweeps wider. It is the single
+ *    stated exception to this factor — everything else still takes
+ *    the ×3.
  * NOT animation, and NOT sped up: the engine's turn logic, the
  * world clock / day-night length (App.tsx advances game time from
  * real elapsed time), autosave, and every gameplay semantic.
@@ -949,6 +1135,35 @@ export function cineProject(viewW: number, x: number, z: number, anchorX: number
   const { rx, rz } = cineOrbitRotate(x - playerX, z - playerZ, theta)
   const zeff = playerZ + rz
   return { sx: anchorX + rx * WORLD_PX, fy: stageFootY(zeff), figureScale: stageScale(zeff), rz, zeff }
+}
+
+/* =========================================================================
+ * Which face of a building the orbiting camera sees.
+ *
+ * Jacob: standing in front of the shack, the cinematic swung the
+ * shack AROUND him but the shack itself stayed its front facade the
+ * whole revolution — a billboard, not a building. The orbit's own
+ * geometry says where the camera is: the projection behaves as a
+ * camera parked CINE_ORBIT_RADIUS units from the player on the
+ * side the world appears to rotate away from — at phase θ the
+ * camera sits at player + (−R·sinθ, +R·cosθ) (south of the player
+ * at θ=0, looking north at the facades the game has always drawn;
+ * east at θ=π/2; north — behind the buildings — at θ=π; west at
+ * θ=3π/2). A structure at offset (dx, dz) from the player is seen
+ * from the direction v = camera − structure; the dominant axis of
+ * v names the face: v pointing south of the structure (vz > 0,
+ * camera on its south side) shows its FRONT — the face the static
+ * views have always drawn — vz < 0 its BACK, vx > 0 its EAST side,
+ * vx < 0 its WEST side. Only the cinematic view asks; every other
+ * view keeps 'front', the facade the game was drawn around.
+ * ========================================================================= */
+export type StructureFace = 'front' | 'back' | 'east' | 'west'
+export const CINE_ORBIT_RADIUS = 12
+export function orbitFaceFor(dx: number, dz: number, theta: number): StructureFace {
+  const vx = -dx - CINE_ORBIT_RADIUS * Math.sin(theta)
+  const vz = -dz + CINE_ORBIT_RADIUS * Math.cos(theta)
+  if (Math.abs(vz) >= Math.abs(vx)) return vz >= 0 ? 'front' : 'back'
+  return vx >= 0 ? 'east' : 'west'
 }
 
 /* =========================================================================
@@ -1435,10 +1650,13 @@ export function ZoneBackdrop() {
  * fills the frame and the player stands large on the boards — no
  * sky, no horizon, no mountains, because there is no outside in
  * frame. The first-person view paints the same room from inside,
- * slid a few px by the gaze. The cinematic view keeps the player
- * pinned and lets the room drift around them in shallow parallax —
- * the most of an orbit a four-walled room honestly allows; nothing
- * outside the walls is ever shown.
+ * slid a few px by the gaze. The cinematic view ORBITS the room
+ * (Jacob: the spin must work indoors too): the furnishings sit at
+ * fixed offsets from the player and swing around the pinned figure
+ * through the same orbit rotation as the outdoor world, on the
+ * same phase and period — while the walls and floor stay
+ * full-bleed beneath them, so the revolution never opens a void or
+ * shows an outside. Nothing outside the walls is ever shown.
  * ========================================================================= */
 
 /** Engine truth, restated for the renderer (deck.ts keeps the same
@@ -1470,13 +1688,101 @@ export const INTERIOR_WALL = '#6e5136'
 type ShackRoomOpts = {
   time: number
   phase: 'night' | 'dawn' | 'day' | 'dusk'
-  /** Parallax drift per layer (px): the cinematic view's held-breath
-   * orbit, the first-person gaze. Zero in the main view. */
+  /** Parallax drift per layer (px): the first-person gaze. Zero in
+   * the main view. (The cinematic view no longer drifts the room —
+   * it orbits it, via orbitPhase below.) */
   parWall: number; parMid: number; parFloor: number
   /** Draw the player standing in the room (the third-person views).
    * First person IS the player, so it passes false. */
   player: boolean
+  /** The cinematic orbit's phase, when this frame is the orbiting
+   * view: the room's furnishings then swing around the pinned
+   * player through the outdoor orbit's own rotation. Undefined in
+   * every other view — the room composes flat, exactly as before. */
+  orbitPhase?: number
 }
+
+/* The room's three furnishings, painted in a frame of the given
+ * size: the flat views call them with the real frame; the cinematic
+ * orbit calls them with the composition frame (VIEW_W × VIEW_H)
+ * under a transform that swings them around the player. Same paint
+ * either way — only the placement differs. */
+
+/* window, left: framed, a muntin cross, the day (or the night) in it */
+function paintRoomWindow(ctx: Ctx, W: number, H: number, wallBase: number, u: number, pane: string, phase: ShackRoomOpts['phase']) {
+  const night = phase === 'night'
+  const wx = Math.round(W * 0.145), wy = Math.round(H * 0.17), ww = Math.round(W * 0.115), wh = Math.round(H * 0.235)
+  rect(ctx, wx - 3, wy - 3, ww + 6, wh + 6, '#38291b')
+  rect(ctx, wx, wy, ww, wh, pane)
+  if (night) {
+    drawMoon(ctx, wx + ww - 13, wy + 12, 4)
+    rect(ctx, wx + 8, wy + 8, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, wx + 16, wy + 20, 1, 1, 'rgba(230,225,200,0.6)')
+  } else if (phase === 'day') {
+    rect(ctx, wx + 4, wy + 4, 12, 6, 'rgba(255,250,230,0.55)') // sun glare in the top corner
+  }
+  rect(ctx, wx + Math.floor(ww / 2), wy, 2, wh, '#38291b'); rect(ctx, wx, wy + Math.floor(wh / 2), ww, 2, '#38291b')
+  rect(ctx, wx - 4, wy + wh + 3, ww + 8, 3, '#453322') // sill
+  if (!night) {
+    /* the light falls in: a shaft from the window to the boards */
+    ctx.fillStyle = phase === 'day' ? 'rgba(255,240,200,0.10)' : 'rgba(255,190,120,0.12)'
+    poly(ctx, [[wx + 4, wy + wh], [wx + ww, wy + wh], [wx + ww + 66 * u, wallBase + 34], [wx + 30 * u, wallBase + 30]], ctx.fillStyle as string)
+  }
+}
+
+/* the cold hearth, centre: worked stone, a dark firebox, old ash.
+ * Cold means cold — no flame, no ember; the story says the air in
+ * here hasn't moved in seasons, and the picture agrees. */
+function paintRoomHearth(ctx: Ctx, W: number, H: number, wallBase: number) {
+  const hx = Math.round(W * 0.435), hw = Math.round(W * 0.175), hh = Math.round(H * 0.315), hy = wallBase - hh
+  rect(ctx, hx - 5, hy - 6, hw + 10, 6, '#4c3a26') // mantel beam
+  rect(ctx, hx - 5, hy - 6, hw + 10, 2, '#5d4830')
+  rect(ctx, hx, hy, hw, hh, '#6e675e')
+  rect(ctx, hx, hy, hw, 2, '#7d766c')
+  for (let ry = 12; ry < hh - 4; ry += 11) { // mortar courses
+    rect(ctx, hx, hy + ry, hw, 1, '#4c463f')
+    rect(ctx, hx + ((ry * 7) % hw), hy + ry, 1, 11, '#4c463f')
+  }
+  const fx = hx + Math.round(hw * 0.22), fw = Math.round(hw * 0.56), fy = wallBase - Math.round(hh * 0.52), fh = Math.round(hh * 0.52)
+  rect(ctx, fx - 2, fy - 2, fw + 4, fh + 2, '#57534b')
+  rect(ctx, fx, fy, fw, fh, '#17110c') // the firebox
+  ctx.fillStyle = '#9a958c' // the ash pile: pale, settled, undisturbed
+  ctx.beginPath(); ctx.ellipse(fx + fw / 2, wallBase - 2, fw * 0.42, 5, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#7d766c'
+  ctx.beginPath(); ctx.ellipse(fx + fw * 0.36, wallBase - 3, fw * 0.2, 3, 0, 0, Math.PI * 2); ctx.fill()
+  rect(ctx, fx + 4, wallBase - 9, 13, 3, '#241a12'); rect(ctx, fx + fw - 15, wallBase - 8, 11, 3, '#2c2016') // charred logs
+  rect(ctx, hx - 8, wallBase - 2, 9, 2, '#7d766c'); rect(ctx, hx + hw + 1, wallBase - 2, 8, 2, '#6e675e') // hearth stones
+}
+
+/* the door, right: standing open on the day outside */
+function paintRoomDoor(ctx: Ctx, W: number, H: number, wallBase: number, u: number, doorGlow: string, phase: ShackRoomOpts['phase']) {
+  const night = phase === 'night'
+  const dx = Math.round(W * 0.755), dy = Math.round(H * 0.155), dw = Math.round(W * 0.115), dh = wallBase + 7 - dy
+  rect(ctx, dx - 3, dy - 3, dw + 6, dh + 3, '#38291b')
+  rect(ctx, dx, dy, dw, dh, doorGlow)
+  if (night) {
+    rect(ctx, dx + 7, dy + 9, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, dx + dw - 10, dy + 16, 1, 1, 'rgba(230,225,200,0.6)')
+    drawMoon(ctx, dx + dw - 12, dy + 11, 3.4)
+  } else {
+    /* grass at the door's foot and a tree's dark hint — the
+     * clearing reduced to what a doorway honestly frames */
+    rect(ctx, dx, dy + dh - 12, dw, 12, night ? '#14213c' : '#7cab5c')
+    rect(ctx, dx, dy + dh - 12, dw, 2, 'rgba(20,30,16,0.25)')
+    poly(ctx, [[dx + dw * 0.68, dy + dh - 12], [dx + dw * 0.8, dy + dh - 30], [dx + dw * 0.92, dy + dh - 12]], 'rgba(38,66,40,0.55)')
+  }
+  /* the door itself, swung inward against the wall */
+  poly(ctx, [[dx + dw + 3, dy + 2], [dx + dw + 26 * u, dy + 10], [dx + dw + 26 * u, dy + dh - 4], [dx + dw + 3, dy + dh]], '#453325')
+  poly(ctx, [[dx + dw + 8 * u, dy + 8], [dx + dw + 21 * u, dy + 14], [dx + dw + 21 * u, dy + dh - 10], [dx + dw + 8 * u, dy + dh - 6]], '#38291b')
+  rect(ctx, dx + dw + 10 * u, dy + dh * 0.52, 2, 2, '#8a8f96') // the ring handle, edge-on
+  if (!night) {
+    /* daylight spills across the boards from the open door */
+    ctx.fillStyle = phase === 'day' ? 'rgba(255,244,205,0.13)' : 'rgba(255,196,130,0.13)'
+    poly(ctx, [[dx, wallBase + 2], [dx + dw, wallBase + 2], [dx + dw - 30 * u, H - 4], [dx - 74 * u, H - 4]], ctx.fillStyle as string)
+  }
+}
+
+/** The wall line in composition coordinates — the orbit places the
+ * furnishings' anchors against it. */
+const ROOM_BASE_C = Math.round(VIEW_H * INTERIOR_WALL_BASE)
 
 function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
   const u = W / VIEW_W
@@ -1529,90 +1835,90 @@ function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
   ctx.restore()
 
   /* -- the middle layer: window, hearth, door -- */
-  ctx.save(); ctx.translate(o.parMid, 0)
-  /* window, left: framed, a muntin cross, the day (or the night) in it */
-  {
-    const wx = Math.round(W * 0.145), wy = Math.round(H * 0.17), ww = Math.round(W * 0.115), wh = Math.round(H * 0.235)
-    rect(ctx, wx - 3, wy - 3, ww + 6, wh + 6, '#38291b')
-    rect(ctx, wx, wy, ww, wh, pane)
-    if (night) {
-      drawMoon(ctx, wx + ww - 13, wy + 12, 4)
-      rect(ctx, wx + 8, wy + 8, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, wx + 16, wy + 20, 1, 1, 'rgba(230,225,200,0.6)')
-    } else if (o.phase === 'day') {
-      rect(ctx, wx + 4, wy + 4, 12, 6, 'rgba(255,250,230,0.55)') // sun glare in the top corner
-    }
-    rect(ctx, wx + Math.floor(ww / 2), wy, 2, wh, '#38291b'); rect(ctx, wx, wy + Math.floor(wh / 2), ww, 2, '#38291b')
-    rect(ctx, wx - 4, wy + wh + 3, ww + 8, 3, '#453322') // sill
-    if (!night) {
-      /* the light falls in: a shaft from the window to the boards */
-      ctx.fillStyle = o.phase === 'day' ? 'rgba(255,240,200,0.10)' : 'rgba(255,190,120,0.12)'
-      poly(ctx, [[wx + 4, wy + wh], [wx + ww, wy + wh], [wx + ww + 66 * u, wallBase + 34], [wx + 30 * u, wallBase + 30]], ctx.fillStyle as string)
-    }
+  /* Each furnishing has a place in the room, stated as an offset
+   * from the player (who stands at the room's heart, z = −1.8 on
+   * the shack's square) and as the centre-x its flat composition
+   * gives it. The flat views paint them in place; the cinematic
+   * view rotates the offsets by its orbit phase and paints them
+   * swung around the pinned player — computed here, drawn around
+   * the player below, in rotated-depth order. */
+  type PlacedFeature = { cx: number; rz: number; s: number; ax: number; ay: number; draw: () => void }
+  let orbitFeats: PlacedFeature[] | null = null
+  if (o.orbitPhase === undefined) {
+    ctx.save(); ctx.translate(o.parMid, 0)
+    paintRoomWindow(ctx, W, H, wallBase, u, pane, o.phase)
+    paintRoomHearth(ctx, W, H, wallBase)
+    paintRoomDoor(ctx, W, H, wallBase, u, doorGlow, o.phase)
+    ctx.restore()
+  } else {
+    const th = o.orbitPhase
+    const sy = H / VIEW_H
+    const feats = [
+      { dx: -2.1, dz: -2.3, cx: 97.5, draw: () => paintRoomWindow(ctx, VIEW_W, VIEW_H, ROOM_BASE_C, 1, pane, o.phase) },
+      { dx: 0.15, dz: -2.6, cx: 251, draw: () => paintRoomHearth(ctx, VIEW_W, VIEW_H, ROOM_BASE_C) },
+      { dx: 2.2, dz: -2.3, cx: 389.5, draw: () => paintRoomDoor(ctx, VIEW_W, VIEW_H, ROOM_BASE_C, 1, doorGlow, o.phase) },
+    ]
+    orbitFeats = feats.map(f => {
+      const { rx, rz } = cineOrbitRotate(f.dx, f.dz, th)
+      /* depth scale against the player's own station (z = −1.8):
+       * a furnishing swung behind the player shrinks and rises, one
+       * swung in front grows and drops — the outdoor orbit's law,
+       * at room scale, clamped so nothing ever leaves the room */
+      const s = Math.min(1.9, Math.max(0.45, stageScale(-1.8 + rz) / stageScale(-1.8 + f.dz)))
+      return {
+        cx: f.cx, rz, s, draw: f.draw,
+        ax: W / 2 + rx * 68 * u,
+        ay: wallBase + (rz - f.dz) * 10 * sy + (f.dz + 2.6) * 14 * sy,
+      }
+    }).sort((a, b) => a.rz - b.rz)
   }
-  /* the cold hearth, centre: worked stone, a dark firebox, old ash.
-   * Cold means cold — no flame, no ember; the story says the air in
-   * here hasn't moved in seasons, and the picture agrees. */
-  {
-    const hx = Math.round(W * 0.435), hw = Math.round(W * 0.175), hh = Math.round(H * 0.315), hy = wallBase - hh
-    rect(ctx, hx - 5, hy - 6, hw + 10, 6, '#4c3a26') // mantel beam
-    rect(ctx, hx - 5, hy - 6, hw + 10, 2, '#5d4830')
-    rect(ctx, hx, hy, hw, hh, '#6e675e')
-    rect(ctx, hx, hy, hw, 2, '#7d766c')
-    for (let ry = 12; ry < hh - 4; ry += 11) { // mortar courses
-      rect(ctx, hx, hy + ry, hw, 1, '#4c463f')
-      rect(ctx, hx + ((ry * 7) % hw), hy + ry, 1, 11, '#4c463f')
-    }
-    const fx = hx + Math.round(hw * 0.22), fw = Math.round(hw * 0.56), fy = wallBase - Math.round(hh * 0.52), fh = Math.round(hh * 0.52)
-    rect(ctx, fx - 2, fy - 2, fw + 4, fh + 2, '#57534b')
-    rect(ctx, fx, fy, fw, fh, '#17110c') // the firebox
-    ctx.fillStyle = '#9a958c' // the ash pile: pale, settled, undisturbed
-    ctx.beginPath(); ctx.ellipse(fx + fw / 2, wallBase - 2, fw * 0.42, 5, 0, 0, Math.PI * 2); ctx.fill()
-    ctx.fillStyle = '#7d766c'
-    ctx.beginPath(); ctx.ellipse(fx + fw * 0.36, wallBase - 3, fw * 0.2, 3, 0, 0, Math.PI * 2); ctx.fill()
-    rect(ctx, fx + 4, wallBase - 9, 13, 3, '#241a12'); rect(ctx, fx + fw - 15, wallBase - 8, 11, 3, '#2c2016') // charred logs
-    rect(ctx, hx - 8, wallBase - 2, 9, 2, '#7d766c'); rect(ctx, hx + hw + 1, wallBase - 2, 8, 2, '#6e675e') // hearth stones
+  const drawOrbitFeature = (f: PlacedFeature) => {
+    ctx.save()
+    ctx.translate(f.ax, f.ay)
+    ctx.scale(f.s * u, f.s * (H / VIEW_H))
+    ctx.translate(-f.cx, -ROOM_BASE_C)
+    f.draw()
+    ctx.restore()
   }
-  /* the door, right: standing open on the day outside */
-  {
-    const dx = Math.round(W * 0.755), dy = Math.round(H * 0.155), dw = Math.round(W * 0.115), dh = wallBase + 7 - dy
-    rect(ctx, dx - 3, dy - 3, dw + 6, dh + 3, '#38291b')
-    rect(ctx, dx, dy, dw, dh, doorGlow)
-    if (night) {
-      rect(ctx, dx + 7, dy + 9, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, dx + dw - 10, dy + 16, 1, 1, 'rgba(230,225,200,0.6)')
-      drawMoon(ctx, dx + dw - 12, dy + 11, 3.4)
-    } else {
-      /* grass at the door's foot and a tree's dark hint — the
-       * clearing reduced to what a doorway honestly frames */
-      rect(ctx, dx, dy + dh - 12, dw, 12, night ? '#14213c' : '#7cab5c')
-      rect(ctx, dx, dy + dh - 12, dw, 2, 'rgba(20,30,16,0.25)')
-      poly(ctx, [[dx + dw * 0.68, dy + dh - 12], [dx + dw * 0.8, dy + dh - 30], [dx + dw * 0.92, dy + dh - 12]], 'rgba(38,66,40,0.55)')
-    }
-    /* the door itself, swung inward against the wall */
-    poly(ctx, [[dx + dw + 3, dy + 2], [dx + dw + 26 * u, dy + 10], [dx + dw + 26 * u, dy + dh - 4], [dx + dw + 3, dy + dh]], '#453325')
-    poly(ctx, [[dx + dw + 8 * u, dy + 8], [dx + dw + 21 * u, dy + 14], [dx + dw + 21 * u, dy + dh - 10], [dx + dw + 8 * u, dy + dh - 6]], '#38291b')
-    rect(ctx, dx + dw + 10 * u, dy + dh * 0.52, 2, 2, '#8a8f96') // the ring handle, edge-on
-    if (!night) {
-      /* daylight spills across the boards from the open door */
-      ctx.fillStyle = o.phase === 'day' ? 'rgba(255,244,205,0.13)' : 'rgba(255,196,130,0.13)'
-      poly(ctx, [[dx, wallBase + 2], [dx + dw, wallBase + 2], [dx + dw - 30 * u, H - 4], [dx - 74 * u, H - 4]], ctx.fillStyle as string)
-    }
-  }
-  ctx.restore()
 
   /* -- leaf litter on the boards, drifted against the walls and in
    * from the door, exactly where the story says it is -- */
-  ctx.save(); ctx.translate(o.parFloor, 0)
-  {
+  if (orbitFeats === null) {
+    ctx.save(); ctx.translate(o.parFloor, 0)
+    {
+      const lrnd = seeded(1717)
+      for (let i = 0; i < 30; i++) {
+        const nearDoor = lrnd() > 0.45
+        const lx = nearDoor ? W * 0.68 + lrnd() * W * 0.3 : lrnd() * W
+        const ly = wallBase + 8 + lrnd() * (H - wallBase - 14)
+        const c = ['#7a5c2e', '#8a6a35', '#5d6030', '#6e5136'][i % 4]
+        rect(ctx, lx, ly, 2 + lrnd() * 3, 1 + lrnd() * 1.5, c)
+      }
+    }
+    ctx.restore()
+  } else {
+    /* the same litter, but each drift of leaves has a place on the
+     * floor and orbits with the room: seeded spots at floor offsets
+     * from the player, rotated by the phase, drawn on the boards
+     * beneath everything that stands */
+    const th = o.orbitPhase!
+    const sy = H / VIEW_H
     const lrnd = seeded(1717)
     for (let i = 0; i < 30; i++) {
-      const nearDoor = lrnd() > 0.45
-      const lx = nearDoor ? W * 0.68 + lrnd() * W * 0.3 : lrnd() * W
-      const ly = wallBase + 8 + lrnd() * (H - wallBase - 14)
+      const ox = -3.4 + lrnd() * 6.8, oz = -2.9 + lrnd() * 3.7
+      const wob = lrnd()
+      const { rx, rz } = cineOrbitRotate(ox, oz, th)
+      const s = Math.min(1.9, Math.max(0.45, stageScale(-1.8 + rz) / stageScale(-1.8 + oz)))
+      const lx = W / 2 + rx * 68 * u
+      const ly = wallBase + (rz - oz) * 10 * sy + (oz + 2.6) * 14 * sy + 8 * sy
       const c = ['#7a5c2e', '#8a6a35', '#5d6030', '#6e5136'][i % 4]
-      rect(ctx, lx, ly, 2 + lrnd() * 3, 1 + lrnd() * 1.5, c)
+      rect(ctx, lx, ly, (2 + wob * 3) * s * u, (1 + wob * 1.5) * s * sy, c)
     }
+    /* furnishings behind the player (rotated depth at or behind
+     * his station) paint before him; the rest paint after — the
+     * outdoor pass's draw-order law, indoors */
+    for (const f of orbitFeats) if (f.rz <= 0) drawOrbitFeature(f)
   }
-  ctx.restore()
 
   /* -- the player, standing in the room -- */
   if (o.player) {
@@ -1627,6 +1933,9 @@ function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
     })
     ctx.restore()
   }
+  /* furnishings the orbit has swung IN FRONT of the player paint
+   * over him — he walks behind his own hearth at the half-turn */
+  if (orbitFeats !== null) for (const f of orbitFeats) if (f.rz > 0) drawOrbitFeature(f)
 
   /* -- the room's own grade: dim, still air, edges falling off -- */
   ctx.fillStyle = night ? 'rgba(6,8,18,0.30)' : 'rgba(10,10,16,0.13)'
@@ -1798,15 +2107,16 @@ export default function SceneView({ world, interactive = false, variant = 'main'
          pipeline below is skipped wholesale — no sky, no ridges, no
          clearing props, no outside actors. Mara waits outside the
          door, and the picture says so by not showing her. The main
-         view reframes to the room; the cinematic view keeps the
-         player pinned and lets the room drift in shallow parallax
-         around them, the honest remnant of its orbit indoors. -- */
+         view reframes to the room; the cinematic view ORBITS it —
+         the same phase that revolves the outdoor world swings the
+         room's furnishings around the pinned player, walls and
+         floor full-bleed beneath (paintShackRoom's orbitPhase). -- */
       if (inShack) {
-        const drift = variant === 'cine' ? Math.sin(cine.phase) : 0
         paintShackRoom(ctx, W, H, {
           time, phase,
-          parWall: drift * 4 * (W / VIEW_W), parMid: drift * 7 * (W / VIEW_W), parFloor: drift * 11 * (W / VIEW_W),
+          parWall: 0, parMid: 0, parFloor: 0,
           player: true,
+          orbitPhase: variant === 'cine' ? cine.phase : undefined,
         })
         if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
         return
@@ -2118,9 +2428,15 @@ export default function SceneView({ world, interactive = false, variant = 'main'
          and scale are its ROTATED depth — props swing around the
          player in the same pass as the actors */
       const P = proj
+      /* Structures present the face the camera has earned: only the
+         cinematic view orbits, so only it asks orbitFaceFor which
+         side of a building it is looking at; the main view and the
+         stage keep the front facade they were composed around. */
+      const faceOf = (x: number, z: number): StructureFace =>
+        variant === 'cine' ? orbitFaceFor(x - playerR.x, z - playerR.z, cine.phase) : 'front'
       if (w.scene === 'clearing' || w.scene === 'road') {
         const pp = P(SHACK_POS[0], SHACK_POS[1])
-        layers.push({ z: pp.zeff, draw: () => { atScale(pp.sx, pp.fy, figScale(pp.zeff), () => drawShack(ctx, pp.sx, pp.fy, night)) } })
+        layers.push({ z: pp.zeff, draw: () => { atScale(pp.sx, pp.fy, figScale(pp.zeff), () => drawShack(ctx, pp.sx, pp.fy, night, faceOf(SHACK_POS[0], SHACK_POS[1]))) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
         for (const [tx, tz, ts] of TREES) { const tp = P(tx, tz); layers.push({ z: tp.zeff, draw: () => { atScale(tp.sx, tp.fy, figScale(tp.zeff), () => drawTree(ctx, tp.sx, tp.fy, ts, night)) } }) }
         for (let i = 0; i < 10; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; const gp = P(gx, gz); layers.push({ z: gp.zeff, draw: () => { const { sx, fy } = gp; const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight); rect(ctx, sx + 1, fy - 3, 1, 3, pal.groundDark); rect(ctx, sx + 4, fy - 2, 1, 2, pal.groundDark) } }) }
@@ -2128,7 +2444,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       if (w.scene === 'quarry') {
         for (const [px, pz, ph, pb] of PILLARS) { const pp2 = P(px, pz); layers.push({ z: pp2.zeff, draw: () => { atScale(pp2.sx, pp2.fy, figScale(pp2.zeff), () => drawPillar(ctx, pp2.sx, pp2.fy, ph, pb)) } }) }
         const wp = P(WINCH_POS[0], WINCH_POS[1])
-        layers.push({ z: wp.zeff, draw: () => { atScale(wp.sx, wp.fy, figScale(wp.zeff), () => drawWinch(ctx, wp.sx, wp.fy)) } })
+        layers.push({ z: wp.zeff, draw: () => { atScale(wp.sx, wp.fy, figScale(wp.zeff), () => drawWinch(ctx, wp.sx, wp.fy, faceOf(WINCH_POS[0], WINCH_POS[1]))) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
           const sp = P(SCARF_POS[0], SCARF_POS[1])
           layers.push({ z: sp.zeff, draw: () => { atScale(sp.sx, sp.fy, figScale(sp.zeff), () => drawScarf(ctx, sp.sx, sp.fy, time)) } })
@@ -2147,11 +2463,11 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       }
       if (w.scene === 'lower-passage') {
         const dp = P(DOOR_POS[0], DOOR_POS[1])
-        layers.push({ z: dp.zeff, draw: () => { atScale(dp.sx, dp.fy, figScale(dp.zeff), () => drawDoor(ctx, dp.sx, dp.fy, w.flags.includes('stone_door_open'), night)) } })
+        layers.push({ z: dp.zeff, draw: () => { atScale(dp.sx, dp.fy, figScale(dp.zeff), () => drawDoor(ctx, dp.sx, dp.fy, w.flags.includes('stone_door_open'), night, faceOf(DOOR_POS[0], DOOR_POS[1]))) } })
       }
       if (w.scene === 'deep-chamber') {
         const ap = P(ALTAR_POS[0], ALTAR_POS[1])
-        layers.push({ z: ap.zeff, draw: () => { atScale(ap.sx, ap.fy, figScale(ap.zeff), () => drawAltar(ctx, ap.sx, ap.fy, !w.flags.includes('found_ancient_tablet'))) } })
+        layers.push({ z: ap.zeff, draw: () => { atScale(ap.sx, ap.fy, figScale(ap.zeff), () => drawAltar(ctx, ap.sx, ap.fy, !w.flags.includes('found_ancient_tablet'), faceOf(ALTAR_POS[0], ALTAR_POS[1]))) } })
       }
 
       for (const a of actors) {
@@ -2380,10 +2696,20 @@ function stamp(key: string, w: number, h: number, draw: (ctx: Ctx) => void): HTM
  * offset, and the offset always eases back toward the facing.
  * ========================================================================= */
 export type GazeState = { offset: number; target: number; next: number }
+/* The gaze's own slowdown (Jacob, this round): the scan's
+ * back-and-forth runs at ONE THIRD the speed it had under the
+ * global ×3 — FirstPersonView advances the gaze clock by
+ * (dt · ANIM_SPEED) / GAZE_SCAN_SLOWDOWN, which at ANIM_SPEED 3 is
+ * plain real time. The sweep is WIDER in the same breath: the
+ * amplitudes below are the new ranges (daylight 0.18 → 0.52 rad,
+ * night 0.42 → 0.68, combat 0.55 → 0.85), so each saccade takes in
+ * more of the periphery. Dwells are unchanged — the slowing comes
+ * from the clock, not from longer pauses. */
+export const GAZE_SCAN_SLOWDOWN = 3
 export const gazeProfile = (inCombat: boolean, night: boolean): { amp: number; dwellMin: number; dwellMax: number } =>
-  inCombat ? { amp: 0.55, dwellMin: 0.35, dwellMax: 0.9 }
-    : night ? { amp: 0.42, dwellMin: 0.6, dwellMax: 1.5 }
-      : { amp: 0.18, dwellMin: 1.6, dwellMax: 3.4 }
+  inCombat ? { amp: 0.85, dwellMin: 0.35, dwellMax: 0.9 }
+    : night ? { amp: 0.68, dwellMin: 0.6, dwellMax: 1.5 }
+      : { amp: 0.52, dwellMin: 1.6, dwellMax: 3.4 }
 export function gazeStep(g: GazeState, time: number, dt: number, inCombat: boolean, night: boolean, rand: () => number): GazeState {
   let { target, next } = g
   if (time >= next) {
@@ -2514,6 +2840,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
   worldRef.current = world
   const facingRef = useRef(0) // radians; 0 = north (-z), + = toward east
   const gazeRef = useRef<GazeState>({ offset: 0, target: 0, next: 0 })
+  const gazeClockRef = useRef(0) // the gaze's own clock — see the feed below
   const lastTRef = useRef(0)
   const lastPosRef = useRef<{ x: number; z: number } | null>(null)
   const fadeRef = useRef(1)
@@ -2568,11 +2895,15 @@ export function FirstPersonView({ world }: { world: GameState }) {
          is a camera layer over it that eases back to its target. */
       const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
       lastTRef.current = t
-      /* the gaze is animation, so it takes the ×3 with everything
-         else (see ANIM_SPEED): animation time and an animation dt —
-         saccades ease 3× faster and dwells run a third as long.
-         gazeStep itself is unchanged; only the clock it is fed. */
-      gazeRef.current = gazeStep(gazeRef.current, time, dt * ANIM_SPEED, !!w.combat, night, Math.random)
+      /* the gaze is the ONE exception to the global ×3 (Jacob's
+         explicit carve-out): it runs on its own clock advanced by
+         (dt · ANIM_SPEED) / GAZE_SCAN_SLOWDOWN — at ANIM_SPEED 3
+         that is plain real time, exactly one third of the rate the
+         ×3 round gave it. Saccades ease and dwells last on that
+         clock; the sweep's width lives in gazeProfile. */
+      const gazeDt = (dt * ANIM_SPEED) / GAZE_SCAN_SLOWDOWN
+      gazeClockRef.current += gazeDt
+      gazeRef.current = gazeStep(gazeRef.current, gazeClockRef.current, gazeDt, !!w.combat, night, Math.random)
       const gaze = gazeRef.current
       const a = facingRef.current + gaze.offset
       const fx = Math.sin(a), fz = -Math.cos(a) // forward

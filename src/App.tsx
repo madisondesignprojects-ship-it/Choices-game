@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
-import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, type DeckAction, type DeckEntry } from './deck'
+import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { playVoice, setVoiceEnabled, setVoiceVolume, stopVoice } from './voice'
@@ -99,9 +99,19 @@ export default function App() {
   const [voiceEnabled, setVoiceEnabledState] = useState(() => { try { return localStorage.getItem('wayward-voice-enabled') !== 'false' } catch { return true } })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [log, setLog] = useState<LogEntry[]>([])
-  const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const [openBox, setOpenBox] = useState<string | null>(null)
   const logId = useRef(0)
   const lastWorldTickRef = useRef(Date.now())
+  const logRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const keyTargetsRef = useRef<Array<() => void>>([])
+  /* Mirrors for the once-registered keyboard handler: it must read
+   * the CURRENT screen, overlay and submission state, not the
+   * render it was born in. */
+  const screenRef = useRef(screen); screenRef.current = screen
+  const overlayRef = useRef(overlay); overlayRef.current = overlay
+  const submittingRef = useRef(isSubmitting); submittingRef.current = isSubmitting
+  const openBoxRef = useRef(openBox); openBoxRef.current = openBox
 
   /* Viewport sizing: iOS Safari and in-app browsers do not always
      agree with the layout viewport about how much screen the game
@@ -132,13 +142,13 @@ export default function App() {
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
   useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); setVoiceVolume(audioVolume); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
-  useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   useEffect(() => {
     if (screen === 'game' && message.trim()) playVoice(message, world?.scene ?? 'field', !!world?.combat)
     else stopVoice()
     return () => stopVoice()
   }, [message, screen, world?.scene, world?.combat, voiceEnabled])
+  useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
   const canContinue = useMemo(() => {
     try { return !!(localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)) } catch { return false }
@@ -151,7 +161,7 @@ export default function App() {
     setMessage(OPENING_MESSAGE)
     setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
     setLog([{ id: ++logId.current, day: fresh.day, time: fresh.time, text: OPENING_MESSAGE, refused: false }])
-    setOpenGroup(null)
+    setOpenBox(null)
     setNotice(''); setOverlay(null); setScreen('game')
   }
 
@@ -168,7 +178,7 @@ export default function App() {
         setMessage(d.message ?? 'The world settles around you.')
         setPrompt(d.prompt ?? 'What do you do next?')
         setLog([{ id: ++logId.current, day: resumed.day, time: resumed.time, text: d.message ?? 'The world settles around you.', refused: false }])
-        setOpenGroup(null)
+        setOpenBox(null)
         setOverlay(null); setScreen('game')
       }
     } catch { setNotice('Save could not be loaded.') }
@@ -235,14 +245,68 @@ export default function App() {
       setWorld(finalState)
       setMessage(result.message); setPrompt(result.prompt)
       setNotice(result.accepted ? 'accepted' : 'rejected')
-      setLog(prev => [{ id: ++logId.current, day: finalState.day, time: finalState.time, text: result.message, refused: !result.accepted }, ...prev].slice(0, 40))
+      /* A chosen option closes its box: the pick is made, and the
+       * section returns to the grid (or to whatever the new state
+       * forces — a pending question, a fight). */
+      setOpenBox(null)
+      /* appended, not prepended: the log reads chronologically,
+       * newest at the bottom, and the auto-scroll effect above
+       * keeps that newest entry in view */
+      setLog(prev => [...prev, { id: ++logId.current, day: finalState.day, time: finalState.time, text: result.message, refused: !result.accepted }].slice(-40))
     } finally {
       setIsSubmitting(false)
     }
   }
 
   /* An expanded deck group belongs to the place it was opened in. */
-  useEffect(() => { setOpenGroup(null) }, [world?.scene])
+  useEffect(() => { setOpenBox(null) }, [world?.scene])
+
+  /* The event log follows its own tail (Jacob): entries read
+   * chronologically, newest last, and when a new one lands the log
+   * scrolls to the bottom so the latest beat is the visible one —
+   * no manual scrolling to catch up with the story. */
+  useEffect(() => {
+    const el = logRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [log])
+
+  /* Keyboard control for the OPTIONS list (Jacob): the buttons
+   * carry visible numbers, and the number keys press them — 1–9,
+   * and 0 for the tenth — exactly as a click would, group heads
+   * included; the up/down arrows scroll the list itself. Scoped to
+   * the game screen with no overlay open (an open overlay keeps its
+   * own keys and its own scrolling) and never while a form control
+   * holds focus. The targets are rebuilt every render (see
+   * keyTargets below) so a key always presses the button whose
+   * number it matches, in the list as it currently stands. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (screenRef.current !== 'game' || overlayRef.current !== null) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const el = listRef.current
+        if (!el) return
+        e.preventDefault()
+        el.scrollTop += e.key === 'ArrowDown' ? 84 : -84
+        return
+      }
+      /* Backspace backs out of an open box to the grid (Jacob) —
+       * the same move as the section's BACK button. With no box
+       * open it does nothing here. */
+      if (e.key === 'Backspace' && openBoxRef.current !== null) {
+        e.preventDefault()
+        setOpenBox(null)
+        return
+      }
+      if (/^[0-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const run = keyTargetsRef.current[(e.key === '0' ? 10 : Number(e.key)) - 1]
+        if (run) { e.preventDefault(); run() }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
@@ -352,29 +416,76 @@ export default function App() {
     </button>
   )
 
-  const renderEntry = (entry: DeckEntry, num: number) => {
-    if (entry.kind !== 'group') return renderAction(entry, num)
-    const open = openGroup === entry.label
-    return (
-      <div key={`group-${entry.label}`} className="deck-group">
+  /* The keyboard's view of the OPTIONS section (see the key
+   * handler above): every button the section currently shows, in
+   * render order, each paired with the run its click performs —
+   * the boxes at grid level, or the open box's options inside it.
+   * The numbers printed on the buttons are positions in this same
+   * list, so the number a player sees is the key that presses it.
+   * Rebuilt fresh each render and handed over through the ref. */
+  const keyTargets: Array<() => void> = []
+  const numberedAction = (action: DeckAction) => {
+    keyTargets.push(() => { if (!submittingRef.current) void submitCommand(action.command) })
+    return renderAction(action, keyTargets.length)
+  }
+  /* The box grid (Jacob's redesign of the OPTIONS section): the
+   * top level is a GRID OF BOXES — one box per group or lone
+   * action, filling the section. Choosing a group box plays the
+   * open animation and its options take over the ENTIRE section;
+   * a BACK button (or the Backspace key) returns to the grid, and
+   * choosing an option closes the box behind the pick. Pending
+   * questions and combat keep their forced full-section lists —
+   * unmissable, no grid to hide behind. */
+  const renderBox = (entry: DeckEntry) => {
+    if (entry.kind !== 'group') {
+      keyTargets.push(() => { if (!submittingRef.current) void submitCommand(entry.command) })
+      const num = keyTargets.length
+      return (
         <button
-          className="deck-action deck-group-head"
+          key={`box-${entry.label}`}
+          className={`deck-action deck-box kind-${entry.kind}`}
           disabled={isSubmitting}
-          aria-expanded={open}
-          onClick={() => { playSfx('ui'); setOpenGroup(open ? null : entry.label) }}
+          onClick={() => { void submitCommand(entry.command) }}
         >
           <span className="deck-num">{num}</span>
-          <span className="deck-mark" aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <span className="deck-mark" aria-hidden="true">{KIND_MARKS[entry.kind]}</span>
           <span className="deck-label">{entry.label}</span>
         </button>
-        {open && (
-          <div className="deck-group-children">
-            {entry.children.map(child => renderAction(child))}
-          </div>
-        )}
-      </div>
+      )
+    }
+    keyTargets.push(() => { if (!submittingRef.current) { playSfx('ui'); setOpenBox(entry.label) } })
+    const num = keyTargets.length
+    return (
+      <button
+        key={`box-${entry.label}`}
+        className="deck-action deck-box deck-group-head"
+        disabled={isSubmitting}
+        onClick={() => { playSfx('ui'); setOpenBox(entry.label) }}
+      >
+        <span className="deck-num">{num}</span>
+        <span className="deck-mark" aria-hidden="true">▸</span>
+        <span className="deck-label">{entry.label}</span>
+        <span className="deck-box-count">{entry.children.length} choices</span>
+      </button>
     )
   }
+  const renderOpenBox = (group: DeckGroup) => (
+    <>
+      <div className="deck-open-head">
+        <button className="deck-back-btn" onClick={() => { playSfx('ui'); setOpenBox(null) }}>‹ BACK</button>
+        <span className="deck-open-title">{group.label}</span>
+      </div>
+      {group.children.map(child => numberedAction(child))}
+    </>
+  )
+  const openEntry = openBox ? deck.entries.find(e => e.kind === 'group' && e.label === openBox) : undefined
+  const optionsView = deck.pending ? 'pending' : openEntry ? `box-${openEntry.label}` : 'grid'
+  const optionsBody = deck.pending
+    ? deck.pending.map(action => numberedAction(action))
+    : openEntry && openEntry.kind === 'group'
+      ? renderOpenBox(openEntry)
+      : deck.entries.map(entry => renderBox(entry))
+  keyTargetsRef.current = keyTargets
 
   return (
     <main className="game-shell">
@@ -403,7 +514,6 @@ export default function App() {
            * competing with the choices for width. It still dictates
            * and never asks; the panels below spend the height. */}
           <aside className="deck-happening">
-            <h3 className="deck-heading deck-band-heading">HAPPENING</h3>
             <div className="deck-happening-body">
               <p className="deck-scene">{message}</p>
               {situation && <p className="deck-situation">{situation}</p>}
@@ -428,12 +538,11 @@ export default function App() {
              * threads counted on the rail, one tap from the full
              * Journal — the grid's width belongs to the panels. */}
             <button className="rail-btn rail-leads" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
-              <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">{openLeadCount > 0 ? `LEADS · ${openLeadCount}` : 'LEADS'}</span>
+              <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">LEADS</span>{openLeadCount > 0 && <span className="rail-count"> · {openLeadCount}</span>}
             </button>
           </nav>
 
           <aside className="deck-you">
-            <h3 className="deck-heading">YOU</h3>
             <div className="deck-portrait"><CharacterModel background={world.player.background} variant="bust" /></div>
             <div className="deck-name">{world.player.name}</div>
             <div className="deck-who">{world.player.background} · {world.player.motivation}</div>
@@ -447,7 +556,6 @@ export default function App() {
               ))}
             </dl>
             <div className="deck-factions">
-              <h4 className="deck-subhead">STANDING</h4>
               {world.factions.map(faction => {
                 const tier = standingTierWord(faction.standing)
                 return (
@@ -461,21 +569,27 @@ export default function App() {
           </aside>
 
           <section className="deck-actions">
-            <h3 className="deck-heading deck-options-heading">
+            {/* No heading bar (Jacob: the labels go, the content
+             * fills the box) — but the title row stays: it is not a
+             * label, it is information (where you are, or the combat
+             * round, or what the world is asking), set as one slim
+             * line inside the panel with the verdict beside it. */}
+            <div className="deck-list-title">
               <span>{optionsTitle}</span>
               {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
-            </h3>
-            <div className="deck-list">
-              {deck.pending
-                ? deck.pending.map((action, i) => renderAction(action, i + 1))
-                : deck.entries.map((entry, i) => renderEntry(entry, i + 1))}
+            </div>
+            <div
+              className={`deck-list${optionsView === 'grid' ? ' deck-boxes' : optionsView !== 'pending' ? ' deck-openview' : ''}`}
+              ref={listRef}
+              key={optionsView}
+            >
+              {optionsBody}
             </div>
           </section>
 
           <aside className="deck-side">
             <div className="deck-mapbox">
-              <h3 className="deck-heading">MAP</h3>
-              <svg className="deck-map" viewBox="0 0 220 160" role="img" aria-label="Map of the known world">
+              <svg className="deck-map" viewBox="0 0 220 160" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
                 <defs>
                   <radialGradient id="map-parchment" cx="42%" cy="38%" r="85%">
                     <stop offset="0%" stopColor="#ecd9ab" />
@@ -567,8 +681,7 @@ export default function App() {
               </svg>
             </div>
             <div className="deck-logbox">
-              <h3 className="deck-heading">EVENT LOG</h3>
-              <div className="deck-log">
+              <div className="deck-log" ref={logRef}>
                 {log.length === 0 && <p className="deck-log-empty">Nothing has happened yet.</p>}
                 {log.map(entry => (
                   <div key={entry.id} className={`log-entry${entry.refused ? ' refused' : ''}`}>

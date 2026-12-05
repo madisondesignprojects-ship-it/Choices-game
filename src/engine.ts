@@ -148,6 +148,7 @@ const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
  {id:"blue-scarf",name:"the blue scarf",aliases:["scarf","blue cloth","tomas's scarf"],x:1.4,z:-3.5},
  {id:"strange-light",name:"the strange light",aliases:["light","glow","glimmer","orb","pillar"],x:-1.5,z:-5.5},
  {id:"lower-passage",name:"the lower passage",aliases:["lower passage","passage below","underground passage"],x:0,z:-9},
+ {id:"scratched-writing",name:"the scratched writing",aliases:["scratched writing","writing","footprints","notebook"],x:-3.8,z:-4},
  {id:"rune-door",name:"the rune door",aliases:["rune door","stone door","sealed door","stone gate"],x:0,z:-10},
  {id:"altar",name:"the altar",aliases:["altar","tablet","inscription"],x:0,z:-5},
 ];
@@ -637,11 +638,12 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  }
  if(/approach|move toward|move closer to|walk toward|walk up to|walk over to|come closer to|sneak toward|sneak over to|sneak to|creep toward|creep closer to|head toward|head over to/.test(t)||(/walk to|walk over to|move to|go to|go over to|run to/.test(t)&&/mara|bush|bramble|shack|door|scarf|derren|winch|light|glow/.test(t))){
   if(/derren|keeper|guard|quarryman|scarf|blue cloth|winch|light|glow/.test(t)&&s.scene!=="quarry")return reject(s,"That target is at the Old Quarry, beyond the pine ridge. Travel there first (try \"travel to the quarry\") before approaching it.")
-  if(/notebook|scratched wall|footprints|door|rune|stone gate/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
+  if(/notebook|scratched|writing|footprints/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
+  if(/door|rune|stone gate/.test(t)&&!["lower-passage","deep-chamber"].includes(s.scene))return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/altar|inscription|tablet/.test(t)&&s.scene!=="deep-chamber")return reject(s,"The altar is beyond the sealed door. Reach the deep chamber first.")
   if(/quarry|stone pit/.test(t)&&s.scene!=="quarry"){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"You follow the faint trail through the pines until it opens onto the abandoned quarry. Strange lights drift between broken stone pillars. Something blue lies near the edge of the pit.",prompt:"What do you investigate first?",state:s};}
   const registeredTarget=getIntentWorldEntities(s).find(entity=>entity.id===intent.entityId)
-  const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched wall|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
+  const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched|writing|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
   if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(registeredTarget&&registeredTarget.id==="quarry-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"quarry-dog","opponent","You are already within the feral dog's reach — it lunges, all teeth and flying gravel.")
@@ -685,7 +687,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
-  if(/inspect|examine|look|study/.test(t))return {accepted:true,message:"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
+  if(/inspect|examine|look|study|investigate/.test(t))return {accepted:true,message:"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
   if(/repair|fix|crank|turn|pull|use|clear/.test(t)){
    if(!s.flags.includes("derren_tomas_clue")&&!s.flags.includes("derren_helped")&&!s.flags.includes("derren_winch_hint")&&!s.flags.includes("mara_lower_passage_lead"))return reject(s,"You don't know enough about the winch yet. Ask Derren what happened to the lower passage.")
    if(s.flags.includes("winch_repaired")){s.pendingAction={command:"descend",label:"descending into the lower passage"};return {accepted:true,message:"The winch is already turning. The heavy stone slab has shifted enough to leave a narrow opening.",prompt:"The lower passage is open. Do you descend?",state:s}}
@@ -799,7 +801,11 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    return {accepted:true,message:"You search the ground around you in a slow spiral, parting the grass and turning the leaf litter. Drag marks, old wagon ruts, your own footprints — and nothing dropped, buried, or hidden that this place hasn't already shown you.",prompt:"What do you do?",state:s}
   }
  }
- if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if(/shack|door|house/.test(t)&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));
+ if(/rune|stone door|sealed door|stone gate/.test(t)&&s.scene==="deep-chamber"&&/look|inspect|examine|search|study|observe|investigate|read/.test(t)){
+  if(Math.hypot(s.player.x,s.player.z+10)>2.0)return reject(s,tooFarMessage(s,"The sealed stone door",0,-10,"examine it","It stands at the far end of the chamber, where you came in."))
+  return {accepted:true,message:"The stone door stands open the way you left it, cold passage air breathing through the gap. From this side the runes are worn smooth and the socket sits empty and dark.",prompt:"The chamber hums around the altar. What do you do?",state:s}
+ }
+ if(/look|inspect|examine|search|study|observe|investigate/.test(t)){s.time="LATE DUSK";if((/shack|house/.test(t)||(/door/.test(t)&&!/rune|stone gate|sealed/.test(t)))&&Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"inspect its door"));
   /* A bare "look around" describes the scene the player is actually
    * standing in. This fallback used to return the clearing's text —
    * shack, road, drag marks — in EVERY scene, so looking around at
@@ -868,12 +874,12 @@ const AUTO_APPROACH_RANGE = 4.0
 export const INTERACTION_RADIUS: Record<string, number> = {
   'old-bramble': 2.1, 'mara-venn': 2.5, 'derren-holt': 2.5, 'shack': 2.8,
   'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5,
-  'rune-door': 2.0, 'altar': 2.0,
+  'scratched-writing': 1.8, 'rune-door': 2.0, 'altar': 2.0,
 }
 const ENTITY_SCENES: Record<string, string[]> = {
   'old-bramble': ['clearing', 'road'], 'mara-venn': ['clearing', 'road'], 'shack': ['clearing', 'road'],
   'derren-holt': ['quarry'], 'winch': ['quarry'], 'strange-light': ['quarry'], 'blue-scarf': ['quarry'],
-  'rune-door': ['lower-passage'], 'altar': ['deep-chamber'],
+  'scratched-writing': ['lower-passage'], 'rune-door': ['lower-passage', 'deep-chamber'], 'altar': ['deep-chamber'],
 }
 export const NPC_SCENES: Record<string, string[]> = {
   'mara-venn': ['clearing', 'road'], 'old-bramble': ['clearing', 'road'], 'derren-holt': ['quarry'],
@@ -1887,7 +1893,14 @@ export function resolveScenario(raw: string, current: GameState): Resolution {
     start.pendingAction = null
   } else if (current.pendingInvestigate && current.pendingInvestigate.length > 0) {
     const offered = INVESTIGABLES.filter(entry => current.pendingInvestigate!.includes(entry.id) && entry.scenes.includes(current.scene))
-    const pick = offered.length > 0 ? matchInvestigatePick(reply, offered) : null
+    /* A reply headed by an approach verb is a command, not a pick:
+     * the pick matcher tests each entry's keyword pattern against
+     * the whole reply, so "approach the scratched writing" would
+     * match the writing's pattern and be swallowed as a pick —
+     * dead-ending the very approach the picker offered beside the
+     * out-of-range pick. Approach-headed replies clear the pending
+     * list and process as the commands they are. */
+    const pick = offered.length > 0 && !/^(?:approach|walk|move|head|go|step|come)\b/.test(reply) ? matchInvestigatePick(reply, offered) : null
     if (pick) {
       const cleared = structuredClone(current)
       cleared.pendingInvestigate = null

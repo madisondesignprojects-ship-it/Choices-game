@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createWorld, resolveScenario, type GameState } from './engine'
+import { createWorld, resolveScenario, INVESTIGABLES, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, type DeckAction, type DeckEntry } from './deck'
 
 /**
@@ -33,6 +33,10 @@ const offered = (world: GameState): DeckAction[] => {
 
 const labels = (world: GameState): string[] => offered(world).map(a => a.label)
 const commands = (world: GameState): string[] => offered(world).map(a => a.command)
+const groupChildren = (world: GameState, label: string): DeckAction[] => {
+  const group = deriveDeckActions(world).entries.find(e => e.kind === 'group' && e.label === label)
+  return group && group.kind === 'group' ? group.children : []
+}
 
 const at = (w: GameState, scene: string, x: number, z: number, flags: string[] = []) => {
   w.scene = scene; w.player.x = x; w.player.z = z; w.flags.push(...flags); return w
@@ -107,15 +111,15 @@ describe('deck derivation coverage', () => {
     expect(commands(nearDerren())).toContain('ask Derren about Tomas')
   })
 
-  it('several people out of earshot collapse into ONE Approach button that picks who', () => {
-    /* Jacob: "instead of like 2 'approach' buttons let's do one
-     * then it lets you select who." At spawn, Mara and Bramble are
-     * both out of earshot: the top level must carry a single
-     * "Approach" group — never two approach buttons — whose
-     * children are the people, dispatching the same commands. */
+  it('one verb, one button: approaches AND attacks collapse to a picker', () => {
+    /* Jacob, twice over: "instead of like 2 'approach' buttons
+     * let's do one then it lets you select who" — and then "same
+     * for attack as approach; one button, then attack options. The
+     * list needs to be condensed." The rule is uniform now: same
+     * verb, differing only by target → one group button whose
+     * children are the targets, dispatching the same commands. */
     const model = deriveDeckActions(spawn())
-    const topApproaches = model.entries.filter(e => e.kind === 'approach')
-    expect(topApproaches).toHaveLength(0)
+    expect(model.entries.filter(e => e.kind === 'approach')).toHaveLength(0)
     const group = model.entries.find(e => e.kind === 'group' && e.label === 'Approach')
     expect(group, 'one collapsed Approach group').not.toBeUndefined()
     const children = (group as Extract<DeckEntry, { kind: 'group' }>).children
@@ -126,18 +130,67 @@ describe('deck derivation coverage', () => {
       const result = resolveScenario(child.command, structuredClone(spawn()))
       for (const pattern of GENERIC) expect(result.message).not.toMatch(pattern)
     }
-    /* A lone PERSON approach stays a direct button — no picker for
-     * one who. (The quarry also offers object approaches — the
-     * scarf, the strange light; those are things, not people, and
-     * stay direct buttons by design, so this assertion is about
-     * Derren's approach specifically.) */
+    /* Attacks pool the scene's creatures and people behind one
+     * button too — at spawn, the two people; no bare attack buttons
+     * survive at the top level. */
+    const attacks = model.entries.find(e => e.kind === 'group' && e.label === 'Attack')
+    expect(attacks, 'one collapsed Attack group').not.toBeUndefined()
+    const attackChildren = (attacks as Extract<DeckEntry, { kind: 'group' }>).children
+    expect(attackChildren.map(c => c.label)).toEqual(['Mara Venn', 'Old Bramble'])
+    expect(attackChildren.map(c => c.command)).toEqual(['attack Mara Venn', 'attack Old Bramble'])
+    expect(model.entries.some(e => e.kind !== 'group' && e.label.startsWith('Attack '))).toBe(false)
+    /* The generalization Jacob ordered: the quarry's object
+     * approaches (the scarf, the strange light) collapse WITH
+     * Derren's into the same picker — scene things first (they sit
+     * earlier in the list), then the person. The earlier
+     * people-only carve-out is retired by his instruction. */
     const quarryEntries = deriveDeckActions(quarryFresh()).entries
-    expect(quarryEntries.some(e => e.kind === 'group' && e.label === 'Approach')).toBe(false)
-    expect(quarryEntries.some(e => e.kind === 'approach' && (e as DeckAction).command === 'approach Derren Holt')).toBe(true)
-    /* Once you're beside someone, there is nothing to collapse:
-     * talk replaces approach at the top level. */
+    const quarryApproach = quarryEntries.find(e => e.kind === 'group' && e.label === 'Approach')
+    expect(quarryApproach, 'one collapsed Approach group at the quarry').not.toBeUndefined()
+    const quarryChildren = (quarryApproach as Extract<DeckEntry, { kind: 'group' }>).children
+    expect(quarryChildren.map(c => c.label)).toEqual(['The Winch', 'The Blue Scarf', 'The Strange Light', 'Derren Holt'])
+    expect(quarryChildren.map(c => c.command)).toEqual(['approach the winch', 'approach the blue scarf', 'approach the strange light', 'approach Derren Holt'])
+    /* …and the quarry's attacks pool the dog and Derren, creatures
+     * first */
+    const quarryAttack = quarryEntries.find(e => e.kind === 'group' && e.label === 'Attack')
+    expect(quarryAttack, 'one collapsed Attack group at the quarry').not.toBeUndefined()
+    const quarryAttackChildren = (quarryAttack as Extract<DeckEntry, { kind: 'group' }>).children
+    expect(quarryAttackChildren.map(c => c.label)).toEqual(['The Feral Dog', 'Derren Holt'])
+    expect(quarryAttackChildren.map(c => c.command)).toEqual(['attack the feral dog', 'attack Derren Holt'])
+    /* The road pools everything: both creatures, both people. */
+    const roadAttack = deriveDeckActions(road()).entries.find(e => e.kind === 'group' && e.label === 'Attack')
+    expect(roadAttack, 'one collapsed Attack group on the road').not.toBeUndefined()
+    expect((roadAttack as Extract<DeckEntry, { kind: 'group' }>).children.map(c => c.label))
+      .toEqual(['The Stray Dog', 'The Territorial Boar', 'Mara Venn', 'Old Bramble'])
+    /* A lone approach stays a direct button — one tap, no picker:
+     * beside Mara, only Bramble is left to approach… */
     const nearTop = deriveDeckActions(nearMara()).entries
     expect(nearTop.some(e => e.kind === 'group' && e.label === 'Approach')).toBe(false)
+    expect(nearTop.some(e => e.kind === 'approach' && (e as DeckAction).command === 'approach Old Bramble')).toBe(true)
+    /* …and in the chamber the altar AND the stone door are both out
+     * of reach from the entrance, so the two approaches group like
+     * everywhere else (change 11 gave the door its approach). */
+    expect(groupChildren(chamber(), 'Approach').map(c => c.label)).toEqual(['The Altar', 'The Stone Door'])
+  })
+
+  it('combat throws collapse the same way — one Throw button, then pick what', () => {
+    /* Several throwables in hand: the derivation used to stack a
+     * Throw button per thing; now one Throw group carries them,
+     * children labelled by the thing, dispatching the same
+     * commands. */
+    const world = dogFight()
+    world.player.inventory.push('smooth stone', 'sturdy stick')
+    const entries = deriveDeckActions(world).entries
+    const group = entries.find(e => e.kind === 'group' && e.label === 'Throw')
+    expect(group, 'one collapsed Throw group').not.toBeUndefined()
+    const children = (group as Extract<DeckEntry, { kind: 'group' }>).children
+    expect(children.map(c => c.command)).toEqual(['throw the smooth stone', 'throw the sturdy stick', 'throw the hunting knife'])
+    expect(children.map(c => c.label)).toEqual(['The smooth stone', 'The sturdy stick', 'The hunting knife'])
+    expect(entries.some(e => e.kind !== 'group' && e.label.startsWith('Throw '))).toBe(false)
+    /* a lone throwable (the plain dog fight's knife) stays direct */
+    const lone = deriveDeckActions(dogFight()).entries
+    expect(lone.some(e => e.kind === 'group' && e.label === 'Throw')).toBe(false)
+    expect(lone.some(e => e.kind !== 'group' && (e as DeckAction).command === 'throw the hunting knife')).toBe(true)
   })
 
   it('the scarf flows: take it at the quarry, give it to Mara', () => {
@@ -149,8 +202,13 @@ describe('deck derivation coverage', () => {
     expect(commands(backNearMara)).toContain('give the blue scarf to Mara')
   })
 
-  it('the winch is gated on knowledge and reach, and opens the way down', () => {
-    expect(labels(quarryFresh()).join(' ')).not.toMatch(/winch/i)
+  it('the winch: repair is gated on knowledge and reach; the approach is always offered out of reach', () => {
+    /* No knowledge, out of reach: the APPROACH is offered (change
+     * 11 — investigating the winch refuses from beyond its radius,
+     * so the way to close the distance is always listed), but
+     * Repair is not: that still waits for know-how. */
+    expect(commands(quarryFresh())).toContain('approach the winch')
+    expect(commands(quarryFresh())).not.toContain('repair the winch')
     /* Knowledge but out of reach (far side of the quarry): approach. */
     const knowsFar = at(createWorld('Rowan', 'Wanderer'), 'quarry', 0, 3, ['visited_quarry', 'derren_winch_hint'])
     expect(commands(knowsFar)).toContain('approach the winch')
@@ -245,6 +303,77 @@ describe('deck map derivation', () => {
         const result = resolveScenario(node.command, structuredClone(world))
         for (const pattern of GENERIC) expect(result.message).not.toMatch(pattern)
         expect(result.accepted, `map route ${node.command}`).toBe(true)
+      }
+    }
+  })
+})
+
+/* Change 11 — Jacob hit a live dead-end: he picked "Investigate the
+ * scratched writing" in the picker, got a too-far rejection ("about
+ * 35 paces"), and had no approach to close the distance — worse, the
+ * rejection's own suggested command ("approach the scratched
+ * writing") drew the generic don't-understand answer, because the
+ * writing was never a registered entity and the deck labelled its
+ * approach "Approach the Footprints". His rule: approach is ALWAYS
+ * offered for every investigable present in the scene that is out of
+ * range, people and objects alike — no listed action may dead-end
+ * on distance with no way to close it. */
+describe('approach is always offered — no distance dead-ends', () => {
+  it("Jacob's case: the picker offers the writing's approach beside the pick, and approach → read works", () => {
+    const listed = resolveScenario('investigate', passage())
+    expect(listed.state.pendingInvestigate).toContain('scratched-writing')
+    const model = deriveDeckActions(listed.state)
+    const approach = (model.pending ?? []).find(a => a.command === 'approach the scratched writing')
+    expect(approach, 'the picker must list the approach beside the out-of-range pick').toBeTruthy()
+    const closed = resolveScenario(approach!.command, listed.state)
+    expect(closed.accepted).toBe(true)
+    const relisted = resolveScenario('investigate', closed.state)
+    const read = resolveScenario('the scratched writing', relisted.state)
+    expect(read.accepted).toBe(true)
+    expect(read.state.flags).toContain('found_tomas_note')
+    /* And the normal deck names the same approach plainly (as a
+     * child of the Approach group — never "footprints" again). */
+    expect(groupChildren(passage(), 'Approach').map(c => c.label)).toContain('The Scratched Writing')
+    expect(commands(passage())).toContain('approach the scratched writing')
+    expect(commands(passage())).not.toContain('approach the footprints')
+  })
+
+  it('the altar pick in the deep chamber offers its approach beside it, and the door has one too', () => {
+    const listed = resolveScenario('investigate', chamber())
+    const model = deriveDeckActions(listed.state)
+    expect((model.pending ?? []).map(a => a.command)).toContain('approach the altar')
+    expect((model.pending ?? []).map(a => a.command)).toContain('approach the stone door')
+    const closed = resolveScenario('approach the altar', listed.state)
+    const relisted = resolveScenario('investigate', closed.state)
+    expect(resolveScenario('the altar', relisted.state).accepted).toBe(true)
+    /* The chamber's own deck also carries the door approach. */
+    expect(commands(chamber())).toContain('approach the stone door')
+    const atDoor = resolveScenario('approach the stone door', chamber())
+    expect(atDoor.accepted).toBe(true)
+    const relisted2 = resolveScenario('investigate', atDoor.state)
+    expect(resolveScenario('the rune door', relisted2.state).accepted).toBe(true)
+  })
+
+  it('sweep: every investigable offered in every state either investigates from here or has an approach route that closes the distance', () => {
+    for (const [name, make] of STATES) {
+      const world = make()
+      if (world.combat) continue
+      const here = INVESTIGABLES.filter(e => e.scenes.includes(world.scene) && !(world.investigated ?? []).includes(e.id))
+      for (const inv of here) {
+        const listed = resolveScenario('investigate', structuredClone(world))
+        if (!listed.state.pendingInvestigate?.includes(inv.id)) continue
+        const picked = resolveScenario(inv.name, listed.state)
+        if (picked.accepted) continue
+        expect(picked.message, `${name} / ${inv.id}: a failed pick must fail on distance, not on understanding`).toMatch(/too far/)
+        const pendingModel = deriveDeckActions(listed.state)
+        const candidates = [...(pendingModel.pending ?? []), ...offered(world)].filter(a => a.kind === 'approach')
+        const closes = candidates.some(a => {
+          const stepped = resolveScenario(a.command, structuredClone(world))
+          if (!stepped.accepted) return false
+          const relisted = resolveScenario('investigate', stepped.state)
+          return resolveScenario(inv.name, relisted.state).accepted
+        })
+        expect(closes, `${name} / ${inv.id}: no offered approach closes the distance`).toBe(true)
       }
     }
   })

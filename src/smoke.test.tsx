@@ -72,7 +72,9 @@ const buttonByText = (text: string) =>
  * took; the map is the button each command became. */
 const DECK_LABELS: Record<string, string> = {
   'travel to the quarry': 'Travel to the Old Quarry',
-  'attack the dog': 'Attack the Feral Dog',
+  /* attacks collapse like approaches now: the dog is a child of
+     the one Attack button, labelled by name alone */
+  'attack the dog': 'The Feral Dog',
   'observe': 'Observe',
 }
 /** A deck button's label lives in its .deck-label span — the
@@ -81,18 +83,31 @@ const DECK_LABELS: Record<string, string> = {
 const deckLabelOf = (el: HTMLElement): string =>
   el.querySelector('.deck-label')?.textContent?.trim() ?? ''
 
-const submitAction = async (command: string) => {
-  const label = DECK_LABELS[command] ?? command
-  const find = () => [...document.querySelectorAll<HTMLElement>('.deck-action')]
+/** Finds a deck button by label through the box UI: the button
+ * may sit in the grid, or inside an open box — boxes are opened
+ * one at a time (backing out of a wrong one via its BACK button)
+ * until the label shows. */
+const findDeckButton = async (root: ParentNode, label: string): Promise<HTMLElement | undefined> => {
+  const find = () => [...root.querySelectorAll<HTMLElement>('.deck-action')]
     .find(el => deckLabelOf(el) === label)
   let el = find()
-  if (!el) {
-    for (const head of [...document.querySelectorAll<HTMLElement>('.deck-group-head')]) {
-      await act(async () => { head.click() })
-      el = find()
-      if (el) break
-    }
+  const tried = new Set<string>()
+  for (let i = 0; i < 24 && !el; i++) {
+    const back = root.querySelector<HTMLElement>('.deck-back-btn')
+    if (back) { await act(async () => { back.click() }); el = find(); continue }
+    const next = [...root.querySelectorAll<HTMLElement>('.deck-group-head')]
+      .find(h => !tried.has(deckLabelOf(h)))
+    if (!next) break
+    tried.add(deckLabelOf(next))
+    await act(async () => { next.click() })
+    el = find()
   }
+  return el
+}
+
+const submitAction = async (command: string) => {
+  const label = DECK_LABELS[command] ?? command
+  const el = await findDeckButton(document, label)
   expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
   await act(async () => { el!.click() })
 }
@@ -646,7 +661,7 @@ describe('mobile interaction layer (iPhone fix round)', () => {
        start: media-query overrides share the selector name.) */
     const panelAt = css.search(/(^|\n)\.deck \{/)
     expect(panelAt).toBeGreaterThanOrEqual(0)
-    expect(css.slice(panelAt, panelAt + 700)).toContain('width: calc(100% - 28px)')
+    expect(css.slice(panelAt, panelAt + 700)).toContain('width: 100%')
     expect(css.slice(panelAt, panelAt + 700)).not.toContain('width: min(')
     /* The touch layer keys on ANY coarse pointer, so an iPad with a
        trackpad attached still counts as a touch device. */
@@ -893,9 +908,17 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
     expect(ruleBody('.deck-action {')).toContain('linear-gradient(180deg, #33281a, #261c11)')
   })
 
-  it('heraldic headings in lantern amber, the HP bar in deep red', () => {
-    expect(ruleBody('.deck-heading')).toContain('color: #e8b34b')
-    expect(ruleBody('.deck-heading')).toContain('font-family: var(--serif)')
+  it('no label chrome remains — the HP bar in deep red, the scene in parchment', () => {
+    /* Jacob: "I don't need every section on the bottom to be
+       labeled." The heading bars are gone from the stylesheet
+       entirely — no HAPPENING/YOU/MAP/EVENT LOG strips eating the
+       panels' height. The one line that survives, the OPTIONS
+       title row, is information (the place, the round), set in
+       quiet mono — not a bar. */
+    expect(css).not.toContain('.deck-heading')
+    expect(css).not.toContain('.deck-subhead')
+    expect(css).not.toContain('.deck-band-heading')
+    expect(ruleBody('.deck-list-title')).toContain('font-family: var(--mono)')
     expect(ruleBody('.deck-hp-track em')).toContain('#7e241b')
     expect(ruleBody('.deck-scene')).toContain('color: #e6d9b8')
     expect(ruleBody('.log-stamp')).toContain('color: #d9a441')
@@ -965,7 +988,12 @@ describe('dashboard smoke pass', () => {
     expect(deck!.querySelector('.deck-map')).not.toBeNull()
     expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
     expect(deck!.textContent).not.toContain('WHAT DO YOU DO?')
-    expect(deck!.querySelector('.deck-happening .deck-heading')?.textContent).toContain('HAPPENING')
+    /* no panel wears a label any more (Jacob's refinement round):
+       the deck contains no heading elements at all, and the map is
+       the whole of its box — the svg fills it, stretched to the
+       box's own shape */
+    expect(deck!.querySelector('.deck-heading')).toBeNull()
+    expect(deck!.querySelector('.deck-map')!.getAttribute('preserveAspectRatio')).toBe('none')
 
     /* deck buttons are the only input there is: Investigate opens
        the engine's own picker as buttons, and picking a target runs
@@ -1072,8 +1100,8 @@ describe('deck layout: the options are on the surface, not buried', () => {
     const happening = document.querySelector('.deck-happening')!
     expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
     expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
-    /* the band and every panel, present and headed — and LEADS is
-       NOT among the panels any more: it is a button on the rail */
+    /* the band and every panel, present and UNlabelled — and LEADS
+       is NOT among the panels any more: it is a button on the rail */
     for (const sel of ['.deck-rail', '.deck-you', '.deck-happening', '.deck-actions', '.deck-mapbox', '.deck-logbox']) {
       expect(document.querySelector(sel), sel).not.toBeNull()
     }
@@ -1097,8 +1125,9 @@ describe('deck layout: the options are on the surface, not buried', () => {
        top strip is gone entirely, its height given to the panels —
        and the OPTIONS list gets what's left of the deck after the
        HAPPENING band takes its slim share off the top and the
-       panel's own FIXED chrome (padding + heading) comes out; the
-       retired input row no longer appears in this arithmetic at
+       panel's own FIXED chrome (padding + the slim title row —
+       the heading bars are gone) comes out; the retired input row
+       no longer appears in this arithmetic at
        all. Chrome/margin constants below are the rendered heights
        of those fixed rows under the same rules (border-box, the
        declared paddings and font sizes), spelled out so a future
@@ -1111,19 +1140,21 @@ describe('deck layout: the options are on the surface, not buried', () => {
       const listH = deckH - chrome
       return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
     }
-    /* desktop 1440×900: sim 50%, deck margins 24, chrome ≈94 (the
-       HAPPENING band ≈46 — a heading line plus one scene line and
-       its gap — over the OPTIONS chrome ≈48: padding 18 + heading
-       30), button pitch ≈42 (36px button + 6px gap) → ≈8 visible */
-    expect(budget(900, simDesktop, 24, 94, 42)).toBeGreaterThanOrEqual(5)
+    /* desktop 1440×900: sim 50%, deck margins 24, chrome ≈86 (the
+       HAPPENING band ≈46 — padding 14 and the narration lines, its
+       body capped at 64px; the band's old heading line is gone —
+       over the OPTIONS chrome ≈40: padding 18 + the slim title row
+       ≈22 that replaced the 30px heading bar), button pitch ≈42
+       (36px button + 6px gap) → ≈8 visible */
+    expect(budget(900, simDesktop, 24, 86, 42)).toBeGreaterThanOrEqual(5)
     /* iPad landscape 1180×820: same chrome, but the touch floor
-       makes the pitch ≈50 (44px button + 6px gap) → ≈5 visible */
-    expect(budget(820, simDesktop, 24, 94, 50)).toBeGreaterThanOrEqual(4)
-    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈44
-       (band ≈34 under the short-screen rules + OPTIONS padding 12
-       and heading ≈22, the heading row compressed there), pitch
-       ≈39 (34px button + 5px gap) → ≈4 visible */
-    expect(budget(390, simShort, 10, 44, shortButton + 5)).toBeGreaterThanOrEqual(3)
+       makes the pitch ≈50 (44px button + 6px gap) → ≈6 visible */
+    expect(budget(820, simDesktop, 24, 86, 50)).toBeGreaterThanOrEqual(4)
+    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈62
+       (band ≈28 under the short-screen rules — padding 10 + one
+       13px scene line — + OPTIONS padding 12 and title row ≈22),
+       pitch ≈39 (34px button + 5px gap) → ≈4 visible */
+    expect(budget(390, simShort, 10, 62, shortButton + 5)).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -1151,16 +1182,7 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
   const btn = (host: HTMLElement, text: string) =>
     [...host.querySelectorAll('button')].find(b => (b.textContent ?? '').includes(text))
   const clickDeck = async (host: HTMLElement, label: string) => {
-    const find = () => [...host.querySelectorAll<HTMLElement>('.deck-action')]
-      .find(el => deckLabelOf(el) === label)
-    let el = find()
-    if (!el) {
-      for (const head of [...host.querySelectorAll<HTMLElement>('.deck-group-head')]) {
-        await act(async () => { head.click() })
-        el = find()
-        if (el) break
-      }
-    }
+    const el = await findDeckButton(host, label)
     expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
     await act(async () => { el!.click() })
   }
@@ -1215,6 +1237,113 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
       .find(b => b.textContent?.includes('PACK'))!
     await act(async () => { packBtn.click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    await unmount(root, host)
+  }, 30000)
+
+  it('the keyboard plays too: number keys press the numbered options, arrows scroll the list', async () => {
+    const { host, root } = await mount()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+    const list = host.querySelector<HTMLElement>('.deck-list')!
+    /* the numbers are ON the buttons, in order, heads included —
+       the number a player sees is the key that presses it */
+    const numbered = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
+    expect(numbered.length).toBeGreaterThanOrEqual(8)
+    numbered.forEach((el, i) => {
+      expect(el.querySelector('.deck-num')?.textContent, `button ${i + 1} carries its number`).toBe(String(i + 1))
+    })
+    /* key 1 presses the first option exactly as a click would: at
+       spawn that is Enter the Shack, and the world moves inside */
+    expect(host.querySelector('.main-box .view-label')?.textContent).not.toContain('INSIDE')
+    await act(async () => { key('1') })
+    expect(host.querySelector('.main-box .view-label')?.textContent).toContain('INSIDE THE SHACK')
+    /* an open overlay keeps its own keys: with the Journal up, a
+       number key must NOT fire an option behind it */
+    await act(async () => { btn(host, 'JOURNAL')!.click() })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    await act(async () => { key('2') })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(host.querySelector('.main-box .view-label')?.textContent).toContain('INSIDE THE SHACK')
+    await act(async () => { (host.querySelector('.overlay-card .close') as HTMLButtonElement).click() })
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+    /* the arrows scroll the OPTIONS list itself, both ways */
+    list.scrollTop = 0
+    await act(async () => { key('ArrowDown') })
+    expect(list.scrollTop).toBe(84)
+    await act(async () => { key('ArrowDown') })
+    expect(list.scrollTop).toBe(168)
+    await act(async () => { key('ArrowUp') })
+    expect(list.scrollTop).toBe(84)
+    await unmount(root, host)
+  }, 30000)
+
+  it('OPTIONS is a box grid: a box opens to fill the section, BACK and Backspace return to the grid', async () => {
+    const { host, root } = await mount()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+    /* grid level: boxes, one per group or lone action, group
+       boxes carrying their choice counts */
+    expect(host.querySelector('.deck-list.deck-boxes'), 'the OPTIONS section opens as a box grid').not.toBeNull()
+    const approachBox = [...host.querySelectorAll<HTMLElement>('.deck-box.deck-group-head')]
+      .find(el => deckLabelOf(el) === 'Approach')
+    expect(approachBox).not.toBeUndefined()
+    expect(approachBox!.querySelector('.deck-box-count')?.textContent).toMatch(/2 choices/)
+    /* choosing the box opens it over the whole section */
+    await act(async () => { approachBox!.click() })
+    const open = host.querySelector('.deck-list.deck-openview')
+    expect(open, 'the open box takes over the whole section').not.toBeNull()
+    expect(host.querySelector('.deck-list.deck-boxes')).toBeNull()
+    expect(open!.querySelector('.deck-back-btn')).not.toBeNull()
+    expect([...open!.querySelectorAll<HTMLElement>('.deck-action')].map(el => deckLabelOf(el))).toEqual(['Mara Venn', 'Old Bramble'])
+    /* Backspace returns to the grid */
+    await act(async () => { key('Backspace') })
+    expect(host.querySelector('.deck-list.deck-boxes')).not.toBeNull()
+    expect(host.querySelector('.deck-openview')).toBeNull()
+    /* reopen, and the BACK button returns too */
+    await clickDeck(host, 'Approach')
+    expect(host.querySelector('.deck-openview')).not.toBeNull()
+    await act(async () => { host.querySelector<HTMLElement>('.deck-back-btn')!.click() })
+    expect(host.querySelector('.deck-list.deck-boxes')).not.toBeNull()
+    /* number keys work inside an open box: reopen Approach and
+       press 1 — the first child (Mara Venn) is approached exactly
+       as a click would, and the pick closes the box behind it */
+    await clickDeck(host, 'Approach')
+    await act(async () => { key('1') })
+    expect(host.querySelector('.deck-openview')).toBeNull()
+    const maraHead = [...host.querySelectorAll<HTMLElement>('.deck-group-head')].find(el => deckLabelOf(el) === 'Mara Venn')
+    expect(maraHead, 'after approaching, Mara has her own box in the grid').not.toBeUndefined()
+    await unmount(root, host)
+  }, 30000)
+
+  it('the box open is a real CSS expand animation, and the grid is a grid', () => {
+    const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+    expect(css).toContain('@keyframes deck-open-in')
+    expect(css).toMatch(/\.deck-openview\s*\{[^}]*animation:\s*deck-open-in/)
+    expect(css).toMatch(/\.deck-boxes\s*\{[^}]*display:\s*grid/)
+  })
+
+  it('the event log follows its tail: a new entry scrolls it to the bottom', async () => {
+    const { host, root } = await mount()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    const logEl = host.querySelector<HTMLElement>('.deck-log')!
+    /* jsdom has no layout, so give the log a virtual depth: if the
+       auto-scroll fires on the next entry, scrollTop must land on
+       exactly this scrollHeight */
+    Object.defineProperty(logEl, 'scrollHeight', { value: 500, configurable: true })
+    logEl.scrollTop = 0
+    await clickDeck(host, 'Look Around')
+    expect(logEl.scrollTop).toBe(500)
+    /* the entry itself arrived, newest LAST — the log reads
+       chronologically, so the bottom is where the latest lives:
+       the opening beat is first, and the last entry is the very
+       message HAPPENING is showing */
+    const entries = [...host.querySelectorAll('.deck-log .log-entry p')].map(el => el.textContent ?? '')
+    expect(entries.length).toBeGreaterThanOrEqual(2)
+    expect(entries[0]).toContain('awake')
+    expect(entries[entries.length - 1]).toBe(host.querySelector('.deck-scene')?.textContent)
     await unmount(root, host)
   }, 30000)
 })

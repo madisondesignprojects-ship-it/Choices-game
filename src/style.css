@@ -178,17 +178,27 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    and one or two on desktop. Narration and options are separate
    boxes now, the narration is a slim band rather than a column,
    and the top status strip is gone, its height given to these
-   panels. */
+   panels.
+   Refinement round (Jacob): the label chrome is GONE — no panel
+   wears a heading bar any more; content fills each box, and the
+   map graphic fills its whole panel. And the grid tells the truth
+   about its columns at last: when LEADS left the grid for the
+   rail, its fixed 264px track stayed behind in the template — a
+   phantom fifth column standing empty at the deck's right edge,
+   a fifth of the screen doing nothing. The template now declares
+   exactly the four columns the four panels occupy, the deck spans
+   the shell's full width edge to edge, and the recovered width
+   belongs to OPTIONS and the map/log column. */
 .deck {
   position: relative;
-  margin: 12px auto; width: calc(100% - 28px);
+  margin: 12px 0; width: 100%;
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column; gap: 10px;
 }
 .deck-grid {
   flex: 1 1 auto; min-height: 0;
   display: grid; gap: 10px;
-  grid-template-columns: 54px 200px minmax(0, 1.35fr) minmax(0, 1fr) 264px;
+  grid-template-columns: 64px 200px minmax(0, 1.35fr) minmax(0, 1fr);
 }
 .deck-grid > * { min-width: 0; min-height: 0; }
 .deck-you, .deck-happening, .deck-actions, .deck-mapbox, .deck-logbox {
@@ -197,11 +207,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 10px 30px rgba(0, 0, 0, 0.45);
   color: #d9c9a3;
 }
-.deck-heading {
-  margin: 0 0 8px; font-family: var(--serif); font-weight: 700;
-  font-size: 13px; letter-spacing: 2.2px; color: #e8b34b;
-  border-bottom: 1px solid #4c3a22; padding-bottom: 5px;
+/* The OPTIONS panel's one surviving line of chrome — and it is
+   not a label: the place's name (or the combat round, or what the
+   world is asking) and the world's verdict on the last act. It
+   carries information, so it stays; it is set as a plain line of
+   text inside the panel — no bar, no border, no band. */
+.deck-list-title {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.6px; color: #a99e86;
+  margin: 0 0 7px;
 }
 .deck-notice { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.2px; font-weight: 400; }
 .deck-notice.good { color: #a8c686; }
@@ -212,18 +226,47 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   min-height: 0; overflow-y: auto;
   padding: 10px 12px; text-align: center;
 }
-/* The portrait is a FACE, not a figure: the bust crop fills the
-   card's width at a 4:3 frame, head and shoulders large. It is a
-   visual presence, not an information element — everything the
-   card needs to SAY lives in the compact rows beneath it. The box
-   itself did not grow; the model inside it did. */
+/* The portrait is a FACE, not a figure — and now it is a face
+   CARD (Jacob's redesign): a medallion in a carved-wood frame.
+   The bust stands against a dusk-tinted ground with a lantern
+   glow behind the head (painted in the canvas, see
+   CharacterModel), the frame is layered wood with brass rivets at
+   its corners and a fine brass line around the picture, and the
+   character's name is set INTO the frame's bottom edge as an
+   engraved plaque overlapping it. The box itself did not grow;
+   everything the card needs to SAY still lives in the compact
+   rows beneath. */
 .deck-portrait {
-  width: 100%; aspect-ratio: 4 / 3; margin: 2px auto 6px; overflow: hidden;
-  border: 2px solid #4c3a22; background: #14100b;
+  position: relative;
+  width: 100%; aspect-ratio: 4 / 3; margin: 2px auto 0; overflow: hidden;
+  padding: 6px;
+  background: linear-gradient(180deg, #4a3823, #33261a 55%, #2a1e12);
+  border: 2px solid #241a10;
+  box-shadow: inset 0 0 0 1px #5d4830, inset 0 1px 0 #6e5626, 0 2px 5px rgba(0, 0, 0, .45);
+}
+.deck-portrait::before, .deck-portrait::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 8px; pointer-events: none;
+  background:
+    radial-gradient(circle at 7px 4px, #d9bc72 0 1.6px, #57431f 2.6px, transparent 3.4px),
+    radial-gradient(circle at calc(100% - 7px) 4px, #d9bc72 0 1.6px, #57431f 2.6px, transparent 3.4px);
+}
+.deck-portrait::before { top: 0; }
+.deck-portrait::after { bottom: 0; }
+.deck-portrait .character-model {
+  width: 100%; height: 100%; display: block;
+  border: 1px solid #c8a75a;
   box-shadow: inset 0 0 0 1px #0d0a06;
 }
-.deck-portrait .character-model { width: 100%; height: 100%; border: none; display: block; }
-.deck-name { font-family: var(--serif); font-size: 18px; color: #efe3c2; }
+.deck-name {
+  position: relative; display: inline-block;
+  margin: -13px auto 0; padding: 3px 14px 4px;
+  font-family: var(--serif); font-size: 17px; font-weight: 700;
+  letter-spacing: 2.5px; text-transform: uppercase; color: #efe3c2;
+  background: linear-gradient(180deg, #4a3823, #2e2113);
+  border: 1px solid #8a6a35; border-radius: 2px;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, .65), 0 1px 0 rgba(255, 235, 200, .14);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 235, 200, .12);
+}
 .deck-who { font-size: 11.5px; color: #a99e86; margin-top: 1px; }
 .deck-hp { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
 .deck-hp-track {
@@ -259,21 +302,21 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   color: #d9c9a3; padding: 6px 2px;
 }
 .rail-glyph { font-size: 16px; line-height: 1; color: #e8b34b; }
-.rail-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.2px; color: #a99e86; text-align: center; }
+.rail-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.2px; color: #a99e86; text-align: center; white-space: nowrap; }
 /* The LEADS button: the journal's open threads as a count on the
    rail, where the LEADS panel used to spend a whole grid column.
    The count is live state, not decoration — it is the number of
-   leads, commitments and rumors still open. */
+   leads, commitments and rumors still open. It rides on its OWN
+   line under the word (Jacob: the button didn't fit — "LEADS · 12"
+   as one line is wider than the rail, so the count wrapped and
+   clipped; the rail is also wider now, 64px, its proper share). */
 .rail-leads .rail-label { color: #e8b34b; }
+.rail-count { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e8b34b; white-space: nowrap; }
 
 /* Standing, folded into the YOU card: the three factions as compact
    rows under the vitals — name and tier word, nothing more. The
    tier colours are the deck's standing language wherever it speaks. */
 .deck-factions { margin-top: 10px; text-align: left; }
-.deck-subhead {
-  margin: 0 0 2px; font-family: var(--mono); font-weight: 400;
-  font-size: 9.5px; letter-spacing: 1.8px; color: #8d7f63;
-}
 .deck-faction {
   display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
   border-top: 1px dashed #3d2f1c; padding: 3.5px 0; font-size: 11.5px;
@@ -300,9 +343,6 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   flex: 0 0 auto; min-height: 0;
   display: flex; align-items: flex-start; gap: 14px;
   padding: 7px 14px;
-}
-.deck-band-heading {
-  margin: 0; padding: 3px 0 0; border-bottom: none; flex: 0 0 auto;
 }
 .deck-happening-body {
   flex: 1 1 auto; min-width: 0; max-height: 64px; overflow-y: auto;
@@ -350,13 +390,52 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-action.kind-combat { border-color: #6e3a2a; }
 .deck-action.kind-confirm .deck-mark { color: #a8c686; }
 .deck-action.kind-deny .deck-mark { color: #e08a7d; }
-.deck-group { display: flex; flex-direction: column; }
-.deck-group-children {
-  display: flex; flex-direction: column; gap: 5px;
-  margin: 5px 0 1px 17px; padding-left: 9px;
-  border-left: 2px solid #3d2f1c;
+/* The OPTIONS box grid (Jacob's redesign): the section's top
+   level is a grid of boxes — one per group or lone action —
+   filling the whole section. Choosing a group box opens it with
+   a quick expand/zoom (the .deck-openview animation below), its
+   options taking over the entire section like a file opening in
+   a piece of high-tech software; the BACK button (or Backspace)
+   returns to the grid, which settles back in with the reverse
+   zoom. Picking an option closes the box behind the pick. */
+.deck-list.deck-boxes {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-auto-rows: minmax(54px, auto); align-content: start; gap: 8px;
+  animation: deck-grid-in .22s ease-out;
 }
-.deck-group-children .deck-action { font-size: 13.5px; padding: 6px 9px; }
+.deck-box {
+  flex-direction: column; align-items: flex-start; justify-content: center;
+  gap: 1px; padding: 7px 10px; position: relative; width: auto;
+}
+.deck-box .deck-num { position: absolute; top: 4px; right: 4px; }
+.deck-box .deck-mark { width: auto; font-size: 13px; }
+.deck-box-count {
+  font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em;
+  color: #a68d5f; text-transform: uppercase;
+}
+.deck-list.deck-openview { animation: deck-open-in .26s cubic-bezier(.2, .85, .25, 1); transform-origin: 50% 32%; }
+.deck-open-head { display: flex; align-items: center; gap: 10px; padding: 1px 0 3px; }
+.deck-back-btn {
+  font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .12em;
+  color: #171106; background: linear-gradient(180deg, #d9b566, #b8933f);
+  border: 1px solid #8a6a35; border-radius: 2px; padding: 4px 9px; cursor: pointer;
+  box-shadow: inset 0 1px 0 #ecd28e;
+}
+.deck-open-title {
+  font-family: var(--serif); font-size: 15px; letter-spacing: .14em;
+  text-transform: uppercase; color: #e8cf9e;
+}
+@keyframes deck-open-in {
+  from { opacity: 0; transform: scale(.93) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes deck-grid-in {
+  from { opacity: 0; transform: scale(1.035); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-list.deck-boxes, .deck-list.deck-openview { animation: none; }
+}
 
 /* (The typed line that used to sit under the OPTIONS list is gone:
    the game is buttons only now, and this panel's full height goes
@@ -368,8 +447,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    UP as its size went down (grain, contours, an edged road), so
    the smaller sheet still reads as a drawn map, not a diagram. */
 .deck-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.deck-mapbox { flex: 0 0 38%; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px 7px; overflow: hidden; }
-.deck-map { display: block; width: 100%; height: auto; max-height: 100%; }
+/* The map IS the panel (Jacob: "I don't need a box detailing that
+   it is a map, I just want the map itself") — no heading, no
+   padding: the sheet fills the box edge to edge, stretched to the
+   box's own shape (preserveAspectRatio="none" on the svg), so the
+   panel's full area is map. */
+.deck-mapbox { flex: 0 0 38%; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.deck-map { display: block; width: 100%; height: 100%; }
 /* The parchment map: a drawn sheet in the wooden frame — meadow,
    road, worked pit, and the cutaway below — not a node diagram.
    Labels are dark ink on parchment; the player's marker is the one
@@ -425,9 +509,8 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    to HAPPENING and OPTIONS, and every panel keeps scrolling
    internally. */
 @media (max-width: 1100px) {
-  .deck-grid { grid-template-columns: 54px 168px minmax(0, 1.3fr) minmax(0, 1fr) 228px; }
+  .deck-grid { grid-template-columns: 64px 168px minmax(0, 1.3fr) minmax(0, 1fr); }
   .deck-action { font-size: 13.5px; }
-  .deck-heading { font-size: 12px; }
 }
 
 /* ---------- overlays ---------- */
@@ -571,17 +654,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
      headings and portrait, and OPTIONS keeps its whole height for
      buttons (see the deck-action override after the touch block). */
   .sim-zone { flex-basis: 42%; padding: 2px 2px 0; }
-  .deck { margin: 5px auto; width: calc(100% - 12px); gap: 6px; }
+  .deck { margin: 5px 0; width: 100%; gap: 6px; }
   .deck-grid {
     gap: 6px;
-    grid-template-columns: 46px 116px minmax(0, 1.3fr) minmax(0, 1fr) 156px;
+    grid-template-columns: 46px 116px minmax(0, 1.3fr) minmax(0, 1fr);
   }
   .deck-actions { padding: 7px 8px 5px; }
-  .deck-you, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
+  .deck-you, .deck-logbox { padding: 7px 8px; }
+  .deck-mapbox { padding: 0; }
   .deck-happening { padding: 5px 8px; gap: 9px; }
-  .deck-band-heading { padding-top: 2px; }
-  .deck-heading { font-size: 11px; margin-bottom: 5px; padding-bottom: 3px; }
-  .deck-band-heading { margin-bottom: 0; padding-bottom: 0; }
   .deck-scene { font-size: 13px; }
   .deck-situation { font-size: 12px; }
   .deck-you { padding: 7px 8px; }
@@ -923,9 +1004,18 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    auto-zooming on focus. (No text fields remain to floor — the
    game is buttons only.) */
 @media (any-pointer: coarse) {
-  .title-menu button, .actions button, .primary, .deck-action, .rail-btn {
+  .title-menu button, .actions button, .primary, .deck-action {
     min-height: 44px;
     padding: 10px 14px;
+  }
+  /* the rail buttons get the same 44px height but NOT the wide
+     side padding: the rail is 64px across, and 14px of padding on
+     each side left 32px for the label — the LEADS button's "didn't
+     fit" bug on touch screens. Vertical room is what a thumb
+     needs here; the label keeps the width. */
+  .rail-btn {
+    min-height: 44px;
+    padding: 10px 2px;
   }
   .overlay-card .close {
     min-width: 44px; min-height: 44px;
@@ -945,7 +1035,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    them fit above the fold of the OPTIONS list. */
 @media (max-height: 560px) {
   .deck-action { min-height: 34px; padding: 6px 9px; }
-  .deck-group-children .deck-action { min-height: 32px; }
+  /* the box grid compresses with the deck: narrower, shorter
+     boxes so a useful grid still fits a short OPTIONS section */
+  .deck-list.deck-boxes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: minmax(44px, auto); gap: 6px; }
+  /* the rail compresses with the deck: five 44px buttons cannot
+     stand in a ~180px row, so the rail's touch floor yields here
+     (this block sits after the touch block, so it wins) */
+  .rail-btn { min-height: 0; padding: 4px 1px; }
 }
 
 /* ---------- hover, only where a hover truly exists ----------

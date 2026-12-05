@@ -65,6 +65,24 @@ const LIGHT_POS = { x: -1.5, z: -5.5 }
 const WRITING_POS = { x: -3.8, z: -4 }
 const DOOR_POS = { x: 0, z: -10 }
 const ALTAR_POS = { x: 0, z: -5 }
+/* Investigables whose handlers refuse from beyond a fixed range
+ * (the resolver's own gates, measured from the same anchors):
+ * investigating one from farther out draws a too-far rejection, so
+ * the approach that closes the gap is part of the offer wherever
+ * the investigable is listed — Jacob's rule after the scratched-
+ * writing dead-end: no listed action may dead-end on distance with
+ * no way to close it. The remaining catalog entries (drag marks,
+ * lantern glow, the road, the trees, the grass, the pit) answer
+ * from anywhere in their scene and need no approach. */
+const INVESTIGATE_GATES: Record<string, { x: number; z: number; range: number; approachLabel: string; approachCommand: string }> = {
+  'scratched-writing': { ...WRITING_POS, range: 4.0, approachLabel: 'Approach the Scratched Writing', approachCommand: 'approach the scratched writing' },
+  'rune-door': { ...DOOR_POS, range: 2.0, approachLabel: 'Approach the Stone Door', approachCommand: 'approach the stone door' },
+  'altar': { ...ALTAR_POS, range: 2.0, approachLabel: 'Approach the Altar', approachCommand: 'approach the altar' },
+  'winch': { ...WINCH_POS, range: 2.0, approachLabel: 'Approach the Winch', approachCommand: 'approach the winch' },
+  'blue-scarf': { ...SCARF_POS, range: 1.5, approachLabel: 'Approach the Blue Scarf', approachCommand: 'approach the blue scarf' },
+  'strange-light': { ...LIGHT_POS, range: 2.0, approachLabel: 'Approach the Strange Light', approachCommand: 'approach the strange light' },
+  'shack': { ...SHACK_POS, range: 2.8, approachLabel: 'Approach the Shack', approachCommand: 'approach the shack' },
+}
 /* Combat ranges, mirrored from the engine's combat constants. */
 const MELEE_RANGE = 1.3
 const THROW_RANGE = 7.0
@@ -94,7 +112,7 @@ function combatActions(s: GameState): DeckEntry[] {
   const opp = combat.opponents[0]
   const d = dist(s, opp.x, opp.z)
   const weapon = playerWeapon(s)
-  const out: DeckAction[] = []
+  const out: DeckEntry[] = []
   const push = (label: string, command: string) => out.push({ label, command, kind: 'combat' as const })
 
   /* A surrender offer pauses the fight on the player's word: these
@@ -109,11 +127,17 @@ function combatActions(s: GameState): DeckEntry[] {
     push(weapon.name ? `Strike with the ${weapon.name}` : 'Strike Bare-Handed', 'strike')
   }
   if (d <= THROW_RANGE) {
+    /* Every throwable in hand is the same verb aimed at a different
+     * thing in the pack — one Throw button that picks what, not a
+     * stack of near-identical buttons (see collapseVerb). A lone
+     * throwable stays a direct button. */
+    const throws: DeckAction[] = []
     for (const item of THROWABLES) {
-      if (s.player.inventory.includes(item)) push(`Throw the ${item}`, `throw the ${item}`)
+      if (s.player.inventory.includes(item)) throws.push({ label: `Throw the ${item}`, command: `throw the ${item}`, kind: 'combat' })
     }
     const blade = s.player.inventory.find(item => /knife|dagger|sword/.test(item))
-    if (blade) push(`Throw the ${blade}`, `throw the ${blade}`)
+    if (blade) throws.push({ label: `Throw the ${blade}`, command: `throw the ${blade}`, kind: 'combat' })
+    out.push(...collapseVerb('Throw', throws))
   }
   if (d > MELEE_RANGE) push('Close the Distance', 'close the distance')
   if (d <= MELEE_RANGE) push('Shove', 'shove')
@@ -197,6 +221,29 @@ function creatureEntries(s: GameState): DeckAction[] {
   return out
 }
 
+/* Attacks on people. The deck deliberately offered no NPC-attack
+ * buttons while the interface was young; Jacob has now asked for an
+ * Attack button outright ("same for attack as approach; one button,
+ * then attack options"), so the derivation offers what the resolver
+ * itself allows — no more, no less. The resolver's own gates are
+ * the only ones mirrored here: the person is alive and present in
+ * this scene (NPC_SCENES, the same list its attack handler checks
+ * before startCombat). There is no distance gate in the resolver —
+ * turning on someone across the clearing starts the fight, with the
+ * standing consequences the engine applies — so there is none here.
+ * The coverage battery resolves every one of these commands, so an
+ * attack the engine would not honour fails the suite, not the
+ * player. */
+function npcAttackActions(s: GameState): DeckAction[] {
+  const out: DeckAction[] = []
+  for (const npc of s.npcs) {
+    if (npc.alive === false) continue
+    if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) continue
+    out.push({ label: `Attack ${npc.name}`, command: `attack ${npc.name}`, kind: 'combat' })
+  }
+  return out
+}
+
 function sceneEntries(s: GameState): DeckAction[] {
   const out: DeckAction[] = []
   const inv = s.player.inventory
@@ -204,9 +251,13 @@ function sceneEntries(s: GameState): DeckAction[] {
     out.push({ label: 'Enter the Shack', command: 'go in the shack', kind: 'enter' })
   }
   if (s.scene === 'quarry') {
-    if (!has(s, 'winch_repaired') && WINCH_KNOWLEDGE.some(f => has(s, f))) {
-      if (dist(s, WINCH_POS.x, WINCH_POS.z) <= 2.0) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use' })
-      else out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
+    if (!has(s, 'winch_repaired')) {
+      /* The approach is offered whenever the winch is out of reach
+       * — knowledge or not: investigating it refuses from beyond
+       * its radius too, and no listed action may dead-end on
+       * distance. Repair itself still waits for know-how + reach. */
+      if (dist(s, WINCH_POS.x, WINCH_POS.z) > 2.0) out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
+      else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use' })
     }
     if (has(s, 'winch_repaired')) out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter' })
     if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) {
@@ -221,7 +272,7 @@ function sceneEntries(s: GameState): DeckAction[] {
   if (s.scene === 'lower-passage') {
     if (!has(s, 'found_tomas_note')) {
       if (dist(s, WRITING_POS.x, WRITING_POS.z) <= 4.0) out.push({ label: 'Read the Scratched Writing', command: 'read the scratched writing', kind: 'use' })
-      else out.push({ label: 'Approach the Footprints', command: 'approach the footprints', kind: 'approach' })
+      else out.push({ label: 'Approach the Scratched Writing', command: 'approach the scratched writing', kind: 'approach' })
     }
     if (dist(s, DOOR_POS.x, DOOR_POS.z) > 2.0) {
       out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
@@ -236,6 +287,12 @@ function sceneEntries(s: GameState): DeckAction[] {
     if (!has(s, 'found_ancient_tablet')) {
       if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Take the Ancient Tablet', command: 'take the tablet', kind: 'take' })
       else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
+    }
+    /* The rune door is investigable from this side too, and its
+     * examine refuses from beyond reach — so its approach is
+     * offered here exactly as it is in the passage. */
+    if (dist(s, DOOR_POS.x, DOOR_POS.z) > 2.0) {
+      out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
     }
     out.push({ label: 'Back to the Lower Passage', command: 'go back', kind: 'exit' })
   }
@@ -284,28 +341,47 @@ function travelEntries(s: GameState): DeckEntry[] {
   return []
 }
 
-/* One verb, many targets, one button. When several NPCs are all out
- * of earshot, the raw derivation would stack a top-level "Approach
- * Mara Venn", "Approach Old Bramble", "Approach Derren Holt" — the
- * same verb three times, differing only in who. Jacob: "instead of
- * like 2 'approach' buttons let's do one then it lets you select
- * who." So two or more approach buttons collapse into a single
- * "Approach" group whose children are the people (labelled by name,
- * dispatching the very same commands); a lone approach stays a
- * direct button — one tap, no picker, when there's only one who.
- * The collapsed group takes the first approach's place in the list.
- * (The same one-verb-many-targets shape exists in sceneEntries —
- * "Approach the Winch / the Blue Scarf / the Strange Light" — but
- * those are things, not people, and Jacob named Approach-the-person;
- * the object approaches stay direct buttons, noted rather than
- * silently generalized.) */
+/* One verb, many targets, one button. Jacob's rule, stated first
+ * for Approach ("instead of like 2 'approach' buttons let's do one
+ * then it lets you select who") and then generalized by him
+ * outright: "same for attack as approach; one button, then attack
+ * options. The list needs to be condensed." So the rule is uniform
+ * now: whenever the derivation would stack two or more top-level
+ * buttons carrying the SAME verb and differing only by target, they
+ * collapse into a single group named for the verb, whose children
+ * are the targets (dispatching the very same commands). A lone
+ * instance of the verb stays a direct button — one tap, no picker,
+ * when there's only one target. It applies to:
+ *  - Approach, across the WHOLE list: people out of earshot AND the
+ *    scene's things (the winch, the blue scarf, the strange light,
+ *    the stone door, the altar…) — Jacob's generalization retired
+ *    the earlier people-only carve-out;
+ *  - Attack: the scene's creatures and its people pooled into one
+ *    list before collapsing, so the quarry offers one Attack button
+ *    (the feral dog, Derren Holt), never a stack;
+ *  - Throw, inside combat: every throwable in the pack.
+ * The collapsed group takes the first collapsed button's place in
+ * the list; children keep their derivation order. */
+const stripVerb = (label: string, verb: string): string => {
+  const stripped = label.startsWith(`${verb} `) ? label.slice(verb.length + 1) : label
+  return stripped.charAt(0).toUpperCase() + stripped.slice(1)
+}
+
+function collapseVerb(verb: string, actions: DeckAction[]): DeckEntry[] {
+  if (actions.length < 2) return actions
+  return [{
+    label: verb, kind: 'group',
+    children: actions.map(a => ({ ...a, label: stripVerb(a.label, verb) })),
+  }]
+}
+
 function collapseApproaches(entries: DeckEntry[]): DeckEntry[] {
   const isApproach = (e: DeckEntry): e is DeckAction => e.kind === 'approach'
   const approaches = entries.filter(isApproach)
   if (approaches.length < 2) return entries
   const group: DeckGroup = {
     label: 'Approach', kind: 'group',
-    children: approaches.map(a => ({ ...a, label: a.label.replace(/^Approach /, '') })),
+    children: approaches.map(a => ({ ...a, label: stripVerb(a.label, 'Approach') })),
   }
   const out: DeckEntry[] = []
   let placed = false
@@ -337,14 +413,19 @@ export function deriveDeckActions(world: GameState): DeckModel {
   if (!world.combat && world.pendingInvestigate && world.pendingInvestigate.length > 0) {
     const offered = INVESTIGABLES.filter(e => world.pendingInvestigate!.includes(e.id) && e.scenes.includes(world.scene))
     if (offered.length > 0) {
-      return {
-        pendingTitle: 'WHICH ONE DO THEY PICK?',
-        pending: [
-          ...offered.map(e => ({ label: `Investigate ${e.name}`, command: e.name, kind: 'investigate' as const })),
-          { label: 'Not Now', command: 'no', kind: 'deny' as const },
-        ],
-        entries: [], inCombat: false,
+      const pending: DeckAction[] = []
+      for (const e of offered) {
+        pending.push({ label: `Investigate ${e.name}`, command: e.name, kind: 'investigate' })
+        /* An out-of-range pick would dead-end on a too-far
+         * rejection, so its approach is listed right beside it —
+         * the way to close the distance is part of the offer. */
+        const gate = INVESTIGATE_GATES[e.id]
+        if (gate && dist(world, gate.x, gate.z) > gate.range) {
+          pending.push({ label: gate.approachLabel, command: gate.approachCommand, kind: 'approach' })
+        }
       }
+      pending.push({ label: 'Not Now', command: 'no', kind: 'deny' })
+      return { pendingTitle: 'WHICH ONE DO THEY PICK?', pending, entries: [], inCombat: false }
     }
   }
   if (world.combat) {
@@ -356,13 +437,14 @@ export function deriveDeckActions(world: GameState): DeckModel {
     entries.push({ label: 'Leave the Shack', command: 'go out', kind: 'exit' })
   } else {
     entries.push(...sceneEntries(world))
-    entries.push(...creatureEntries(world))
-    const npcOut: DeckEntry[] = []
+    /* Every attack the resolver allows in this scene — creatures
+     * and people pooled — behind one Attack button when there are
+     * two or more (collapseVerb). */
+    entries.push(...collapseVerb('Attack', [...creatureEntries(world), ...npcAttackActions(world)]))
     for (const npc of world.npcs) {
       const entry = npcEntries(world, npc)
-      if (entry) npcOut.push(entry)
+      if (entry) entries.push(entry)
     }
-    entries.push(...collapseApproaches(npcOut))
   }
   if (investigablesHere(world).length > 0) {
     entries.push({ label: 'Investigate', command: 'investigate', kind: 'investigate' })
@@ -381,7 +463,10 @@ export function deriveDeckActions(world: GameState): DeckModel {
   }
   entries.push({ label: 'Rest', command: 'rest', kind: 'rest' })
   entries.push({ label: 'Wait', command: 'wait', kind: 'rest' })
-  return { pendingTitle: null, pending: null, entries, inCombat: false }
+  /* Approaches collapse LAST, across the whole list — scene things
+   * and people alike — so the group lands where the first approach
+   * of any kind sits (see collapseApproaches). */
+  return { pendingTitle: null, pending: null, entries: collapseApproaches(entries), inCombat: false }
 }
 
 /* ------------------------------------------------------------------ */
