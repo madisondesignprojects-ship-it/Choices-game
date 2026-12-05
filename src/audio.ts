@@ -164,9 +164,11 @@ class WaywardAudio {
     filter.type = 'lowpass'
     filter.frequency.setValueAtTime(wave === 'sine' ? 900 : 1450, start)
     filter.Q.value = 0.55
+    const attack = Math.min(1.35, duration * 0.25)
+    const releaseStart = Math.max(start + attack + 0.01, start + duration - Math.min(1.15, duration * 0.25))
     amp.gain.setValueAtTime(0.0001, start)
-    amp.gain.linearRampToValueAtTime(gain, start + Math.min(1.35, duration * 0.3))
-    amp.gain.setValueAtTime(gain, Math.max(start + 1.36, start + duration - 1.15))
+    amp.gain.linearRampToValueAtTime(gain, start + attack)
+    amp.gain.setValueAtTime(gain, releaseStart)
     amp.gain.exponentialRampToValueAtTime(0.0001, start + duration)
     osc.connect(filter); filter.connect(amp); amp.connect(this.cinematicGain)
     osc.start(start); osc.stop(start + duration + 0.04)
