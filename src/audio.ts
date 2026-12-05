@@ -17,7 +17,7 @@ class WaywardAudio {
   private mode: MusicMode | null = null
   private step = 0
   private trackIndex = 0
-  private trackLengthSeconds = 240
+  private trackLengthSeconds = 330
   private enabled = true
   private volume = 0.72
   private musicEnabled = true
