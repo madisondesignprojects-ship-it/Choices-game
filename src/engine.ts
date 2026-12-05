@@ -303,12 +303,12 @@ export const INVESTIGABLES: Investigable[] = [
   { id: 'trees', name: 'the trees', scenes: ['clearing', 'road', 'quarry'], pattern: /trees?|pines?|tree line|forest/, recall: 'Close, dark pines with cart-scraped trunks — and the birds gone quiet in that direction.' },
   { id: 'grass', name: 'the grass', scenes: ['clearing', 'road'], pattern: /\bgrass\b/, recall: 'Long grass pressed flat in one smooth sweep near the drag marks, as if something heavy slid over it — everywhere else it springs back.' },
   { id: 'shack', name: 'the shack', scenes: ['clearing', 'road'], pattern: /shack|house/, recall: 'Bare floorboards, leaf litter, mouse sign, and a cold hearth full of old ash — whoever sheltered there left nothing behind.' },
-  { id: 'quarry-pit', name: 'the quarry pit', scenes: ['quarry'], pattern: /\bpit\b/, recall: 'Benches of cut stone stepping down into shadow, loose gravel sloping to a floor of fallen pillars — and the gravel scuffed where something blue once lay.' },
+  { id: 'quarry-pit', name: 'the quarry pit', scenes: ['quarry'], pattern: /\bpit\b/, recall: 'Benches of cut stone stepping down into shadow, loose gravel sloping to a floor of fallen pillars — and the gravel scuffed where something orange once lay.' },
   { id: 'winch', name: 'the winch', scenes: ['quarry'], pattern: /winch|gear|mechanism/, recall: 'Rusted almost solid, its rope frayed and a stone jammed in the lower gear — it might still turn, if someone clears the gear and braces the wheel.' },
-  { id: 'strange-light', name: 'the strange light', scenes: ['quarry'], pattern: /light|glow|glimmer|pillar/, recall: 'It collapsed into the humming blue glass fragment you carry; the lights that remain pulse faintly between the stones.' },
+  { id: 'strange-light', name: 'the strange light', scenes: ['quarry'], pattern: /light|glow|glimmer|pillar/, recall: 'It collapsed into the humming orange glass fragment you carry; the lights that remain pulse faintly between the stones.' },
   { id: 'blue-scarf', name: 'the blue scarf', scenes: ['quarry'], pattern: /scarf|blue cloth/, recall: "Tomas's scarf — torn, pale quarry dust ground into its folds, and a faint warmth lingering in the cloth." },
   { id: 'scratched-writing', name: 'the scratched writing', scenes: ['lower-passage'], pattern: /notebook|scratched|writing|footprints/, recall: "Tomas's message, cut fresh into the stone: the lights are leading him below, and Mara is to be told he kept going." },
-  { id: 'rune-door', name: 'the rune door', scenes: ['lower-passage', 'deep-chamber'], pattern: /rune door|stone door|sealed door/, recall: 'Worn runes across heavy stone, and a shallow socket at its center shaped like a piece of blue glass.' },
+  { id: 'rune-door', name: 'the rune door', scenes: ['lower-passage', 'deep-chamber'], pattern: /rune door|stone door|sealed door/, recall: 'Worn runes across heavy stone, and a shallow socket at its center shaped like a piece of orange glass.' },
   { id: 'altar', name: 'the altar', scenes: ['deep-chamber'], pattern: /altar|tablet|inscription/, recall: "The stone altar at the chamber's heart, and the tablet it held: a map of passages stretching far beyond this quarry." },
 ]
 const INVESTIGATE_VERB = /^(?:i\s+)?(?:please\s+)?(?:investigate|examine|inspect|study|observe|search|look\s+at|check\s+out)\s+(.+)$/
@@ -482,21 +482,21 @@ const resolveEntryExit = (s: GameState, t: string): Resolution | null => {
   const descendIntoPassage = (): Resolution => {
     s.player.location = "The Lower Passage"; s.scene = "lower-passage"; s.player.x = 0; s.player.z = 3
     add(s, "entered_lower_passage"); recordWorldEvent(s, "You descended into the lower passage beneath the quarry.")
-    return { accepted: true, message: "You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Blue veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.", prompt: "The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?", state: s }
+    return { accepted: true, message: "You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Orange veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.", prompt: "The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?", state: s }
   }
   const enterChamber = (): Resolution => {
     s.scene = "deep-chamber"; s.player.location = "The Deep Chamber"; s.player.x = 0; s.player.z = 3
     add(s, "entered_deep_chamber"); recordWorldEvent(s, "You entered the chamber beyond the sealed stone door.")
-    return { accepted: true, message: "You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by blue crystal veins. The air hums with the same low note as the lights above.", prompt: "Something has been left on the altar. What do you inspect?", state: s }
+    return { accepted: true, message: "You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by orange crystal veins. The air hums with the same low note as the lights above.", prompt: "Something has been left on the altar. What do you inspect?", state: s }
   }
   const chamberEntry = (): Resolution => {
     if (s.flags.includes("stone_door_open")) return enterChamber()
-    if (DOOR_T.test(t) && !CHAMBER_T.test(t)) return { accepted: true, message: "The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of blue glass.", prompt: "The socket looks deliberate. What do you try?", state: s }
-    return reject(s, "The sealed stone door blocks the way into the chamber. Runes are worn across its face, and the shallow socket at its center is shaped like a piece of blue glass — the door will not open without it, or something like it.")
+    if (DOOR_T.test(t) && !CHAMBER_T.test(t)) return { accepted: true, message: "The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of orange glass.", prompt: "The socket looks deliberate. What do you try?", state: s }
+    return reject(s, "The sealed stone door blocks the way into the chamber. Runes are worn across its face, and the shallow socket at its center is shaped like a piece of orange glass — the door will not open without it, or something like it.")
   }
   const exitToPassage = (): Resolution => {
     s.scene = "lower-passage"; s.player.location = "The Lower Passage"; s.player.x = 0; s.player.z = -9
-    return { accepted: true, message: "You step back through the stone doorway into the lower passage. The chamber's blue light dims behind you as the passage's crystal veins take over.", prompt: "What do you do?", state: s }
+    return { accepted: true, message: "You step back through the stone doorway into the lower passage. The chamber's orange light dims behind you as the passage's crystal veins take over.", prompt: "What do you do?", state: s }
   }
   const exitToQuarry = (): Resolution => {
     s.scene = "quarry"; s.player.location = "The Old Quarry"; s.player.x = 0; s.player.z = 3
@@ -641,7 +641,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/notebook|scratched|writing|footprints/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/door|rune|stone gate/.test(t)&&!["lower-passage","deep-chamber"].includes(s.scene))return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/altar|inscription|tablet/.test(t)&&s.scene!=="deep-chamber")return reject(s,"The altar is beyond the sealed door. Reach the deep chamber first.")
-  if(/quarry|stone pit/.test(t)&&s.scene!=="quarry"){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"You follow the faint trail through the pines until it opens onto the abandoned quarry. Strange lights drift between broken stone pillars. Something blue lies near the edge of the pit.",prompt:"What do you investigate first?",state:s};}
+  if(/quarry|stone pit/.test(t)&&s.scene!=="quarry"){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"You follow the faint trail through the pines until it opens onto the abandoned quarry. Strange lights drift between broken stone pillars. Something orange lies near the edge of the pit.",prompt:"What do you investigate first?",state:s};}
   const registeredTarget=getIntentWorldEntities(s).find(entity=>entity.id===intent.entityId)
   const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched|writing|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
   if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
@@ -674,8 +674,8 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   s.player.z=Number(Math.max(-12,Math.min(8,s.player.z+dz)).toFixed(2))
   return {accepted:true,message:"You change position, choosing your footing carefully. The clearing shifts around you as you move.",prompt:"What do you do from here?",state:s};
  }
- if(s.scene==="quarry"&&s.flags.includes("winch_repaired")&&/descend|lower passage|go below|enter the passage/.test(t)){s.player.location="The Lower Passage";s.scene="lower-passage";s.player.x=0;s.player.z=3;add(s,"entered_lower_passage");recordWorldEvent(s,"You descended into the lower passage beneath the quarry.");return {accepted:true,message:"You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Blue veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.",prompt:"The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?",state:s};}
- if(/travel|head|walk|go|follow|take/.test(t)&&/quarry|stone pit/.test(t)){if(s.scene==="quarry")return {accepted:true,message:"You are already at the Old Quarry. Broken pillars ring the pit, gravel shifts under your boots, and the strange lights drift where they will.",prompt:"What do you investigate here?",state:s};s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;s.time="NIGHT";add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"The track climbs through the pines and opens onto a wide, abandoned quarry. Strange lights drift between the broken stone pillars. Something blue lies near the edge of the pit.",prompt:"The quarry is quiet except for a faint ringing beneath the stones. What do you investigate?",state:s};}
+ if(s.scene==="quarry"&&s.flags.includes("winch_repaired")&&/descend|lower passage|go below|enter the passage/.test(t)){s.player.location="The Lower Passage";s.scene="lower-passage";s.player.x=0;s.player.z=3;add(s,"entered_lower_passage");recordWorldEvent(s,"You descended into the lower passage beneath the quarry.");return {accepted:true,message:"You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Orange veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.",prompt:"The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?",state:s};}
+ if(/travel|head|walk|go|follow|take/.test(t)&&/quarry|stone pit/.test(t)){if(s.scene==="quarry")return {accepted:true,message:"You are already at the Old Quarry. Broken pillars ring the pit, gravel shifts under your boots, and the strange lights drift where they will.",prompt:"What do you investigate here?",state:s};s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;s.time="NIGHT";add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"The track climbs through the pines and opens onto a wide, abandoned quarry. Strange lights drift between the broken stone pillars. Something orange lies near the edge of the pit.",prompt:"The quarry is quiet except for a faint ringing beneath the stones. What do you investigate?",state:s};}
  if(/\bfollow\b/.test(t)&&/mara|derren|bramble|traveler|keeper|bush|quarryman/.test(t)){
   const targetId=/derren|keeper|quarryman/.test(t)?"derren-holt":/bramble|bush/.test(t)?"old-bramble":"mara-venn"
   const npc=s.npcs.find(person=>person.id===targetId)
@@ -724,9 +724,9 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/light|glow|glimmer|pillar/.test(t)&&s.scene==="quarry"){
   const distance=Math.hypot(s.player.x+1.5,s.player.z+5.5)
   if(distance>2.0)return reject(s,tooFarMessage(s,"The strange light",-1.5,-5.5,"study it","It drifts between the quarry pillars."))
-  if(s.flags.includes("studied_quarry_light"))return {accepted:true,message:"The light pulses faintly between the stones. The blue fragment in your pack vibrates in answer, then falls still.",prompt:"The quarry has more secrets than the scarf. What do you investigate next?",state:s}
-  s.player.inventory.push("blue glass fragment");add(s,"studied_quarry_light");addJournal(s,{id:"discovery-blue-glass",category:"discovery",title:"BLUE GLASS",text:"A strange light collapsed into a humming blue fragment between the quarry pillars.",status:"open"});resolveRumor(s,"quarry-lights-storm","confirmed");recordWorldEvent(s,"You studied a strange light and recovered a humming blue glass fragment.")
-  return {accepted:true,message:"The light hangs in the air like a drop of liquid moonlight. When you reach toward it, it collapses into a small blue glass fragment that hums against your palm. The pillars answer with a distant ringing.",prompt:"You found something that does not belong in an ordinary quarry. What do you do with it?",state:s};
+  if(s.flags.includes("studied_quarry_light"))return {accepted:true,message:"The light pulses faintly between the stones. The orange fragment in your pack vibrates in answer, then falls still.",prompt:"The quarry has more secrets than the scarf. What do you investigate next?",state:s}
+  s.player.inventory.push("orange glass fragment");add(s,"studied_quarry_light");addJournal(s,{id:"discovery-orange-glass",category:"discovery",title:"ORANGE GLASS",text:"A strange light collapsed into a humming orange fragment between the quarry pillars.",status:"open"});resolveRumor(s,"quarry-lights-storm","confirmed");recordWorldEvent(s,"You studied a strange light and recovered a humming orange glass fragment.")
+  return {accepted:true,message:"The light hangs in the air like a drop of liquid amber. When you reach toward it, it collapses into a small orange glass fragment that hums against your palm. The pillars answer with a distant ringing.",prompt:"You found something that does not belong in an ordinary quarry. What do you do with it?",state:s};
  }
  if(/portrait|debt marker|field notebook|notebook|sealed letter/.test(t)){
   const keepsake=s.player.inventory.find(item=>/creased family portrait|debt marker|field notebook|sealed letter/.test(item))
@@ -738,17 +738,17 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  }
  if(/door|rune|stone gate/.test(t)&&s.scene==="lower-passage"&&!(s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t))){
   if(Math.hypot(s.player.x,s.player.z+10)>2.0)return reject(s,tooFarMessage(s,"The sealed stone door",0,-10,"open it","It stands at the far end of the lower passage."))
-  if(s.flags.includes("stone_door_open")){s.pendingAction={command:"step through the door",label:"entering the chamber"};return {accepted:true,message:"The stone door is already open. Blue light spills through the gap into the chamber beyond.",prompt:"Do you enter the chamber?",state:s}}
-  if(/use|place|insert|press|fit/.test(t)&&s.player.inventory.includes("blue glass fragment")){add(s,"stone_door_open");recordWorldEvent(s,"The blue glass fragment unlocked the sealed stone door.");return {accepted:true,message:"The blue fragment fits a shallow socket in the door. Runes flare in sequence, and the stone grinds open. Beyond it lies a chamber lit by a slow pulse of blue light.",prompt:"The doorway is open. What do you do?",state:s};}
-  if(/use|place|insert|press|fit/.test(t))return reject(s,"The door has a socket shaped for something small and blue. You need the fragment from the strange quarry light.")
-  return {accepted:true,message:"The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of blue glass.",prompt:"The socket looks deliberate. What do you try?",state:s};
+  if(s.flags.includes("stone_door_open")){s.pendingAction={command:"step through the door",label:"entering the chamber"};return {accepted:true,message:"The stone door is already open. Orange light spills through the gap into the chamber beyond.",prompt:"Do you enter the chamber?",state:s}}
+  if(/use|place|insert|press|fit/.test(t)&&s.player.inventory.includes("orange glass fragment")){add(s,"stone_door_open");recordWorldEvent(s,"The orange glass fragment unlocked the sealed stone door.");return {accepted:true,message:"The orange fragment fits a shallow socket in the door. Runes flare in sequence, and the stone grinds open. Beyond it lies a chamber lit by a slow pulse of orange light.",prompt:"The doorway is open. What do you do?",state:s};}
+  if(/use|place|insert|press|fit/.test(t))return reject(s,"The door has a socket shaped for something small and orange. You need the fragment from the strange quarry light.")
+  return {accepted:true,message:"The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of orange glass.",prompt:"The socket looks deliberate. What do you try?",state:s};
  }
- if(s.scene==="lower-passage"&&s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t)){s.scene="deep-chamber";s.player.location="The Deep Chamber";s.player.x=0;s.player.z=3;add(s,"entered_deep_chamber");recordWorldEvent(s,"You entered the chamber beyond the sealed stone door.");return {accepted:true,message:"You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by blue crystal veins. The air hums with the same low note as the lights above.",prompt:"Something has been left on the altar. What do you inspect?",state:s};}
+ if(s.scene==="lower-passage"&&s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t)){s.scene="deep-chamber";s.player.location="The Deep Chamber";s.player.x=0;s.player.z=3;add(s,"entered_deep_chamber");recordWorldEvent(s,"You entered the chamber beyond the sealed stone door.");return {accepted:true,message:"You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by orange crystal veins. The air hums with the same low note as the lights above.",prompt:"Something has been left on the altar. What do you inspect?",state:s};}
  if(/altar|inscription|tablet|record/.test(t)&&s.scene==="deep-chamber"){
   if(Math.hypot(s.player.x,s.player.z+5)>2.0)return reject(s,tooFarMessage(s,"The altar",0,-5,"examine it","It stands in the center of the deep chamber."))
   if(s.flags.includes("found_ancient_tablet"))return {accepted:true,message:"The tablet's markings are still faintly glowing. The symbols seem to describe a network of lights beneath the hills.",prompt:"What do you do with the tablet?",state:s}
   s.player.inventory.push("ancient stone tablet");add(s,"found_ancient_tablet");addJournal(s,{id:"discovery-ancient-tablet",category:"discovery",title:"ANCIENT TABLET",text:"The tablet maps underground passages extending far beyond the quarry.",status:"open"});recordWorldEvent(s,"You recovered an ancient tablet from the deep chamber altar.")
-  return {accepted:true,message:"You lift a thin stone tablet from the altar. Its markings shift in the blue light: a map of underground passages stretching far beyond this quarry. One symbol matches the mark in your field notebook.",prompt:"You have found evidence of a much larger network beneath the region. What do you do next?",state:s};
+  return {accepted:true,message:"You lift a thin stone tablet from the altar. Its markings shift in the orange light: a map of underground passages stretching far beyond this quarry. One symbol matches the mark in your field notebook.",prompt:"You have found evidence of a much larger network beneath the region. What do you do next?",state:s};
  }
  if(/notebook|scratched wall|writing|footprints/.test(t)&&s.scene==="lower-passage"){
   const writingDistance=Math.hypot(s.player.x+3.8,s.player.z+4)
@@ -789,7 +789,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides \u2014 one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}
   if(/trees?|pines?|tree line|forest/.test(t)&&["clearing","road","quarry"].includes(s.scene))return {accepted:true,message:"The pines stand close and dark, their trunks scarred where carts once scraped past. Nothing moves among them that you can see, but the birds have gone quiet in that direction, and the shadows under the lowest branches are very deep.",prompt:"What do you do?",state:s}
   if(/grass/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The long grass moves in a low wind, silvering where it bends. Near the drag marks it lies pressed flat in a long, smooth sweep, as if something heavy slid over it. Everywhere else it springs back, hiding whatever passed.",prompt:"What do you do?",state:s}
-  if(/\bpit\b/.test(t)&&s.scene==="quarry")return {accepted:true,message:"You look over the quarry pit. Benches of cut stone step down into shadow, and loose gravel slopes toward a floor littered with broken pillars. Near the edge, the gravel is scuffed where something blue once lay.",prompt:"What do you investigate in the quarry?",state:s}
+  if(/\bpit\b/.test(t)&&s.scene==="quarry")return {accepted:true,message:"You look over the quarry pit. Benches of cut stone step down into shadow, and loose gravel slopes toward a floor littered with broken pillars. Near the edge, the gravel is scuffed where something orange once lay.",prompt:"What do you investigate in the quarry?",state:s}
   if(/\bsearch\b/.test(t)){
    if(/shack|door|house/.test(t)){
     if(Math.hypot(s.player.x+4.1,s.player.z+1.8)>2.8)return reject(s,tooFarMessage(s,"The shack",-4.1,-1.8,"search it"))
@@ -814,7 +814,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    clearing: { message: "You take a careful look around. The shack's door hangs crooked, the old road is half-swallowed by grass, and a set of fresh drag marks disappears into the trees. Whoever made them passed through recently.", prompt: "The drag marks lead toward the tree line. What do you inspect or investigate first?" },
    road: { message: "You take a careful look around. The eastbound track runs on under the pines, rutted and grass-grown — one branch descending toward a distant lantern glow, the other climbing into dark timber. Drag marks score the dirt here too, angling away toward the tree line.", prompt: "The track offers two ways on. What do you do?" },
    quarry: { message: "You take a careful look around. Broken pillars ring the wide pit, and gravel slopes down to a floor of fallen stone. Strange lights drift between the pillars, and a cold draft breathes up from somewhere below the benches.", prompt: "What do you investigate here?" },
-   'lower-passage': { message: "You take a careful look around. Blue veins of crystal pulse faintly in the passage walls, and fresh footprints thread the dust ahead of you, continuing deeper into the dark.", prompt: "What do you inspect?" },
+   'lower-passage': { message: "You take a careful look around. Orange veins of crystal pulse faintly in the passage walls, and fresh footprints thread the dust ahead of you, continuing deeper into the dark.", prompt: "What do you inspect?" },
    'deep-chamber': { message: "You take a careful look around. The chamber is still and cold: a tiered stone altar, crystal veins glowing faintly in the walls, and a silence that feels older than the quarry above.", prompt: "What do you do?" },
   }
   const look = lookAround[s.scene] ?? lookAround.clearing
@@ -939,7 +939,7 @@ function resolveGenericAction(s: GameState, t: string): Resolution | null {
     return accept(`You climb ${subject} and brace yourself, breathing hard. From up here the land opens out: ${s.scene === 'quarry' ? 'the pit below, the broken pillars, and the winch by the north wall' : 'the road unspooling east and west, the shack below, and the tree line pressing close'}.${vantage ? ` You can place everyone: ${vantage}.` : ' No one else is in sight.'} You climb back down before the cold gets into your fingers.`, 'Your feet are back on the ground. What do you do?')
   }
   if (/\bthrow|toss|hurl|fling/.test(t)) {
-    const storyTerms: Array<[RegExp, string]> = [[/scarf/, 'the blue scarf'], [/portrait/, 'the creased family portrait'], [/debt marker/, 'the debt marker'], [/notebook/, 'the field notebook'], [/sealed letter|\bletter\b/, 'the sealed letter'], [/fragment/, 'the blue glass fragment'], [/tablet/, 'the ancient stone tablet'], [/field note/, "Tomas's field note"]]
+    const storyTerms: Array<[RegExp, string]> = [[/scarf/, 'the blue scarf'], [/portrait/, 'the creased family portrait'], [/debt marker/, 'the debt marker'], [/notebook/, 'the field notebook'], [/sealed letter|\bletter\b/, 'the sealed letter'], [/fragment/, 'the orange glass fragment'], [/tablet/, 'the ancient stone tablet'], [/field note/, "Tomas's field note"]]
     const story = storyTerms.find(([pattern]) => pattern.test(t))
     if (story) return reject(s, `You heft ${story[1]}, then think better of it. It matters too much to throw away on a whim \u2014 you would not get it back.`)
     if (/rock|stone|pebble|stick|pinecone/.test(t)) {
@@ -2049,7 +2049,7 @@ export function deriveJournalFromFlags(flags: string[], day: number, time: strin
   if (has('derren_tomas_clue')) entry('lead-lower-passage', 'lead', 'LOWER PASSAGE', 'Derren saw Tomas enter the lower passage. Something heavy sealed it afterward.', has('found_tomas_note') ? 'resolved' : 'open')
   if (has('derren_helped')) entry('commitment-derren-holt', 'commitment', 'DERREN HOLT', 'You offered to help Derren investigate the lower passage.')
   if (has('found_blue_scarf')) entry('lead-tomass-scarf', 'lead', "TOMAS'S SCARF", 'Return the blue scarf to Mara near the eastbound track.', has('returned_scarf') ? 'resolved' : 'open')
-  if (has('studied_quarry_light')) entry('discovery-blue-glass', 'discovery', 'BLUE GLASS', 'A strange light collapsed into a humming blue fragment between the quarry pillars.')
+  if (has('studied_quarry_light')) entry('discovery-orange-glass', 'discovery', 'ORANGE GLASS', 'A strange light collapsed into a humming orange fragment between the quarry pillars.')
   if (has('found_tomas_note')) entry('discovery-tomass-note', 'discovery', "TOMAS'S NOTE", 'Tomas left a message. He went deeper, following the strange lights. He may still be alive.')
   if (has('found_ancient_tablet')) entry('discovery-ancient-tablet', 'discovery', 'ANCIENT TABLET', 'The tablet maps underground passages extending far beyond the quarry.')
   return { journal, rumors }
@@ -2080,14 +2080,24 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
   const savedJournal = Array.isArray(saved.journal) ? saved.journal : null
   const savedRumors = Array.isArray(saved.rumors) ? saved.rumors : null
   const derived = deriveJournalFromFlags(Array.isArray(saved.flags) ? saved.flags : [], saved.day ?? 1, typeof saved.time === 'string' ? saved.time : '18:00')
+  /* The shard changed colour (Jacob's orange overhaul): saves from
+   * before it carry the fragment under its old blue name, in the
+   * pack and in the journal's discovery entry. Rename both on load
+   * so an old save's fragment still fits the door's socket and the
+   * journal speaks of the same orange glass the world now shows. */
+  const renameShard = (name: string) => name === 'blue glass fragment' ? 'orange glass fragment' : name
+  const renameShardEntry = (entry: GameState['journal'][number]) => entry.id === 'discovery-blue-glass'
+    ? { ...entry, id: 'discovery-orange-glass', title: 'ORANGE GLASS', text: entry.text.replace('humming blue fragment', 'humming orange fragment') }
+    : entry
   return {
     ...base,
     ...saved,
-    journal: savedJournal ?? derived.journal,
+    journal: (savedJournal ?? derived.journal).map(renameShardEntry),
     rumors: savedRumors ?? derived.rumors,
     player: {
       ...base.player,
       ...saved.player,
+      inventory: (Array.isArray(saved.player?.inventory) ? saved.player.inventory : base.player.inventory).map(renameShard),
       x: saved.player?.x ?? 0,
       z: saved.player?.z ?? 3,
     },

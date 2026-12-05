@@ -93,16 +93,16 @@ describe('the descent, played end to end', () => {
     s = play(s, 'investigate the stone door')
     /* Preconditions of Jacob's trap, all genuinely reached: */
     expect(s.scene).toBe('lower-passage')
-    expect(s.player.inventory).not.toContain('blue glass fragment')
+    expect(s.player.inventory).not.toContain('orange glass fragment')
     expect(s.flags).toContain('found_tomas_note')
     expect(s.investigated).toEqual(expect.arrayContaining(['scratched-writing', 'rune-door']))
     /* The room must still offer its door — and examining it must
      * answer with the hint that unsticks the player: the socket
-     * shaped like blue glass. */
+     * shaped like orange glass. */
     expect(labels(s)).toContain('Examine the Stone Door')
     expect(labels(s)).toContain('Climb Back to the Quarry')
     const r = resolveScenario('examine the stone door', structuredClone(s))
-    expect(r.message).toMatch(/blue glass/i)
+    expect(r.message).toMatch(/orange glass/i)
     /* Nothing offered in this state is a dead button. */
     for (const action of offered(s)) {
       const res = resolveScenario(action.command, structuredClone(s))
@@ -113,7 +113,7 @@ describe('the descent, played end to end', () => {
   it('the chamber on arrival offers the altar and the door; after the tablet, both still answer', () => {
     let s = playAll(TO_QUARRY_READY)
     s = play(s, 'approach the stone door')
-    s = play(s, 'insert the blue glass fragment into the stone door')
+    s = play(s, 'insert the orange glass fragment into the stone door')
     s = play(s, 'step through the door')
     expect(s.scene).toBe('deep-chamber')
     let ls = labels(s)

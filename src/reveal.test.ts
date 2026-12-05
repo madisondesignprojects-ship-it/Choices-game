@@ -159,11 +159,13 @@ describe('the narrator face — mouth driven by the reveal state', () => {
       paintNarratorFace(ctx as unknown as CanvasRenderingContext2D, t, speaking)
       return rects
     }
-    /* The mouth cavity is the rect at (52, 83) w=16, present only
+    /* The mouth cavity is the rect at (50, 90) w=20, present only
      * while the mouth is open; at rest there is no cavity at all,
-     * just the lip line. */
+     * just the lip line. (50, 90, 20) is the carving's (52, 83,
+     * 16) mouth seen through the ×1.28 lens scene.tsx paints the
+     * bigger, borderless narrator through. */
     const cavityAt = (speaking: boolean, t: number) =>
-      paint(speaking, t).find(([x, y, w]) => x === 52 && y === 83 && w === 16)?.[3]
+      paint(speaking, t).find(([x, y, w]) => x === 50 && y === 90 && w === 20)?.[3]
     expect(cavityAt(false, 1000)).toBeUndefined()
     /* Find a speaking moment with the mouth wide and compare. */
     let wide = 0

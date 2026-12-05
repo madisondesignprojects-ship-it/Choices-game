@@ -101,10 +101,13 @@ function palette(scene: string, hour: number): Palette {
   const phase = DAY_PHASE(hour)
   const interior = scene === 'lower-passage' || scene === 'deep-chamber'
   if (interior) {
+    /* The underground is lit by the motif itself — the crystal
+     * veins' ember light — so its rock is warm charcoal-browns,
+     * not the blue-grey it wore when the light was blue. */
     return {
-      skyTop: '#141a28', skyLow: '#232c40', farFar: '#232d42', far: '#1a2130', farSoft: '#2a3448',
-      ground: '#4c4c58', groundDark: '#3a3a46', groundLight: '#62626f',
-      dark: 0.25, warm: '#7fb2e8', warmAlpha: 0.05,
+      skyTop: '#17110b', skyLow: '#2b2013', farFar: '#2e2115', far: '#20180f', farSoft: '#3a2a18',
+      ground: '#55504b', groundDark: '#403a35', groundLight: '#6b6259',
+      dark: 0.25, warm: EMBER.base, warmAlpha: 0.05,
     }
   }
   /* Committed art direction: warm key light against cool shadow. Gold dawn,
@@ -411,16 +414,35 @@ export function CharacterModel({ background = 'Wanderer', variant = 'full' }: { 
     : <canvas ref={canvasRef} width={160} height={192} className="character-model" aria-label={`${background} character portrait`} />
 }
 
+/* ---------- the light motif ----------
+ * The mystery's light — the strange lights over the quarry, the
+ * glass shard, the rune door's fire, the narrator's halo — burns
+ * ORANGE (Jacob's overhaul: "anything to do with the blue lights
+ * and shards etc. has to instead be a pretty orange"). One ember
+ * family, spent everywhere the motif appears, so the light over
+ * the pit, the shard in the pack and the face that narrates them
+ * are all the same fire. (The player's blue cloak is his
+ * character, not the motif, and stays blue; the quarry's blue
+ * scarf is a scarf, and stays too.) */
+export const EMBER = {
+  core: '#ffe9c4',    // the hottest point — wisp hearts, lit glyphs
+  bright: '#ffc46b',  // runes awake, glints while speaking
+  base: '#ff9a3c',    // the motif's own colour — runes at rest, the map's glint
+  deep: '#e06f1f',    // the glow's falloff — halo edges
+  glow: '255,154,60', // rgb triplet for rgba() glows
+}
+
 /* ---------- the narrator ----------
  * A carved stone face — an ancient ruin idol, not a person — that
  * speaks the narration from the right side of the narration box.
- * Blue light hovers around it (the game's blue-glass motif: wisps
- * in slow orbit and a halo that brightens while it speaks), its
- * eyes carry the same blue glint, and its mouth articulates while
- * the text reveal is running. The mouth is NOT animated on its
- * own schedule: the component receives `speaking` from the reveal
- * (reveal.ts) — the same state that fires the voice's syllables —
- * so face, letters and sound all start and stop together. */
+ * Orange light hovers around it (the game's orange-glass motif:
+ * wisps in slow orbit and a halo that brightens while it speaks),
+ * its eyes carry the same ember glint, and its mouth articulates
+ * while the text reveal is running. The mouth is NOT animated on
+ * its own schedule: the component receives `speaking` from the
+ * reveal (reveal.ts) — the same state that fires the voice's
+ * syllables — so face, letters and sound all start and stop
+ * together. */
 
 /** Mouth openness 0..1 at time t. Shut when the reveal is not
  * speaking; while speaking, an irregular two-sine articulation —
@@ -439,75 +461,83 @@ export function paintNarratorFace(ctx: Ctx, tMs: number, speaking: boolean) {
   const mouth = narratorMouthOpenAt(tMs, speaking)
   const glowPulse = 0.5 + 0.5 * Math.sin(tMs * 0.0016)
   const glow = speaking ? 0.55 + 0.3 * glowPulse : 0.22 + 0.1 * glowPulse
-  /* the alcove it sits in: deep blue-grey dark, so the blue light
+  /* the alcove it sits in: warm near-black, so the ember light
    * reads as light and the stone reads as old */
-  rect(ctx, 0, 0, W, H, '#12151d')
-  rect(ctx, 0, 0, W, 26, '#171b26')
-  rect(ctx, 0, 94, W, 26, '#0c0e14')
-  /* the halo of blue light behind the head */
-  ctx.fillStyle = `rgba(70,150,220,${(glow * 0.35).toFixed(3)})`
-  ctx.beginPath(); ctx.ellipse(60, 58, 44, 46, 0, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = `rgba(110,190,255,${(glow * 0.3).toFixed(3)})`
-  ctx.beginPath(); ctx.ellipse(60, 58, 30, 32, 0, 0, Math.PI * 2); ctx.fill()
+  rect(ctx, 0, 0, W, H, '#16100a')
+  rect(ctx, 0, 0, W, 26, '#1e150c')
+  rect(ctx, 0, 94, W, 26, '#0d0906')
+  /* the halo of orange light behind the head */
+  ctx.fillStyle = `rgba(224,111,31,${(glow * 0.35).toFixed(3)})`
+  ctx.beginPath(); ctx.ellipse(60, 58, 46, 48, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = `rgba(${EMBER.glow},${(glow * 0.3).toFixed(3)})`
+  ctx.beginPath(); ctx.ellipse(60, 58, 31, 33, 0, 0, Math.PI * 2); ctx.fill()
+  /* The carving is painted BIG now (Jacob: no border around him,
+   * and bigger): every rect of the idol goes through R, a lens
+   * that scales the carving ×1.28 about the face's centre, so the
+   * head fills its canvas instead of sitting small in the alcove.
+   * The alcove and the halo above are NOT lensed — they are the
+   * room and the light, not the carving. */
+  const R = (x: number, y: number, w: number, h: number, c: string) =>
+    rect(ctx, 60 + (x - 60) * 1.28, 57 + (y - 57) * 1.28, w * 1.28, h * 1.28, c)
   /* shoulders and neck — the idol rises out of the box's dark */
-  rect(ctx, 36, 100, 48, 14, STONE.shadow)
-  rect(ctx, 36, 100, 48, 3, STONE.base)
-  rect(ctx, 52, 92, 16, 10, STONE.shadow)
+  R(36, 100, 48, 14, STONE.shadow)
+  R(36, 100, 48, 3, STONE.base)
+  R(52, 92, 16, 10, STONE.shadow)
   /* the head: cranium, cheeks, jaw — carved planes, lit from the
    * upper left, in four stone tones */
-  rect(ctx, 40, 22, 40, 32, STONE.base)            // cranium
-  rect(ctx, 40, 22, 40, 4, STONE.light)            // crown light
-  rect(ctx, 40, 22, 4, 32, STONE.light)            // left plane
-  rect(ctx, 76, 22, 4, 32, STONE.shadow)           // right plane
-  rect(ctx, 42, 54, 36, 24, STONE.base)            // cheeks
-  rect(ctx, 42, 54, 3, 24, STONE.light)
-  rect(ctx, 75, 54, 3, 24, STONE.shadow)
-  rect(ctx, 46, 78, 28, 15, STONE.base)            // jaw
-  rect(ctx, 46, 78, 3, 15, STONE.light)
-  rect(ctx, 71, 78, 3, 15, STONE.shadow)
-  rect(ctx, 50, 93, 20, 5, STONE.shadow)           // chin
+  R(40, 22, 40, 32, STONE.base)            // cranium
+  R(40, 22, 40, 4, STONE.light)            // crown light
+  R(40, 22, 4, 32, STONE.light)            // left plane
+  R(76, 22, 4, 32, STONE.shadow)           // right plane
+  R(42, 54, 36, 24, STONE.base)            // cheeks
+  R(42, 54, 3, 24, STONE.light)
+  R(75, 54, 3, 24, STONE.shadow)
+  R(46, 78, 28, 15, STONE.base)            // jaw
+  R(46, 78, 3, 15, STONE.light)
+  R(71, 78, 3, 15, STONE.shadow)
+  R(50, 93, 20, 5, STONE.shadow)           // chin
   /* age: cracks and a worn patch */
-  rect(ctx, 47, 26, 1, 12, STONE.deep)
-  rect(ctx, 47, 38, 4, 1, STONE.deep)
-  rect(ctx, 70, 58, 1, 10, STONE.deep)
-  rect(ctx, 41, 66, 3, 5, '#565a48')
-  rect(ctx, 77, 40, 3, 6, '#565a48')
-  /* the blue-glass rune set into the forehead — the mystery's
+  R(47, 26, 1, 12, STONE.deep)
+  R(47, 38, 4, 1, STONE.deep)
+  R(70, 58, 1, 10, STONE.deep)
+  R(41, 66, 3, 5, '#565a48')
+  R(77, 40, 3, 6, '#565a48')
+  /* the orange-glass rune set into the forehead — the mystery's
    * motif, worn by the thing that narrates it */
-  const rune = speaking ? '#8fdcff' : '#57b6e8'
-  rect(ctx, 59, 30, 2, 2, rune); rect(ctx, 58, 31, 4, 2, rune); rect(ctx, 59, 33, 2, 2, rune)
+  const rune = speaking ? '#ffd9a0' : EMBER.base
+  R(59, 30, 2, 2, rune); R(58, 31, 4, 2, rune); R(59, 33, 2, 2, rune)
   /* brow ridge, heavy and carved */
-  rect(ctx, 40, 44, 40, 6, STONE.shadow)
-  rect(ctx, 40, 44, 40, 2, STONE.light)
-  /* eyes under the brow: stone lids, and the blue glint that
+  R(40, 44, 40, 6, STONE.shadow)
+  R(40, 44, 40, 2, STONE.light)
+  /* eyes under the brow: stone lids, and the ember glint that
    * brightens while it speaks */
-  rect(ctx, 45, 51, 11, 4, STONE.deep)
-  rect(ctx, 64, 51, 11, 4, STONE.deep)
-  const glint = speaking ? '#aee6ff' : '#6fc3ee'
-  rect(ctx, 48, 52, 5, speaking ? 2 : 1, glint)
-  rect(ctx, 67, 52, 5, speaking ? 2 : 1, glint)
+  R(45, 51, 11, 4, STONE.deep)
+  R(64, 51, 11, 4, STONE.deep)
+  const glint = speaking ? EMBER.core : EMBER.bright
+  R(48, 52, 5, speaking ? 2 : 1, glint)
+  R(67, 52, 5, speaking ? 2 : 1, glint)
   /* nose: a carved block, lit edge and shadow side */
-  rect(ctx, 56, 56, 3, 15, STONE.light)
-  rect(ctx, 59, 56, 4, 15, STONE.shadow)
-  rect(ctx, 53, 71, 14, 2, STONE.deep)
+  R(56, 56, 3, 15, STONE.light)
+  R(59, 56, 4, 15, STONE.shadow)
+  R(53, 71, 14, 2, STONE.deep)
   /* the mouth: an upper lip line, a cavity that opens with
    * `mouth`, a stone lower lip that rides down as it opens */
-  rect(ctx, 50, 81, 20, 2, STONE.deep)
+  R(50, 81, 20, 2, STONE.deep)
   const cavityH = Math.round(mouth * 7)
   if (cavityH > 0) {
-    rect(ctx, 52, 83, 16, cavityH, STONE.cavity)
-    if (cavityH >= 3) rect(ctx, 54, 83, 12, 1, '#9a958a') // worn tooth edge
+    R(52, 83, 16, cavityH, STONE.cavity)
+    if (cavityH >= 3) R(54, 83, 12, 1, '#9a958a') // worn tooth edge
   }
-  rect(ctx, 50, 83 + cavityH, 20, 2, STONE.shadow)
-  /* the hovering wisps: three motes of blue light in slow,
+  R(50, 83 + cavityH, 20, 2, STONE.shadow)
+  /* the hovering wisps: three motes of orange light in slow,
    * uneven orbits around the head */
   for (let i = 0; i < 3; i++) {
     const angle = tMs * 0.00035 * (1 + i * 0.37) + i * 2.1
     const wx = 60 + Math.cos(angle) * (47 + i * 3)
     const wy = 56 + Math.sin(angle * 1.3 + i) * 38
-    ctx.fillStyle = `rgba(90,175,255,${(0.16 + glow * 0.2).toFixed(3)})`
+    ctx.fillStyle = `rgba(${EMBER.glow},${(0.16 + glow * 0.2).toFixed(3)})`
     ctx.beginPath(); ctx.ellipse(wx, wy, 6, 6, 0, 0, Math.PI * 2); ctx.fill()
-    rect(ctx, wx - 1, wy - 1, 2, 2, '#bfe9ff')
+    rect(ctx, wx - 1, wy - 1, 2, 2, EMBER.core)
   }
 }
 
@@ -986,30 +1016,31 @@ function drawDoor(ctx: Ctx, x: number, foot: number, open: boolean, night = fals
     ctx.beginPath(); ctx.ellipse(x, foot + 2, 7, 2.4, 0, 0, Math.PI * 2); ctx.fill()
     rect(ctx, x - 4, foot - 58, 3, 58, '#454e5c'); rect(ctx, x - 4, foot - 58, 1, 58, '#59636f')
     rect(ctx, x + 1, foot - 58, 3, 58, '#3d4450')
-    rect(ctx, x - 1, foot - 53, 2, 53, open ? '#22334a' : '#2e333b')
+    rect(ctx, x - 1, foot - 53, 2, 53, open ? '#2a1708' : '#2e333b')
     rect(ctx, x - 4, foot - 58, 8, 3, '#4c5462')
     return
   }
   drawDoorSurround(ctx, x, foot)
-  /* the slab: banded, studded, carved — or open onto blue dark */
-  rect(ctx, x - 15, foot - 53, 30, 53, open ? '#22334a' : '#454e5c')
+  /* the slab: banded, studded, carved — or open onto ember dark */
+  rect(ctx, x - 15, foot - 53, 30, 53, open ? '#2a1708' : '#454e5c')
   if (!open) {
     rect(ctx, x - 15, foot - 53, 30, 2, '#59636f')
     rect(ctx, x - 13, foot - 38, 26, 2, '#2e333b'); rect(ctx, x - 13, foot - 16, 26, 2, '#2e333b')
     for (const sx of [-11, -4, 3, 10]) { rect(ctx, x + sx, foot - 38, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 16, 1, 2, '#59636f'); rect(ctx, x + sx, foot - 38, 1, 1, '#7d8794') }
     rect(ctx, x - 6, foot - 47, 12, 6, '#39424f'); rect(ctx, x - 4, foot - 45, 8, 2, '#2e333b')
   } else {
-    rect(ctx, x - 15, foot - 53, 3, 53, '#31435c')
-    rect(ctx, x - 12, foot - 50, 1, 44, 'rgba(127,178,232,0.35)')
+    rect(ctx, x - 15, foot - 53, 3, 53, '#4a2c10')
+    rect(ctx, x - 12, foot - 50, 1, 44, 'rgba(255,170,80,0.35)')
   }
-  /* carved runes — faint by day, awake at night */
-  const rune = night ? '#a8d4f5' : '#7fb2e8'
+  /* carved runes — faint by day, awake at night, burning the
+   * motif's ember orange either way */
+  const rune = night ? EMBER.bright : '#e07f2e'
   if (night) {
-    ctx.fillStyle = 'rgba(127,178,232,0.16)'
+    ctx.fillStyle = `rgba(${EMBER.glow},0.16)`
     ctx.beginPath(); ctx.ellipse(x, foot - 32, 13, 20, 0, 0, Math.PI * 2); ctx.fill()
   }
   rect(ctx, x - 2, foot - 34, 4, 4, rune)
-  rect(ctx, x - 1, foot - 33, 2, 2, open ? '#22334a' : '#454e5c')
+  rect(ctx, x - 1, foot - 33, 2, 2, open ? '#2a1708' : '#454e5c')
   rect(ctx, x - 11, foot - 44, 2, 6, rune); rect(ctx, x - 11, foot - 44, 4, 1, rune); rect(ctx, x - 11, foot - 40, 3, 1, rune)
   rect(ctx, x + 9, foot - 44, 2, 6, rune); rect(ctx, x + 7, foot - 41, 4, 1, rune)
   rect(ctx, x - 11, foot - 24, 2, 5, rune); rect(ctx, x - 11, foot - 21, 4, 1, rune)
@@ -2412,11 +2443,13 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 4)
           if (!night) drawRidgeSilhouette(ctx, time, W, off)
         } else {
-          rect(ctx, 0, 0, W, horizon + 30, '#202839')
+          rect(ctx, 0, 0, W, horizon + 30, '#241a10')
           const rnd = seeded(sceneSeed(w.scene))
-          for (let i = 0; i < 130; i++) rect(ctx, rnd() * W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
-          for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * (W - 60), cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
-          poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#171e2c')
+          for (let i = 0; i < 130; i++) rect(ctx, rnd() * W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(165,140,110,0.10)')
+          /* the crystal veins in the walls — the motif's light,
+           * burning ember orange down here */
+          for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * (W - 60), cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, EMBER.base); rect(ctx, cx - 1, cy + 3, 4, 2, EMBER.bright) }
+          poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#1c130a')
         }
         if (cineBob !== 0) ctx.translate(0, -cineBob)
       }
@@ -2575,10 +2608,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
           const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
           const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr)
-          g.addColorStop(0, night ? `rgba(150,200,255,${(0.85 * pulse).toFixed(3)})` : `rgba(150,200,255,${(0.4 * pulse).toFixed(3)})`)
-          g.addColorStop(1, 'rgba(150,200,255,0)')
+          g.addColorStop(0, night ? `rgba(255,170,80,${(0.85 * pulse).toFixed(3)})` : `rgba(255,170,80,${(0.4 * pulse).toFixed(3)})`)
+          g.addColorStop(1, 'rgba(255,170,80,0)')
           ctx.fillStyle = g; ctx.fillRect(lx - rr, ly - rr, rr * 2, rr * 2)
-          rect(ctx, lx - 1, ly - 1, 2, 2, '#cfe8ff')
+          rect(ctx, lx - 1, ly - 1, 2, 2, EMBER.core)
         }
       }
       if (w.scene === 'lower-passage') {
@@ -2637,7 +2670,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             const sway = Math.round(Math.sin(time * 1.4 + ph) * 0.8)
             /* rim light: the phase's key colour on the lit edge — cool
                moonlight at night, gold at the day's ends, sky by day */
-            const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
+            const rim = interior ? EMBER.bright : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
             const drawFigure = () => atScale(sx, figY, figScale(ap2.zeff), () => {
               if (a.kind === 'bramble') drawBramble(ctx, sx, figY, bob)
               else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : r.walk, pw?.flip ?? false)
@@ -2684,7 +2717,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       if (pal.warmAlpha > 0) { ctx.fillStyle = pal.warm; ctx.globalAlpha = pal.warmAlpha; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1 }
       if (interior) {
         const g = ctx.createRadialGradient(W / 2, 130, 10, W / 2, 150, 190)
-        g.addColorStop(0, 'rgba(110,160,230,0.10)'); g.addColorStop(1, 'rgba(4,6,12,0.42)')
+        g.addColorStop(0, `rgba(${EMBER.glow},0.10)`); g.addColorStop(1, 'rgba(10,6,3,0.42)')
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
       }
       if (night && !interior) {
@@ -3113,10 +3146,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
           }
         }
       } else {
-        rect(ctx, 0, 0, W, horizon + 26, '#202839')
+        rect(ctx, 0, 0, W, horizon + 26, '#241a10')
         const rnd = seeded(sceneSeed(w.scene))
-        for (let i = 0; i < 90; i++) rect(ctx, rnd() * W, rnd() * (horizon + 20), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
-        for (let i = 0; i < 6; i++) { const cx = 24 + rnd() * (W - 48), cy = 24 + rnd() * 84; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
+        for (let i = 0; i < 90; i++) rect(ctx, rnd() * W, rnd() * (horizon + 20), 14 + rnd() * 22, 1, 'rgba(165,140,110,0.10)')
+        for (let i = 0; i < 6; i++) { const cx = 24 + rnd() * (W - 48), cy = 24 + rnd() * 84; rect(ctx, cx, cy, 2, 9 + rnd() * 8, EMBER.base); rect(ctx, cx - 1, cy + 3, 4, 2, EMBER.bright) }
       }
 
       /* -- ground: perspective bands + world-anchored speckle -- */

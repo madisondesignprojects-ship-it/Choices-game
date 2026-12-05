@@ -55,7 +55,7 @@ const nearDerren = () => near(quarryFresh(), 'approach Derren')
 const quarryKnows = () => { const w = nearDerren(); return near(w, 'ask Derren about the winch') }
 const quarryOpen = () => at(createWorld('Rowan', 'Wanderer'), 'quarry', 0, 3, ['visited_quarry', 'derren_winch_hint', 'winch_repaired'])
 const passage = () => at(createWorld('Rowan', 'Wanderer'), 'lower-passage', 0, 3, ['entered_lower_passage', 'winch_repaired'])
-const passageWithFragment = () => { const w = passage(); w.player.inventory.push('blue glass fragment'); return w }
+const passageWithFragment = () => { const w = passage(); w.player.inventory.push('orange glass fragment'); return w }
 const chamber = () => at(createWorld('Rowan', 'Wanderer'), 'deep-chamber', 0, 3, ['entered_deep_chamber', 'stone_door_open'])
 const dogFight = () => near(road(), 'attack the stray dog')
 const boarFight = () => near(road(), 'attack the boar')

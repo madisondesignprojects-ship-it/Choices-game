@@ -40,6 +40,23 @@ describe('Wayward World engine', () => {
     expect(migrated.npcs.some(npc => npc.id === 'derren-holt')).toBe(true)
   })
 
+  it('renames the blue glass fragment to orange in a migrated save — item and journal alike', () => {
+    /* The motif changed colour (Jacob: the blue lights and shards
+     * are a pretty orange now). A save written before the change
+     * may be carrying the shard under its old name and its journal
+     * may hold the old Discovery entry; the door checks the pack
+     * for the orange name, so the migration renames both. */
+    const oldWorld = createWorld('Ada', 'Wanderer')
+    oldWorld.player.inventory.push('blue glass fragment')
+    oldWorld.journal.push({ id: 'discovery-blue-glass', category: 'discovery', title: 'BLUE GLASS', text: 'You carry a humming blue fragment taken from the quarry lights.', status: 'confirmed', day: 1, time: '18:00' })
+    const migrated = migrateWorldState({ player: oldWorld.player, journal: oldWorld.journal })
+    expect(migrated.player.inventory).toContain('orange glass fragment')
+    expect(migrated.player.inventory).not.toContain('blue glass fragment')
+    const entry = migrated.journal.find(item => item.id === 'discovery-orange-glass')
+    expect(entry?.title).toBe('ORANGE GLASS')
+    expect(entry?.text).toContain('humming orange fragment')
+  })
+
   it('preserves faction standings and adds new factions during save migration', () => {
     const oldWorld = createWorld('Ada', 'Wanderer')
     const migrated = migrateWorldState({ player: oldWorld.player })
@@ -186,16 +203,16 @@ describe('Wayward World engine', () => {
     expect(result.state.player.location).toBe('The Lower Passage')
   })
 
-  it('requires the blue glass fragment to open the rune door', () => {
+  it('requires the orange glass fragment to open the rune door', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'lower-passage'
     world.player.location = 'The Lower Passage'
     world.player.x = 0
     world.player.z = -10
-    const locked = resolveScenario('I insert the blue glass fragment into the stone door', world)
+    const locked = resolveScenario('I insert the orange glass fragment into the stone door', world)
     expect(locked.accepted).toBe(false)
-    world.player.inventory.push('blue glass fragment')
-    const opened = resolveScenario('I insert the blue glass fragment into the stone door', world)
+    world.player.inventory.push('orange glass fragment')
+    const opened = resolveScenario('I insert the orange glass fragment into the stone door', world)
     expect(opened.accepted).toBe(true)
     expect(opened.state.flags).toContain('stone_door_open')
   })
@@ -266,7 +283,7 @@ describe('Wayward World engine', () => {
     world.player.z = -5.5
     const nearby = resolveScenario('I study the strange light', world)
     expect(nearby.accepted).toBe(true)
-    expect(nearby.state.player.inventory).toContain('blue glass fragment')
+    expect(nearby.state.player.inventory).toContain('orange glass fragment')
     expect(nearby.state.flags).toContain('studied_quarry_light')
   })
 
@@ -541,7 +558,7 @@ describe('field journal categories and rumors', () => {
     expect(studied.accepted).toBe(true)
     expect(studied.state.rumors.find(item => item.id === 'quarry-lights-storm')?.status).toBe('confirmed')
     expect(studied.state.journal.find(item => item.id === 'rumor-quarry-lights-storm')?.status).toBe('confirmed')
-    expect(studied.state.journal.some(item => item.category === 'discovery' && item.id === 'discovery-blue-glass')).toBe(true)
+    expect(studied.state.journal.some(item => item.category === 'discovery' && item.id === 'discovery-orange-glass')).toBe(true)
   })
 
   it('resolves the scarf lead when the scarf is returned to Mara', () => {
@@ -2325,14 +2342,14 @@ describe('local natural-language command coverage', () => {
     expect(result.state.flags).toContain('returned_scarf')
   })
 
-  it('understands putting the blue fragment into the sealed door', () => {
+  it('understands putting the orange fragment into the sealed door', () => {
     const world = createWorld('Rowan', 'Wanderer')
     world.scene = 'lower-passage'
     world.player.location = 'The Lower Passage'
     world.player.x = 0
     world.player.z = -8
-    world.player.inventory.push('blue glass fragment')
-    const result = resolveScenario('I put the blue fragment into the door', world)
+    world.player.inventory.push('orange glass fragment')
+    const result = resolveScenario('I put the orange fragment into the door', world)
     expect(result.accepted).toBe(true)
     expect(result.state.flags).toContain('stone_door_open')
   })

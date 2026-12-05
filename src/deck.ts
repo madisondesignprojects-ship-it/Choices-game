@@ -282,8 +282,8 @@ function sceneEntries(s: GameState): DeckAction[] {
       out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
     } else if (has(s, 'stone_door_open')) {
       out.push({ label: 'Enter the Chamber', command: 'step through the door', kind: 'enter' })
-    } else if (inv.includes('blue glass fragment')) {
-      out.push({ label: 'Fit the Fragment into the Door', command: 'insert the blue glass fragment into the stone door', kind: 'use' })
+    } else if (inv.includes('orange glass fragment')) {
+      out.push({ label: 'Fit the Fragment into the Door', command: 'insert the orange glass fragment into the stone door', kind: 'use' })
     } else {
       /* THE STUCK-AT-THE-DOOR TRAP (Jacob's live bug, reproduced by
        * playing to this exact state): standing AT the sealed door
@@ -292,7 +292,7 @@ function sceneEntries(s: GameState): DeckAction[] {
        * once the door had been investigated the Investigate button
        * vanished too, leaving a room whose only verb was leaving.
        * The door must always have a presence in the deck: examining
-       * it answers with the description of the blue-glass socket —
+       * it answers with the description of the orange-glass socket —
        * which is also the hint that sends the player back up to
        * the strange light. */
       out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })

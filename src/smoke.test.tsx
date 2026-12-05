@@ -1150,14 +1150,17 @@ describe('deck layout: the options are on the surface, not buried', () => {
        own FIXED chrome (padding + the slim title row) comes out.
        The narration box is no longer the slim band it was: Jacob
        asked for it higher, bigger, with the stone narrator's face
-       in it — it stands 128px tall now (60px under the
-       short-screen rules), and this test states HONESTLY what
+       in it — it stands 144px tall now (60px under the
+       short-screen rules; it grew from 128 this round so the
+       narrator could stand borderless at 124px inside it, while
+       the box itself moved up almost flush under the sim — deck
+       top margin 8→2), and this test states HONESTLY what
        that costs the button list at each size: the floors below
        are the real computed counts, not the old band's numbers
        carried forward. */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
     const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
-    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 128
+    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 144
     const narrationShortH = num(/\.deck-happening \{ padding: 5px 8px; gap: 9px; min-height: (\d+)px/, 'short narration box height') // 60
     const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
     const budget = (shellH: number, simPct: number, deckMargins: number, chrome: number, pitch: number) => {
@@ -1165,17 +1168,21 @@ describe('deck layout: the options are on the surface, not buried', () => {
       const listH = deckH - chrome
       return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
     }
-    /* desktop 1440×900: sim 50%, deck margins 20 (8 top + 12
-       bottom), chrome = narration 128 + the deck's 10px gap +
-       OPTIONS chrome ≈40 (padding 18 + title row ≈22) = 178,
-       button pitch ≈42 (36px + 6px gap) → 6 visible. The floor
-       stays 5: one button of slack, stated plainly. */
-    expect(budget(900, simDesktop, 20, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(5)
+    /* desktop 1440×900: sim 50%, deck margins 14 (2 top + 12
+       bottom — the top margin shrank so the narration box rides
+       flush under the sim), chrome = narration 144 + the deck's
+       10px gap + OPTIONS chrome ≈40 (padding 18 + title row
+       ≈22) = 194, button pitch ≈42 (36px + 6px gap) → 5
+       visible. The floor is 5 with NO slack left: the taller
+       narration box (128→144) ate the button of slack the old
+       layout had, and the flush margin only repaid 6 of its
+       16px. Stated plainly. */
+    expect(budget(900, simDesktop, 14, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(5)
     /* iPad landscape 1180×820: same chrome, touch pitch ≈50
        (44px + 6px) → 4 visible, and the floor is exactly that:
-       the bigger narration box costs the iPad a button, and this
-       test says so rather than pretending otherwise. */
-    expect(budget(820, simDesktop, 20, narrationH + 10 + 40, 50)).toBeGreaterThanOrEqual(4)
+       the taller box and the flush margin net out to the same
+       4 the iPad had — no button gained, none lost, no slack. */
+    expect(budget(820, simDesktop, 14, narrationH + 10 + 40, 50)).toBeGreaterThanOrEqual(4)
     /* phone landscape 844×390: sim 42%, deck margins 10, chrome =
        narration 60 (short rules) + gap 10 + OPTIONS padding 12 +
        title ≈22 = 104, pitch ≈39 (34px + 5px) → 3 visible */
@@ -1453,25 +1460,29 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
     /* The proportions contract, computed from the sources: the
      * svg's viewBox aspect must sit within 12% of the panel's
      * real aspect at desktop and iPad sizes (panel width from the
-     * grid template in style.css, panel height from the deck
-     * budget: shell minus sim share, margins, narration box, gap,
-     * times the mapbox's 38% share of the side column). The old
-     * sheet missed by ~180%. */
+     * grid template in style.css; the map panel is HALF the side
+     * column's width — map and log stand side by side now, equal
+     * shares with a 10px gap between them — and the full panel-
+     * row height, from the deck budget: shell minus sim share,
+     * margins, narration box, gap). The first sheet missed by
+     * ~180%; the panoramic sheet fit its strip; this square one
+     * (300×300, aspect 1.0) sits within ~8% of the desktop panel
+     * (306×282, aspect ≈1.08) and ~2% of the iPad's (238×242,
+     * aspect ≈0.98). */
     const appSrc = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
     const vb = /className="deck-map" viewBox="0 0 (\d+) (\d+)"/.exec(appSrc)!
     const viewAspect = Number(vb[1]) / Number(vb[2])
     const cssText = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
     const cssNum = (pattern: RegExp): number => Number(pattern.exec(cssText)![1])
     const narrationH = cssNum(/\.deck-happening \{[^}]*min-height: (\d+)px/)
-    const mapShare = cssNum(/\.deck-mapbox \{[^}]*flex: 0 0 (\d+)%/) / 100
     const grid = (pattern: RegExp) => {
       const m = pattern.exec(cssText)!
       return { fixed: Number(m[1]) + Number(m[2]), sideFr: Number(m[4]), totalFr: Number(m[3]) + Number(m[4]) }
     }
     const panelAspect = (shellW: number, shellH: number, g: { fixed: number; sideFr: number; totalFr: number }) => {
       const sideW = (shellW - 28 - g.fixed - 30) * (g.sideFr / g.totalFr)
-      const gridH = shellH * 0.5 - 20 - narrationH - 10
-      return sideW / (gridH * mapShare)
+      const gridH = shellH * 0.5 - 14 - narrationH - 10
+      return ((sideW - 10) / 2) / gridH
     }
     const desktop = grid(/grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)
     const ipad = grid(/@media \(max-width: 1100px\) \{\s*\.deck-grid \{ grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)

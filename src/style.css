@@ -191,7 +191,12 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    belongs to OPTIONS and the map/log column. */
 .deck {
   position: relative;
-  margin: 8px 0 12px; width: 100%;
+  /* The narration box rides almost FLUSH under the sim now
+   * (Jacob, with a photo of the gap): a 2px top margin — the
+   * sim's own hairline seam, nothing more — so the pictures and
+   * the narration read as one stacked unit. It was 8px, and on
+   * his iPad that gap read as a broken seam in the machine. */
+  margin: 2px 0 12px; width: 100%;
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column; gap: 10px;
 }
@@ -338,19 +343,21 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 
 /* The NARRATION BOX — what HAPPENING grew into (Jacob: higher,
    bigger, closer to the sim; a face that speaks it). It sits
-   directly under the pictures as a tall box in its own right:
-   the spoken text aligned LEFT, revealing letter by letter, and
-   on the RIGHT the narrator — a carved stone face with blue
-   light hovering around it, its mouth moving while the words are
-   spoken (scene.tsx's NarratorFace, driven by the same reveal
-   state as the letters and the voice). It still DICTATES and
-   never asks; the engine's situational line rides under the
-   spoken text in smaller italic. Its height is a real share of
-   the deck now (~128px), and the panel row below takes the
+   almost flush under the pictures (the deck's 2px top margin is
+   the only seam) as a tall box in its own right: the spoken text
+   aligned LEFT, revealing letter by letter, and on the RIGHT the
+   narrator — a carved stone face with orange light hovering
+   around it, its mouth moving while the words are spoken
+   (scene.tsx's NarratorFace, driven by the same reveal state as
+   the letters and the voice). It still DICTATES and never asks;
+   the engine's situational line rides under the spoken text in
+   smaller italic. Its height is a real share of the deck now
+   (144px — it grew 16px this round so the borderless narrator
+   could stand bigger in it), and the panel row below takes the
    rest — the budget test in smoke.test.tsx spells out what that
    leaves the OPTIONS list at each size that matters. */
 .deck-happening {
-  flex: 0 0 auto; min-height: 128px;
+  flex: 0 0 auto; min-height: 144px;
   display: flex; align-items: stretch; gap: 16px;
   padding: 10px 14px; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -363,16 +370,22 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
   padding-top: 2px;
 }
-/* The narrator's alcove at the box's right edge: the stone face
- * fills it, framed like a shrine niche in the same wood. */
+/* The narrator's place at the box's right edge: NO border, no
+ * frame, no shrine niche (Jacob: "get rid of the border around
+ * the narrator, make him bigger") — the stone face simply stands
+ * in the box's dark, borderless, at 124px: it fills the box's
+ * full inner height, and the carving inside the canvas is painted
+ * through a ×1.28 lens (scene.tsx) so the head itself is half
+ * again the size it read in his photo. The glow around him is
+ * his own painted halo now, not a CSS shadow. */
 .deck-narrator {
-  flex: 0 0 104px; min-width: 0;
+  flex: 0 0 124px; min-width: 0;
   display: flex; align-items: center; justify-content: center;
 }
 .narrator-face {
-  display: block; width: 104px; height: 104px;
-  border: 2px solid #4c3a22; border-radius: 3px;
-  box-shadow: inset 0 0 0 1px #0d0a06, 0 0 18px rgba(70, 150, 220, 0.22);
+  display: block; width: 124px; height: 124px;
+  border: none; box-shadow: none;
+  image-rendering: pixelated; image-rendering: crisp-edges;
 }
 .deck-scene {
   white-space: pre-line; margin: 0;
@@ -475,7 +488,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    the state of the world. Its theme is a class App sets from the
    game state — combat runs iron-and-blood with a shield emblem
    and a pulsing edge, a pending question glows amber, the
-   underground tints blue-glass, the shack's inside goes
+   underground tints orange-glass, the shack's inside goes
    lantern-warm, and open country is the calm rustic default.
    Themes crossfade (background, border and shadow all
    transition); the emblem flares in when the context changes.
@@ -503,9 +516,9 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 0 20px rgba(232, 179, 75, 0.33), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .deck-actions.theme-under {
-  background: linear-gradient(180deg, #20262b, #131a20);
-  border-color: #2e4a5e;
-  box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #33506a, inset 0 0 34px rgba(70, 150, 220, 0.13), 0 10px 30px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, #2e2114, #1c130a);
+  border-color: #7a4a1e;
+  box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #6e4a22, inset 0 0 34px rgba(255, 150, 60, 0.13), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .deck-actions.theme-shack {
   background: linear-gradient(180deg, #37281a, #241a10);
@@ -524,7 +537,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-emblem .deck-icon { width: 100%; height: 100%; }
 .deck-actions.theme-combat .deck-emblem { color: #ff9a66; opacity: .3; }
 .deck-actions.theme-asks .deck-emblem { color: #e8b34b; opacity: .3; }
-.deck-actions.theme-under .deck-emblem { color: #7fd4ff; opacity: .26; }
+.deck-actions.theme-under .deck-emblem { color: #ffb066; opacity: .26; }
 .deck-actions.theme-shack .deck-emblem { color: #e8b34b; opacity: .22; }
 @keyframes emblem-in {
   from { opacity: 0; transform: scale(1.35) rotate(-5deg); }
@@ -540,7 +553,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 }
 .deck-box .deck-icon { margin-bottom: 2px; }
 .deck-actions.theme-combat .deck-icon { color: #ff9a66; }
-.deck-actions.theme-under .deck-icon { color: #7fd4ff; }
+.deck-actions.theme-under .deck-icon { color: #ffb066; }
 .deck-open-head .deck-icon { width: 21px; height: 21px; color: #e8cf9e; animation: emblem-in .45s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .deck-actions.theme-combat { animation: none; }
@@ -552,28 +565,31 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    the game is buttons only now, and this panel's full height goes
    to the buttons themselves.) */
 
-/* Map + event log: the map takes the smaller share of the column
-   now (~38%) and the log the larger (~62%) — the log is a record
-   the player reads back; the map is a glance. The map's craft went
-   UP as its size went down (grain, contours, an edged road), so
-   the smaller sheet still reads as a drawn map, not a diagram. */
-.deck-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+/* Map + event log: SIDE BY SIDE now (Jacob: they "should be
+   side by side for better proportions so they're both more like
+   squares than wide rectangles"). The old stack — a wide flat
+   map strip over the log — is gone: the side area is a row of
+   two equal panels, each roughly square at the sizes that
+   matter (~306×282 desktop, ~238×242 iPad), the map drawn
+   natively at that square shape (see the shape note below) and
+   the log reading down its own tall-enough column beside it. */
+.deck-side { min-height: 0; display: flex; flex-direction: row; gap: 10px; }
 /* The map IS the panel (Jacob: "I don't need a box detailing that
    it is a map, I just want the map itself") — no heading, no
    padding: the sheet fills the box edge to edge, so the panel's
    full area is map. THE SHAPE LESSON, learned from Jacob's
-   "look at it, it's fucked": the sheet used to be drawn at
-   220×160 (a 1.375 aspect) and then stretched into a panel whose
-   real aspect is ~5.9 with preserveAspectRatio="none" — a ~2.8×
-   sideways smear that turned every circle into a pancake and
-   the pit into a puddle. The drawing is now made NATIVELY at
-   460×84 (aspect ≈5.48), within ~9% of the desktop panel's true
-   aspect and ~1% of the iPad's, so the residual fill-stretch is
-   a nudge, not a distortion — and the map test in
+   "look at it, it's fucked": a sheet drawn at one aspect and
+   stretched into a panel of another smears — circles become
+   pancakes, the pit becomes a puddle. The drawing is made
+   NATIVELY at the panel's true shape, and the map test in
    smoke.test.tsx recomputes the panel aspect from this
    stylesheet's own numbers and fails if the two drift apart
-   again. */
-.deck-mapbox { flex: 0 0 38%; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+   again. The sheet's shape has followed the panel's twice now:
+   460×84 when the panel was a wide strip, and 300×300 (aspect
+   1.0) now that the panel stands square beside the log — within
+   ~8% of the desktop panel's true aspect and ~2% of the iPad's,
+   so the residual fill-stretch is a nudge, not a distortion. */
+.deck-mapbox { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .deck-map { display: block; width: 100%; height: 100%; }
 /* The parchment map: a drawn sheet in the wooden frame — meadow,
    road, worked pit, and the cutaway below — not a node diagram.
@@ -597,8 +613,8 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .map-strata-line { stroke: #4a3823; stroke-width: 1; opacity: .5; }
 .map-shaft { stroke: #e6d9b8; stroke-width: 1.3; stroke-dasharray: 3.5 2.5; opacity: .8; }
 .map-vault { fill: #3a3129; stroke: #241c12; stroke-width: 1; }
-.map-glint { fill: #86b8dd; opacity: .9; }
-.map-compass { fill: #5d4830; font-family: var(--serif); font-size: 9px; font-weight: 700; text-anchor: middle; }
+.map-glint { fill: #ff9a3c; opacity: .95; }
+.map-compass { fill: #5d4830; font-family: var(--serif); font-size: 11px; font-weight: 700; text-anchor: middle; }
 .map-compass-arrow { fill: #5d4830; }
 .map-hit { fill: transparent; }
 .map-dot { fill: #6b4d22; stroke: #efe3c2; stroke-width: 1.1; }
@@ -608,7 +624,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 @keyframes mapPulse { 0% { opacity: .8; } 100% { opacity: .15; } }
 .map-here { fill: #e8b34b; stroke: #6b4d22; stroke-width: .7; }
 .map-label {
-  fill: #5d4830; font-family: var(--serif); font-size: 8.6px; font-weight: 600;
+  fill: #5d4830; font-family: var(--serif); font-size: 10.5px; font-weight: 600;
   text-anchor: middle; letter-spacing: .2px;
 }
 /* Underground labels sit ON the dark strata band, so they are set
@@ -617,7 +633,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .map-label.under { fill: #e6d9b8; }
 .map-node.state-current .map-label { fill: #7c5410; font-weight: 700; }
 .map-node.clickable { cursor: pointer; }
-.deck-logbox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px; }
+.deck-logbox { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px; }
 .deck-log {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
