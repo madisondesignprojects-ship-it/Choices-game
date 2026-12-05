@@ -107,6 +107,39 @@ describe('deck derivation coverage', () => {
     expect(commands(nearDerren())).toContain('ask Derren about Tomas')
   })
 
+  it('several people out of earshot collapse into ONE Approach button that picks who', () => {
+    /* Jacob: "instead of like 2 'approach' buttons let's do one
+     * then it lets you select who." At spawn, Mara and Bramble are
+     * both out of earshot: the top level must carry a single
+     * "Approach" group — never two approach buttons — whose
+     * children are the people, dispatching the same commands. */
+    const model = deriveDeckActions(spawn())
+    const topApproaches = model.entries.filter(e => e.kind === 'approach')
+    expect(topApproaches).toHaveLength(0)
+    const group = model.entries.find(e => e.kind === 'group' && e.label === 'Approach')
+    expect(group, 'one collapsed Approach group').not.toBeUndefined()
+    const children = (group as Extract<DeckEntry, { kind: 'group' }>).children
+    expect(children.map(c => c.label)).toEqual(['Mara Venn', 'Old Bramble'])
+    expect(children.map(c => c.command)).toEqual(['approach Mara Venn', 'approach Old Bramble'])
+    /* …and each pick still resolves, per the coverage rule */
+    for (const child of children) {
+      const result = resolveScenario(child.command, structuredClone(spawn()))
+      for (const pattern of GENERIC) expect(result.message).not.toMatch(pattern)
+    }
+    /* A lone PERSON approach stays a direct button — no picker for
+     * one who. (The quarry also offers object approaches — the
+     * scarf, the strange light; those are things, not people, and
+     * stay direct buttons by design, so this assertion is about
+     * Derren's approach specifically.) */
+    const quarryEntries = deriveDeckActions(quarryFresh()).entries
+    expect(quarryEntries.some(e => e.kind === 'group' && e.label === 'Approach')).toBe(false)
+    expect(quarryEntries.some(e => e.kind === 'approach' && (e as DeckAction).command === 'approach Derren Holt')).toBe(true)
+    /* Once you're beside someone, there is nothing to collapse:
+     * talk replaces approach at the top level. */
+    const nearTop = deriveDeckActions(nearMara()).entries
+    expect(nearTop.some(e => e.kind === 'group' && e.label === 'Approach')).toBe(false)
+  })
+
   it('the scarf flows: take it at the quarry, give it to Mara', () => {
     const withScarf = near(quarryFresh(), 'approach the blue scarf')
     expect(commands(withScarf)).toContain('take the blue scarf')

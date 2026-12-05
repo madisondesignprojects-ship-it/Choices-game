@@ -201,6 +201,20 @@ type PersonOpts = {
   look?: number; flicker?: number; sway?: number; rim?: string
 }
 
+/** THE player's figure — one appearance, everywhere. The sim has
+ * always drawn the player in this blue (cloak base #355c78): the
+ * outdoor stage, the shack interior, and every portrait go through
+ * this single definition, so the character on the deck can never
+ * drift from the character in the world. (The portrait once picked
+ * its colours from the character's BACKGROUND instead — a Soldier
+ * background painted it brown while the world stayed blue. Jacob
+ * caught it: "it's showing a brown clothed character when mine is
+ * blue." Background is a history, not a wardrobe.) */
+export const PLAYER_FIGURE: Pick<PersonOpts, 'base' | 'shadow' | 'light' | 'trim' | 'deep' | 'skin' | 'skinShadow' | 'hair' | 'head' | 'satchel'> = {
+  base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247',
+  skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true,
+}
+
 function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
   const y = foot + o.bob
   const look = o.look ?? 0
@@ -342,8 +356,15 @@ function drawPerson(ctx: Ctx, x: number, foot: number, o: PersonOpts) {
 }
 
 
-/** A large, native-pixel portrait of the player's current character for the inventory screen. */
-export function CharacterModel({ background = 'Wanderer' }: { background?: string }) {
+/** A native-pixel portrait of the player's character, drawn from
+ * PLAYER_FIGURE — the exact figure the sim draws — so the portrait
+ * IS the character in the world (blue cloak and all), whatever
+ * background they were created with. Two framings: 'full', the
+ * whole figure (the inventory screen's character stage), and
+ * 'bust', a close crop on the head and shoulders — the deck's YOU
+ * card wants a face, not a figure: the model is a visual presence
+ * there, not an information element. */
+export function CharacterModel({ background = 'Wanderer', variant = 'full' }: { background?: string; variant?: 'full' | 'bust' }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = canvasRef.current
@@ -351,23 +372,25 @@ export function CharacterModel({ background = 'Wanderer' }: { background?: strin
     if (!canvas || !ctx) return
     ctx.imageSmoothingEnabled = false
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const palettes: Record<string, Pick<PersonOpts, 'base' | 'shadow' | 'light' | 'trim' | 'deep'>> = {
-      Wanderer: { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247' },
-      Soldier: { base: '#765044', shadow: '#4e342e', light: '#a36e53', trim: '#d2b879', deep: '#38231d' },
-      Apprentice: { base: '#594b79', shadow: '#39304f', light: '#8170a5', trim: '#8fc5d1', deep: '#2a2340' },
-    }
-    const colors = palettes[background] ?? palettes.Wanderer
     ctx.save()
-    ctx.translate(0, 4)
-    ctx.scale(4, 4)
-    drawPerson(ctx, 20, 44, {
-      ...colors, skin: '#e2ab7d', skinShadow: '#c68c5c',
-      hair: '#514238', head: 'hood', satchel: true,
-      bob: 0, walk: 0, rim: '#d9e8ed',
-    })
+    if (variant === 'bust') {
+      /* drawPerson paints the figure around (20, foot 44): the head
+       * and shoulders live in figure x 10–30, y 13–29. A ×9 lens
+       * with the hood's crown set just under the top edge puts the
+       * face at the canvas's centre and the shoulders at its foot —
+       * nothing else of the figure survives the crop. */
+      ctx.translate(-80, -120)
+      ctx.scale(9, 9)
+    } else {
+      ctx.translate(0, 4)
+      ctx.scale(4, 4)
+    }
+    drawPerson(ctx, 20, 44, { ...PLAYER_FIGURE, bob: 0, walk: 0, rim: '#d9e8ed' })
     ctx.restore()
-  }, [background])
-  return <canvas ref={canvasRef} width={160} height={192} className="character-model" aria-label={`${background} character portrait`} />
+  }, [background, variant])
+  return variant === 'bust'
+    ? <canvas ref={canvasRef} width={200} height={150} className="character-model bust" aria-label={`${background} character portrait`} />
+    : <canvas ref={canvasRef} width={160} height={192} className="character-model" aria-label={`${background} character portrait`} />
 }
 
 function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
@@ -1599,8 +1622,7 @@ function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
     const s = STAGE_FIGURE * interiorFigureScale(W)
     ctx.save(); ctx.translate(px, foot); ctx.scale(s, s); ctx.translate(-px, -foot)
     drawPerson(ctx, px, foot, {
-      base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247',
-      skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true,
+      ...PLAYER_FIGURE,
       bob, walk: 0, rim: night ? '#8fb4dd' : '#ffe1a0',
     })
     ctx.restore()
@@ -2186,7 +2208,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
               else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, r.moving ? r.walk : 0)
               else if (a.kind === 'mara') drawPerson(ctx, sx, figY, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
               else if (a.kind === 'derren') drawPerson(ctx, sx, figY, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
-              else drawPerson(ctx, sx, figY, { base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true, bob, walk: r.walk, rim })
+              else drawPerson(ctx, sx, figY, { ...PLAYER_FIGURE, bob, walk: r.walk, rim })
             })
             if (a.yielding) {
               /* On their knees, weapon down, waiting on the player's

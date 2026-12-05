@@ -158,13 +158,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    of the file — touch devices must never get a stuck hover state.) */
 
 /* ---------- command deck ----------
-   The bottom band is a rustic command deck in the Kenshi mold: a
-   slim utility rail (Journal / Pack / Save / Menu) and SIX info
-   panels in one grid — YOU, HAPPENING (the narration, stated as
-   fact), OPTIONS (the choices, under the place's name — the deck
-   never asks "what do you do?"), LEADS (the journal's live threads,
-   where the STANDINGS panel used to sit; the factions themselves
-   moved into the YOU card as compact rows), and a MAP over an EVENT
+   The bottom band is a rustic command deck in the Kenshi mold:
+   a wide, low HAPPENING band across the top (the narration, stated
+   as fact, reading left-to-right — the deck never asks "what do
+   you do?"), and below it one row of panels: a slim utility rail
+   (Journal / Pack / Save / Menu, and LEADS — the journal's open
+   threads as a counted button, not a panel; the factions ride the
+   YOU card as compact rows), YOU (a face, mostly — the portrait is
+   a visual presence, the stats are compact rows under it), OPTIONS
+   (the choices, under the place's name), and a MAP over an EVENT
    LOG — dark wood, worn leather, parchment text, lantern-amber
    accents, chunky squared borders. There is no text input: the
    buttons are the whole interface, and OPTIONS spends its height
@@ -174,17 +176,22 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    and the button list — the panel's only flexible child — absorbed
    every shortfall, down to zero visible buttons on short screens
    and one or two on desktop. Narration and options are separate
-   panels now, and the top status strip is gone, its height given
-   to these panels. */
+   boxes now, the narration is a slim band rather than a column,
+   and the top status strip is gone, its height given to these
+   panels. */
 .deck {
   position: relative;
   margin: 12px auto; width: calc(100% - 28px);
   flex: 1 1 auto; min-height: 0;
-  display: grid; gap: 10px;
-  grid-template-columns: 54px 188px minmax(0, 1fr) minmax(0, 1.3fr) 172px 252px;
+  display: flex; flex-direction: column; gap: 10px;
 }
-.deck > * { min-width: 0; min-height: 0; }
-.deck-you, .deck-happening, .deck-actions, .deck-leads-panel, .deck-mapbox, .deck-logbox {
+.deck-grid {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; gap: 10px;
+  grid-template-columns: 54px 200px minmax(0, 1.35fr) minmax(0, 1fr) 264px;
+}
+.deck-grid > * { min-width: 0; min-height: 0; }
+.deck-you, .deck-happening, .deck-actions, .deck-mapbox, .deck-logbox {
   background: linear-gradient(180deg, #2b2115, #1e1710);
   border: 2px solid #4c3a22; border-radius: 3px;
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 10px 30px rgba(0, 0, 0, 0.45);
@@ -205,12 +212,17 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   min-height: 0; overflow-y: auto;
   padding: 10px 12px; text-align: center;
 }
+/* The portrait is a FACE, not a figure: the bust crop fills the
+   card's width at a 4:3 frame, head and shoulders large. It is a
+   visual presence, not an information element — everything the
+   card needs to SAY lives in the compact rows beneath it. The box
+   itself did not grow; the model inside it did. */
 .deck-portrait {
-  width: 66px; height: 79px; margin: 2px auto 6px; overflow: hidden;
+  width: 100%; aspect-ratio: 4 / 3; margin: 2px auto 6px; overflow: hidden;
   border: 2px solid #4c3a22; background: #14100b;
   box-shadow: inset 0 0 0 1px #0d0a06;
 }
-.deck-portrait .character-model { width: 66px; height: 79px; border: none; }
+.deck-portrait .character-model { width: 100%; height: 100%; border: none; display: block; }
 .deck-name { font-family: var(--serif); font-size: 18px; color: #efe3c2; }
 .deck-who { font-size: 11.5px; color: #a99e86; margin-top: 1px; }
 .deck-hp { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
@@ -247,7 +259,12 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   color: #d9c9a3; padding: 6px 2px;
 }
 .rail-glyph { font-size: 16px; line-height: 1; color: #e8b34b; }
-.rail-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.2px; color: #a99e86; }
+.rail-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.2px; color: #a99e86; text-align: center; }
+/* The LEADS button: the journal's open threads as a count on the
+   rail, where the LEADS panel used to spend a whole grid column.
+   The count is live state, not decoration — it is the number of
+   leads, commitments and rumors still open. */
+.rail-leads .rail-label { color: #e8b34b; }
 
 /* Standing, folded into the YOU card: the three factions as compact
    rows under the vitals — name and tier word, nothing more. The
@@ -268,53 +285,35 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .tier-friendly { color: #a8c686; }
 .tier-trusted { color: #7fc7a8; }
 
-/* LEADS — the journal surfaced live, in the panel the STANDINGS box
-   vacated: what am I pursuing, at a glance. Leads, commitments and
-   rumors as compact rows; a tap opens the Journal overlay, where
-   the full text lives. */
-.deck-leads-panel { min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; }
-.deck-leads {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
-  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  display: flex; flex-direction: column; gap: 6px;
-  scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
-}
-.deck-lead {
-  display: flex; align-items: baseline; gap: 7px; width: 100%;
-  text-align: left; padding: 6px 8px;
-  background: linear-gradient(180deg, #33281a, #261c11);
-  border: 1px solid #55432a; border-radius: 2px;
-  box-shadow: inset 0 1px 0 #4a3823;
-  color: #e0d0a8; font-family: var(--serif); font-size: 12.5px; line-height: 1.3;
-}
-.lead-tag {
-  flex: 0 0 auto; font-family: var(--mono); font-size: 8px; letter-spacing: 1px;
-  padding: 1px 4px; border: 1px solid #55432a; border-radius: 2px; color: #a99e86;
-}
-.lead-tag.cat-lead { color: #e8b34b; border-color: #8a6a35; }
-.lead-tag.cat-commitment { color: #a8c686; border-color: #5d7042; }
-.lead-tag.cat-rumor { color: #b39dc4; border-color: #5d4a70; }
-.lead-title { flex: 1 1 auto; min-width: 0; }
-.lead-status { flex: 0 0 auto; font-family: var(--mono); font-size: 8.5px; letter-spacing: 1px; color: #8d7f63; }
-.deck-leads-empty { margin: 0; font-size: 12px; line-height: 1.45; color: #8d7f63; }
+/* (The LEADS panel is gone: the journal's open threads ride the
+   rail as a counted LEADS button — see .rail-leads above — and the
+   full text lives in the Journal overlay it opens.) */
 
-/* HAPPENING — the narration panel. It DICTATES: what's going on,
-   stated as fact. It never asks the player anything; the engine's
-   situational line rides under the latest beat in smaller italic. */
+/* HAPPENING — the narration, as a wide low BAND across the top of
+   the deck rather than a tall column in the row. It DICTATES:
+   what's going on, stated as fact, reading left-to-right like a
+   line of news. It never asks the player anything; the engine's
+   situational line rides after the latest beat in smaller italic.
+   Its height is content-sized — a couple of lines — and the panel
+   row below takes everything else. */
 .deck-happening {
-  min-height: 0; display: flex; flex-direction: column;
-  padding: 10px 12px;
+  flex: 0 0 auto; min-height: 0;
+  display: flex; align-items: flex-start; gap: 14px;
+  padding: 7px 14px;
+}
+.deck-band-heading {
+  margin: 0; padding: 3px 0 0; border-bottom: none; flex: 0 0 auto;
 }
 .deck-happening-body {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  flex: 1 1 auto; min-width: 0; max-height: 64px; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
 }
 .deck-scene {
-  white-space: pre-line; margin: 0 0 4px;
-  font-size: 15.5px; line-height: 1.45; color: #e6d9b8;
+  white-space: pre-line; margin: 0;
+  font-size: 15.5px; line-height: 1.4; color: #e6d9b8;
 }
-.deck-situation { margin: 0; font-size: 13px; line-height: 1.4; color: #a99e86; font-style: italic; }
+.deck-situation { margin: 1px 0 0; font-size: 13px; line-height: 1.35; color: #a99e86; font-style: italic; }
 
 /* OPTIONS — the choices panel. Its height is spent on buttons:
    heading and list, nothing else — there is no typed line any more,
@@ -363,20 +362,29 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    the game is buttons only now, and this panel's full height goes
    to the buttons themselves.) */
 
-/* Map + event log */
+/* Map + event log: the map takes the smaller share of the column
+   now (~38%) and the log the larger (~62%) — the log is a record
+   the player reads back; the map is a glance. The map's craft went
+   UP as its size went down (grain, contours, an edged road), so
+   the smaller sheet still reads as a drawn map, not a diagram. */
 .deck-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.deck-mapbox { flex: 0 0 auto; padding: 9px 10px 7px; }
-.deck-map { display: block; width: 100%; height: auto; }
+.deck-mapbox { flex: 0 0 38%; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px 7px; overflow: hidden; }
+.deck-map { display: block; width: 100%; height: auto; max-height: 100%; }
 /* The parchment map: a drawn sheet in the wooden frame — meadow,
    road, worked pit, and the cutaway below — not a node diagram.
    Labels are dark ink on parchment; the player's marker is the one
    amber thing on the sheet. */
 .map-frame { fill: none; stroke: #8a6a35; stroke-width: 1.1; }
+.map-grain { fill: #b3925a; opacity: .35; }
+.map-stain { fill: #c8ab72; opacity: .28; }
 .map-meadow { fill: #77894a; opacity: .38; }
 .map-tree path { fill: #4c6030; stroke: #3c4c24; stroke-width: .5; }
 .map-trail { fill: none; stroke: #a5854e; stroke-width: 1.1; stroke-dasharray: 4 3; opacity: .75; }
+.map-road-edge { fill: none; stroke: #7c5f2c; stroke-width: 9.5; stroke-linecap: round; opacity: .55; }
 .map-road { fill: none; stroke: #b99b5e; stroke-width: 7; stroke-linecap: round; opacity: .85; }
 .map-road-line { fill: none; stroke: #8a6a35; stroke-width: 1; stroke-dasharray: 5 4; }
+.map-contour { fill: none; stroke: #8a6a35; stroke-width: .8; opacity: .45; }
+.map-scree { fill: #6e695f; opacity: .8; }
 .map-pit-outer { fill: #9a958c; stroke: #6e695f; stroke-width: 1; }
 .map-pit-mid { fill: #76716a; stroke: #5b564e; stroke-width: .8; }
 .map-pit-core { fill: #4c463f; stroke: #38332c; stroke-width: .8; }
@@ -412,12 +420,12 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .log-stamp { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1px; color: #d9a441; }
 .deck-log-empty { margin: 0; font-size: 12px; color: #8d7f63; }
 
-/* Narrower landscape (small tablets, big phones): the six panels
+/* Narrower landscape (small tablets, big phones): the panels
    stay side by side and reachable — the fixed columns give up width
    to HAPPENING and OPTIONS, and every panel keeps scrolling
    internally. */
 @media (max-width: 1100px) {
-  .deck { grid-template-columns: 54px 158px minmax(0, 1fr) minmax(0, 1.25fr) 148px 218px; }
+  .deck-grid { grid-template-columns: 54px 168px minmax(0, 1.3fr) minmax(0, 1fr) 228px; }
   .deck-action { font-size: 13.5px; }
   .deck-heading { font-size: 12px; }
 }
@@ -557,25 +565,27 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   /* Short landscape screens (phones): the one place the sim/deck
      bargain changes — the sim takes 42% (fitUnit scales the unit
      down as one image, fully visible, never clipped) and the deck
-     gets ~58%, because at ~390px tall the six panels need the
+     gets ~58%, because at ~390px tall the panels need the
      height more than the displays do. Desktop and iPad keep the
      sim's 50%. The panels compress: narrower fixed columns, smaller
      headings and portrait, and OPTIONS keeps its whole height for
      buttons (see the deck-action override after the touch block). */
   .sim-zone { flex-basis: 42%; padding: 2px 2px 0; }
-  .deck {
-    margin: 5px auto; width: calc(100% - 12px); gap: 6px;
-    grid-template-columns: 46px 112px minmax(0, 1fr) minmax(0, 1.2fr) 98px 148px;
+  .deck { margin: 5px auto; width: calc(100% - 12px); gap: 6px; }
+  .deck-grid {
+    gap: 6px;
+    grid-template-columns: 46px 116px minmax(0, 1.3fr) minmax(0, 1fr) 156px;
   }
   .deck-actions { padding: 7px 8px 5px; }
-  .deck-happening, .deck-you, .deck-leads-panel, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
+  .deck-you, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
+  .deck-happening { padding: 5px 8px; gap: 9px; }
+  .deck-band-heading { padding-top: 2px; }
   .deck-heading { font-size: 11px; margin-bottom: 5px; padding-bottom: 3px; }
+  .deck-band-heading { margin-bottom: 0; padding-bottom: 0; }
   .deck-scene { font-size: 13px; }
   .deck-situation { font-size: 12px; }
   .deck-you { padding: 7px 8px; }
   .deck-who { display: none; }
-  .deck-portrait { width: 40px; height: 48px; }
-  .deck-portrait .character-model { width: 40px; height: 48px; }
   .deck-name { font-size: 14px; }
   .deck-side { gap: 6px; }
   .deck-list { gap: 5px; }
@@ -584,7 +594,6 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   .rail-glyph { font-size: 13px; }
   .rail-label { font-size: 7.5px; letter-spacing: 0.8px; }
   .deck-faction { font-size: 10.5px; }
-  .deck-lead { font-size: 11.5px; padding: 5px 6px; }
 }
 
 
@@ -955,7 +964,6 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   .inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
   .deck-action:hover { border-color: #8a6a35; background: linear-gradient(180deg, #3d2e1c, #2c2012); color: #f3e3bb; }
   .rail-btn:hover { border-color: #8a6a35; color: #f3e3bb; }
-  .deck-lead:hover { border-color: #8a6a35; color: #f3e3bb; }
   .name-picker button:hover { border-color: #8a6a35; color: #f3e3bb; }
   .map-node.clickable:hover .map-dot { stroke: #e8b34b; }
 }

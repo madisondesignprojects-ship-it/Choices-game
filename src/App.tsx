@@ -306,12 +306,15 @@ export default function App() {
     ['WHERE', isInsideShack(world) ? 'Inside the shack' : sceneName(world.scene)],
     ['LIGHT', phaseOf(world.time)],
   ]
-  /* The journal, surfaced: the LEADS panel carries the threads the
-   * player is actually pursuing — leads, commitments, rumors — open
-   * ones first, each row a door into the full Journal overlay. */
+  /* The journal, counted: the rail's LEADS button carries the number
+   * of threads still open — leads, commitments, rumors the player
+   * hasn't closed — and opens the full Journal overlay on tap. The
+   * panel that used to list them is gone; the grid's width belongs
+   * to the panels that remain. */
   const leadEntries = world.journal
     .filter(entry => entry.category === 'lead' || entry.category === 'commitment' || entry.category === 'rumor')
     .sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1))
+  const openLeadCount = leadEntries.filter(entry => entry.status === 'open').length
   if (world.flags.includes('winded')) statusRows.push(['CONDITION', 'Winded'])
   if (!world.player.rightArm) statusRows.push(['RIGHT ARM', 'Injured'])
   if (isInsideShack(world)) statusRows.push(['SHELTER', 'Inside the shack'])
@@ -384,6 +387,20 @@ export default function App() {
       </div>
       <div className="dash-zone">
         <section className="deck">
+          {/* HAPPENING rides ABOVE the panel row as a wide, low band:
+           * the narration reads left-to-right like a line of news,
+           * a couple of lines tall, instead of a tall narrow column
+           * competing with the choices for width. It still dictates
+           * and never asks; the panels below spend the height. */}
+          <aside className="deck-happening">
+            <h3 className="deck-heading deck-band-heading">HAPPENING</h3>
+            <div className="deck-happening-body">
+              <p className="deck-scene">{message}</p>
+              {situation && <p className="deck-situation">{situation}</p>}
+            </div>
+          </aside>
+
+          <div className="deck-grid">
           <nav className="deck-rail" aria-label="Game">
             <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
               <span className="rail-glyph" aria-hidden="true">❦</span><span className="rail-label">JOURNAL</span>
@@ -397,11 +414,17 @@ export default function App() {
             <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('menu') }}>
               <span className="rail-glyph" aria-hidden="true">☰</span><span className="rail-label">MENU</span>
             </button>
+            {/* LEADS is a button now, not a panel: the journal's open
+             * threads counted on the rail, one tap from the full
+             * Journal — the grid's width belongs to the panels. */}
+            <button className="rail-btn rail-leads" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
+              <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">{openLeadCount > 0 ? `LEADS · ${openLeadCount}` : 'LEADS'}</span>
+            </button>
           </nav>
 
           <aside className="deck-you">
             <h3 className="deck-heading">YOU</h3>
-            <div className="deck-portrait"><CharacterModel background={world.player.background} /></div>
+            <div className="deck-portrait"><CharacterModel background={world.player.background} variant="bust" /></div>
             <div className="deck-name">{world.player.name}</div>
             <div className="deck-who">{world.player.background} · {world.player.motivation}</div>
             <div className="deck-hp">
@@ -427,14 +450,6 @@ export default function App() {
             </div>
           </aside>
 
-          <aside className="deck-happening">
-            <h3 className="deck-heading">HAPPENING</h3>
-            <div className="deck-happening-body">
-              <p className="deck-scene">{message}</p>
-              {situation && <p className="deck-situation">{situation}</p>}
-            </div>
-          </aside>
-
           <section className="deck-actions">
             <h3 className="deck-heading deck-options-heading">
               <span>{optionsTitle}</span>
@@ -446,22 +461,6 @@ export default function App() {
                 : deck.entries.map((entry, i) => renderEntry(entry, i + 1))}
             </div>
           </section>
-
-          <aside className="deck-leads-panel">
-            <h3 className="deck-heading">LEADS</h3>
-            <div className="deck-leads">
-              {leadEntries.length === 0 && (
-                <p className="deck-leads-empty">Nothing recorded yet. Rumors you hear, promises you make, and threads worth pulling will be kept here — the Journal holds them all.</p>
-              )}
-              {leadEntries.map(entry => (
-                <button key={entry.id} className="deck-lead" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
-                  <span className={`lead-tag cat-${entry.category}`}>{entry.category.toUpperCase()}</span>
-                  <span className="lead-title">{entry.title}</span>
-                  {entry.status !== 'open' && <span className="lead-status">{entry.status.toUpperCase()}</span>}
-                </button>
-              ))}
-            </div>
-          </aside>
 
           <aside className="deck-side">
             <div className="deck-mapbox">
@@ -483,17 +482,34 @@ export default function App() {
                 {/* the worked earth below: a cutaway band under the quarry */}
                 <rect x="8" y="98" width="204" height="54" fill="url(#map-strata)" opacity="0.5" />
                 <path d="M8 110 L212 104 M8 124 L212 120 M8 138 L212 134" className="map-strata-line" />
+                {/* parchment grain: a seeded scatter of fibre flecks
+                    and faint stains, so the sheet reads as a sheet */}
+                {[[22, 18], [48, 12], [76, 22], [104, 10], [132, 16], [160, 8], [196, 14], [66, 34], [96, 44], [124, 30], [18, 84], [52, 92], [88, 84], [120, 92], [150, 84], [204, 78], [40, 48], [70, 58], [140, 60], [110, 24]].map(([gx, gy], i) => (
+                  <circle key={`grain-${i}`} cx={gx} cy={gy} r={i % 3 === 0 ? 1.1 : 0.7} className="map-grain" />
+                ))}
+                <ellipse cx="86" cy="20" rx="17" ry="6" className="map-stain" />
+                <ellipse cx="30" cy="90" rx="13" ry="5" className="map-stain" />
                 {/* the clearing's meadow and its trees */}
                 <ellipse cx="36" cy="56" rx="31" ry="21" className="map-meadow" />
-                {[[16, 40], [54, 38], [14, 66], [57, 70], [30, 30]].map(([tx, ty]) => (
+                {[[16, 40], [54, 38], [14, 66], [57, 70], [30, 30], [22, 50], [46, 62], [10, 52], [62, 48], [38, 74], [26, 24], [50, 28]].map(([tx, ty]) => (
                   <g key={`${tx}-${ty}`} transform={`translate(${tx} ${ty})`} className="map-tree">
+                    <path d="M0 3 L4.5 -6 L9 3 Z" />
+                    <path d="M4.5 3 L4.5 6" />
+                  </g>
+                ))}
+                {/* a thicket south of the track — smaller, denser marks */}
+                {[[84, 82], [92, 86], [100, 81], [108, 87], [116, 82]].map(([tx, ty]) => (
+                  <g key={`thicket-${tx}-${ty}`} transform={`translate(${tx} ${ty}) scale(0.72)`} className="map-tree">
                     <path d="M0 3 L4.5 -6 L9 3 Z" />
                     <path d="M4.5 3 L4.5 6" />
                   </g>
                 ))}
                 {/* the direct trail to the quarry, faint under the road */}
                 <path d="M36 56 C 84 28, 132 24, 174 38" className="map-trail" />
-                {/* the eastbound track, drawn as a road */}
+                {/* the eastbound track, drawn as a road — dark edges
+                    first, the worn surface over them, the dashed
+                    centre line last */}
+                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road-edge" />
                 <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road" />
                 <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road-line" />
                 {/* the quarry: a worked pit of nested stone */}
@@ -501,6 +517,15 @@ export default function App() {
                 <polygon points="165,31 187,30 191,40 182,50 168,50 161,40" className="map-pit-mid" />
                 <polygon points="171,35 184,35 187,41 180,47 172,46 168,40" className="map-pit-core" />
                 <path d="M146 62 L152 52 L158 62 Z M196 64 L201 55 L206 64 Z" className="map-rock" />
+                {/* hill shading rising toward the pit, and the scree
+                    spilled below it — contour strokes, not decoration
+                    pasted on: they say the ground climbs here */}
+                <path d="M138 66 Q174 56 210 66" className="map-contour" />
+                <path d="M142 73 Q174 64 206 73" className="map-contour" />
+                <path d="M148 80 Q176 72 200 79" className="map-contour" />
+                {[[160, 60], [168, 63], [183, 61], [191, 64], [174, 58]].map(([sx, sy], i) => (
+                  <circle key={`scree-${i}`} cx={sx} cy={sy} r={1.15} className="map-scree" />
+                ))}
                 {/* underground links: the shaft down, the tunnel on */}
                 {MAP_EDGES.filter(([a]) => a === 'quarry' || a === 'lower-passage').map(([a, b]) => {
                   const na = MAP_ART[a], nb = MAP_ART[b]
@@ -544,6 +569,7 @@ export default function App() {
               </div>
             </div>
           </aside>
+          </div>
         </section>
 
         {overlay && (

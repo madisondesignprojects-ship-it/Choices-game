@@ -284,6 +284,39 @@ function travelEntries(s: GameState): DeckEntry[] {
   return []
 }
 
+/* One verb, many targets, one button. When several NPCs are all out
+ * of earshot, the raw derivation would stack a top-level "Approach
+ * Mara Venn", "Approach Old Bramble", "Approach Derren Holt" — the
+ * same verb three times, differing only in who. Jacob: "instead of
+ * like 2 'approach' buttons let's do one then it lets you select
+ * who." So two or more approach buttons collapse into a single
+ * "Approach" group whose children are the people (labelled by name,
+ * dispatching the very same commands); a lone approach stays a
+ * direct button — one tap, no picker, when there's only one who.
+ * The collapsed group takes the first approach's place in the list.
+ * (The same one-verb-many-targets shape exists in sceneEntries —
+ * "Approach the Winch / the Blue Scarf / the Strange Light" — but
+ * those are things, not people, and Jacob named Approach-the-person;
+ * the object approaches stay direct buttons, noted rather than
+ * silently generalized.) */
+function collapseApproaches(entries: DeckEntry[]): DeckEntry[] {
+  const isApproach = (e: DeckEntry): e is DeckAction => e.kind === 'approach'
+  const approaches = entries.filter(isApproach)
+  if (approaches.length < 2) return entries
+  const group: DeckGroup = {
+    label: 'Approach', kind: 'group',
+    children: approaches.map(a => ({ ...a, label: a.label.replace(/^Approach /, '') })),
+  }
+  const out: DeckEntry[] = []
+  let placed = false
+  for (const entry of entries) {
+    if (isApproach(entry)) {
+      if (!placed) { out.push(group); placed = true }
+    } else out.push(entry)
+  }
+  return out
+}
+
 /* ------------------------------------------------------------------ */
 /* The derivation itself                                               */
 /* ------------------------------------------------------------------ */
@@ -324,10 +357,12 @@ export function deriveDeckActions(world: GameState): DeckModel {
   } else {
     entries.push(...sceneEntries(world))
     entries.push(...creatureEntries(world))
+    const npcOut: DeckEntry[] = []
     for (const npc of world.npcs) {
       const entry = npcEntries(world, npc)
-      if (entry) entries.push(entry)
+      if (entry) npcOut.push(entry)
     }
+    entries.push(...collapseApproaches(npcOut))
   }
   if (investigablesHere(world).length > 0) {
     entries.push({ label: 'Investigate', command: 'investigate', kind: 'investigate' })

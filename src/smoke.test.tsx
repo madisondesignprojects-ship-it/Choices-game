@@ -850,12 +850,16 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     const deck = anchoredBody('.deck')
     expect(deck).toContain('flex: 1 1 auto')
     expect(deck).toContain('min-height: 0')
-    expect(deck).toContain('display: grid') // rail + panels, one grid — narration and options are separate cells
+    /* the deck is a column — the HAPPENING band over the panel
+       grid — and the grid below it is one grid: rail + panels,
+       narration and options in separate boxes */
+    expect(deck).toContain('display: flex')
+    expect(anchoredBody('.deck-grid')).toContain('display: grid')
+    expect(anchoredBody('.deck-grid')).toContain('min-height: 0')
     expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-list')).toContain('min-height: 0')
     expect(anchoredBody('.deck-happening-body')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
-    expect(anchoredBody('.deck-leads')).toContain('overflow-y: auto')
     expect(ruleBody('.dash-zone')).toContain('min-height: 0')
   })
 })
@@ -880,13 +884,13 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
   it('wood, leather and parchment — chunky squared boxes, no CMD anywhere', () => {
     expect(css).not.toContain('--cmd:')
     expect(css).not.toContain('var(--cmd)')
-    const boxes = ruleBody('.deck-you, .deck-happening, .deck-actions, .deck-leads-panel, .deck-mapbox, .deck-logbox')
+    const boxes = ruleBody('.deck-you, .deck-happening, .deck-actions, .deck-mapbox, .deck-logbox')
     expect(boxes).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
     expect(boxes).toContain('border: 2px solid #4c3a22')
     expect(boxes).toContain('border-radius: 3px')
     expect(boxes).not.toContain('backdrop-filter')
     expect(ruleBody('.rail-btn')).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
-    expect(ruleBody('.deck-lead {')).toContain('linear-gradient(180deg, #33281a, #261c11)')
+    expect(ruleBody('.deck-action {')).toContain('linear-gradient(180deg, #33281a, #261c11)')
   })
 
   it('heraldic headings in lantern amber, the HP bar in deep red', () => {
@@ -931,14 +935,15 @@ describe('dashboard smoke pass', () => {
     expect(bdRects.length).toBeGreaterThan(0)
     expect(bdRects.every(r => r.style === GAME_BG)).toBe(true) // one flat game-background fill — no scene colours on the border
     expect(bdRects.some(r => r.x === 0 && r.y === 0 && r.w === backdrop!.width && r.h === backdrop!.height)).toBe(true)
-    /* the bottom band is the command deck: a utility rail (Journal /
-       Pack / Save / Menu — the old top strip's buttons, relocated)
-       and SIX panels — a YOU card with the player's own name on it,
-       a HAPPENING panel carrying the narration, an OPTIONS panel of
-       buttons and only buttons (the narration does NOT live there —
-       that separation is the fix for the buried-buttons failure),
-       a LEADS panel (the journal's live threads; the factions moved
-       into the YOU card as compact rows), and a map over an event
+    /* the bottom band is the command deck: a wide HAPPENING band
+       across the top carrying the narration, and below it a panel
+       row — a utility rail (Journal / Pack / Save / Menu — the old
+       top strip's buttons, relocated — plus LEADS, the journal's
+       open threads as a counted button), a YOU card with the
+       player's own name on it (the factions ride it as compact
+       rows), an OPTIONS panel of buttons and only buttons (the
+       narration does NOT live there — that separation is the fix
+       for the buried-buttons failure), and a map over an event
        log. The deck never asks "what do you do?" — HAPPENING
        dictates, OPTIONS offers. There is no top strip and no text
        input anywhere. */
@@ -950,11 +955,12 @@ describe('dashboard smoke pass', () => {
     expect(deck!.querySelector('.deck-actions textarea')).toBeNull()
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('.top-strip')).toBeNull()
-    expect(deck!.querySelectorAll('.deck-rail .rail-btn').length).toBe(4)
-    expect(deck!.querySelector('.deck-leads-panel')).not.toBeNull()
-    /* a fresh world has earned no threads yet — the panel says so
-       instead of inventing some */
-    expect(deck!.querySelector('.deck-leads-empty')).not.toBeNull()
+    expect(deck!.querySelectorAll('.deck-rail .rail-btn').length).toBe(5)
+    /* LEADS is a button on the rail now, not a panel in the grid */
+    expect(deck!.querySelector('.deck-leads-panel')).toBeNull()
+    expect(deck!.querySelector('.rail-leads .rail-label')?.textContent).toBe('LEADS')
+    /* a fresh world has earned no threads yet — the button carries
+       no count instead of inventing one */
     expect(deck!.querySelectorAll('.deck-you .deck-faction').length).toBe(3)
     expect(deck!.querySelector('.deck-map')).not.toBeNull()
     expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
@@ -1066,10 +1072,20 @@ describe('deck layout: the options are on the surface, not buried', () => {
     const happening = document.querySelector('.deck-happening')!
     expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
     expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
-    /* the rail and all six panels, present and headed */
-    for (const sel of ['.deck-rail', '.deck-you', '.deck-happening', '.deck-actions', '.deck-leads-panel', '.deck-mapbox', '.deck-logbox']) {
+    /* the band and every panel, present and headed — and LEADS is
+       NOT among the panels any more: it is a button on the rail */
+    for (const sel of ['.deck-rail', '.deck-you', '.deck-happening', '.deck-actions', '.deck-mapbox', '.deck-logbox']) {
       expect(document.querySelector(sel), sel).not.toBeNull()
     }
+    expect(document.querySelector('.deck-leads-panel')).toBeNull()
+    expect(document.querySelector('.rail-leads')).not.toBeNull()
+    /* HAPPENING is a horizontal band ABOVE the panel row, not a
+       column inside it: it is the deck's first child, and the grid
+       (which holds the rail) is its sibling, not its parent */
+    const deckEl = document.querySelector('.deck')!
+    expect(deckEl.children[0]).toBe(happening)
+    expect(deckEl.children[1]).toBe(document.querySelector('.deck-grid'))
+    expect(happening.querySelector('.deck-grid')).toBeNull()
 
     await act(async () => { root.unmount() })
     host.remove()
@@ -1079,12 +1095,12 @@ describe('deck layout: the options are on the surface, not buried', () => {
     /* The budget, from the stylesheet's own numbers. The deck's
        height is what's left of the shell after the sim zone — the
        top strip is gone entirely, its height given to the panels —
-       and the OPTIONS list gets the deck's height minus the panel's
-       FIXED chrome (padding + heading; the retired input row no
-       longer appears in this arithmetic at all, and neither does
-       narration — that is the whole point of the restructure).
-       Chrome/margin constants below are the rendered heights of
-       those fixed rows under the same rules (border-box, the
+       and the OPTIONS list gets what's left of the deck after the
+       HAPPENING band takes its slim share off the top and the
+       panel's own FIXED chrome (padding + heading) comes out; the
+       retired input row no longer appears in this arithmetic at
+       all. Chrome/margin constants below are the rendered heights
+       of those fixed rows under the same rules (border-box, the
        declared paddings and font sizes), spelled out so a future
        style tweak that eats the list again fails here first. */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
@@ -1095,26 +1111,29 @@ describe('deck layout: the options are on the surface, not buried', () => {
       const listH = deckH - chrome
       return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
     }
-    /* desktop 1440×900: sim 50%, deck margins 24, OPTIONS chrome
-       ≈48 (padding 18 + heading 30), button pitch ≈42 (36px button
-       + 6px gap) → ≈9 buttons visible */
-    expect(budget(900, simDesktop, 24, 48, 42)).toBeGreaterThanOrEqual(5)
+    /* desktop 1440×900: sim 50%, deck margins 24, chrome ≈94 (the
+       HAPPENING band ≈46 — a heading line plus one scene line and
+       its gap — over the OPTIONS chrome ≈48: padding 18 + heading
+       30), button pitch ≈42 (36px button + 6px gap) → ≈8 visible */
+    expect(budget(900, simDesktop, 24, 94, 42)).toBeGreaterThanOrEqual(5)
     /* iPad landscape 1180×820: same chrome, but the touch floor
-       makes the pitch ≈50 (44px button + 6px gap) → ≈6 visible */
-    expect(budget(820, simDesktop, 24, 48, 50)).toBeGreaterThanOrEqual(4)
-    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈36
-       (padding 12 + heading 24), pitch ≈39 (34px button + 5px gap)
-       → ≈4 visible */
-    expect(budget(390, simShort, 10, 36, shortButton + 5)).toBeGreaterThanOrEqual(3)
+       makes the pitch ≈50 (44px button + 6px gap) → ≈5 visible */
+    expect(budget(820, simDesktop, 24, 94, 50)).toBeGreaterThanOrEqual(4)
+    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈44
+       (band ≈34 under the short-screen rules + OPTIONS padding 12
+       and heading ≈22, the heading row compressed there), pitch
+       ≈39 (34px button + 5px gap) → ≈4 visible */
+    expect(budget(390, simShort, 10, 44, shortButton + 5)).toBeGreaterThanOrEqual(3)
   })
 })
 
 describe('buttons only: creation, leads, and the rail (typing retired)', () => {
   /* Jacob: "Get rid of the typing completely." These tests pin the
    * consequences: no text field exists on any screen, the name is
-   * picked from buttons, the journal's threads surface in the LEADS
-   * panel the moment they are earned, and the strip's buttons live
-   * on the deck rail. */
+   * picked from buttons, the journal's open threads are counted on
+   * the rail's LEADS button the moment they are earned (the panel
+   * that listed them is gone — the button opens the Journal), and
+   * the strip's buttons live on the deck rail. */
   const mount = async () => {
     localStorage.clear()
     const host = document.createElement('div')
@@ -1167,30 +1186,31 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     await unmount(root, host)
   }, 30000)
 
-  it('a lead earned in play appears in the LEADS panel, and tapping it opens the Journal', async () => {
+  it('a lead earned in play is counted on the LEADS button, and tapping it opens the Journal', async () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* no threads yet: the button carries no count */
+    const leadsBtn = () => host.querySelector<HTMLElement>('.rail-leads')!
+    expect(leadsBtn().textContent).not.toMatch(/·\s*\d/)
     /* Mara knows where her brother went. Walk to her and ask. */
-    await clickDeck(host, 'Approach Mara Venn')
+    await clickDeck(host, 'Approach')
+    await clickDeck(host, 'Mara Venn')
     await clickDeck(host, 'Ask About Her Brother')
-    const leads = [...host.querySelectorAll('.deck-leads-panel .deck-lead')]
-    expect(leads.length).toBeGreaterThanOrEqual(1)
-    expect(leads[0].textContent).toContain('LEAD')
-    expect(leads[0].textContent).toContain('TOMAS VENN')
-    expect(host.querySelector('.deck-leads-empty')).toBeNull()
-    await act(async () => { (leads[0] as HTMLButtonElement).click() })
+    /* the earned thread is counted on the button, live */
+    expect(leadsBtn().textContent).toContain('LEADS · 1')
+    await act(async () => { leadsBtn().click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
     expect(host.textContent).toContain('TOMAS VENN')
     await unmount(root, host)
   }, 30000)
 
-  it('the rail carries Journal, Pack, Save and Menu — one tap each', async () => {
+  it('the rail carries Journal, Pack, Save, Menu and Leads — one tap each', async () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
     const railLabels = [...host.querySelectorAll('.deck-rail .rail-btn .rail-label')].map(el => el.textContent)
-    expect(railLabels).toEqual(['JOURNAL', 'PACK', 'SAVE', 'MENU'])
+    expect(railLabels).toEqual(['JOURNAL', 'PACK', 'SAVE', 'MENU', 'LEADS'])
     const packBtn = [...host.querySelectorAll<HTMLElement>('.deck-rail .rail-btn')]
       .find(b => b.textContent?.includes('PACK'))!
     await act(async () => { packBtn.click() })
