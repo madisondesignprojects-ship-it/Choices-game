@@ -78,9 +78,9 @@ function SettingsPanel(props: SettingsProps) {
   </div>
 }
 
-type DialogueTextProps = { text: string; scene: string; combat: boolean }
+type DialogueTextProps = { text: string; scene: string; combat: boolean; accelerateRef: { current: () => void } }
 
-function DialogueText({ text, scene, combat }: DialogueTextProps) {
+function DialogueText({ text, scene, combat, accelerateRef }: DialogueTextProps) {
   const [visibleCount, setVisibleCount] = useState(0)
   const [fast, setFast] = useState(false)
   const visibleRef = useRef(0)
@@ -117,8 +117,13 @@ function DialogueText({ text, scene, combat }: DialogueTextProps) {
     if (text.length) playVoice(text, scene, combat, 4, visibleRef.current / text.length)
   }
 
+  useEffect(() => {
+    accelerateRef.current = accelerate
+    return () => { accelerateRef.current = () => {} }
+  }, [accelerateRef, text, fast, scene, combat])
+
   return (
-    <p className="deck-scene" onClick={accelerate} role="button" tabIndex={0} aria-label="Speed up dialogue text" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerate() } }}>
+    <p className="deck-scene">
       {text.slice(0, visibleCount)}
       {visibleCount < text.length && <span className="type-caret" aria-hidden="true">▍</span>}
     </p>
@@ -151,6 +156,7 @@ export default function App() {
   const lastWorldTickRef = useRef(Date.now())
   const logRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const accelerateDialogueRef = useRef<() => void>(() => {})
   const keyTargetsRef = useRef<Array<() => void>>([])
   /* Mirrors for the once-registered keyboard handler: it must read
    * the CURRENT screen, overlay and submission state, not the
@@ -555,9 +561,16 @@ export default function App() {
            * a couple of lines tall, instead of a tall narrow column
            * competing with the choices for width. It still dictates
            * and never asks; the panels below spend the height. */}
-          <aside className="deck-happening">
+          <aside
+            className="deck-happening"
+            role="button"
+            tabIndex={0}
+            title="Tap or click anywhere in this panel to speed up the text"
+            onClick={() => accelerateDialogueRef.current()}
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerateDialogueRef.current() } }}
+          >
             <div className="deck-happening-body">
-              <DialogueText text={message} scene={world.scene} combat={!!world.combat} />
+              <DialogueText text={message} scene={world.scene} combat={!!world.combat} accelerateRef={accelerateDialogueRef} />
               {situation && <p className="deck-situation">{situation}</p>}
             </div>
           </aside>
