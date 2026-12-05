@@ -28,13 +28,13 @@ const patterns: Array<[IntentAction, RegExp]> = [
   ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get near|walk up|go over|head over|come over|make my way|move toward)\b/i],
   ['interact', /\b(talk|speak|ask|tell|greet|hello|hail|question|interrogate|chat|converse|address|inquire|threaten|apologize|offer|help|persuade|convince|say hello|introduce myself|start a conversation|have a conversation|speak with|chat with)\b/i],
   ['inspect', /\b(inspect|examine|investigate|study|look at|look|observe|search|read|check|listen|peer|scan|take a look|have a look|take a closer look|check out|find out|learn about)\b/i],
+  ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still|catch my breath|take a break|do nothing)\b/i],
   ['take', /\b(take|pick up|collect|grab|retrieve|loot)\b/i],
   ['give', /\b(give|hand|return|offer)\b/i],
   ['use', /\b(use|operate|activate|repair|fix|turn|pull|push|open|unlock|insert)\b/i],
   ['attack', /\b(attack|stab|slash|strike|fight|swing)\b/i],
   ['defend', /\b(defend|block|shield|parry|dodge|evade|hide)\b/i],
   ['cast', /\b(cast|enchant|heal|mend|summon)\b/i],
-  ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still|catch my breath|take a break|do nothing)\b/i],
   ['travel', /\b(travel|journey|depart|leave|venture|set off|head out)\b/i],
 ]
 
