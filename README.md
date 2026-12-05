@@ -16,6 +16,7 @@ The current build includes:
 - A desktop-first game layout with a start flow, character backgrounds, motivations, and personal keepsakes.
 - Player movement, proximity-based conversations, and free-text scenario input.
 - A deterministic rules engine that validates actions against skills, inventory, distance, flags, and world state.
+- Hosted Qwen command interpretation for typo-tolerant natural-language input; players do not need a local model or AI installation.
 - NPC schedules, goals, needs, memories, relationships, and faction standing.
 - A connected story thread involving Mara, Derren, Tomas, the Old Quarry, the lower passage, and the hidden chamber.
 - A field journal, world-event log, autosave, offline time catch-up, and day/night lighting.
@@ -39,4 +40,4 @@ The game is designed for desktop play. Use WASD or the arrow keys to move. Inter
 
 GitHub Actions runs the test/type-check/build pipeline on pushes to `main`, and publishes the production build to GitHub Pages.
 
-See [DEVELOPMENT.md](./DEVELOPMENT.md) for working agreements, [ROADMAP.md](./ROADMAP.md) for the current development sequence, and [the local Qwen setup guide](./docs/qwen-local-setup.md) to enable AI-assisted command interpretation.
+See [DEVELOPMENT.md](./DEVELOPMENT.md) for working agreements, [ROADMAP.md](./ROADMAP.md) for the current development sequence, and [the hosted Qwen setup guide](./docs/qwen-hosted-setup.md) to deploy the shared command interpreter.
