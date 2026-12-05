@@ -53,12 +53,12 @@ function syllablesFor(word: string) {
   return chunks.filter(Boolean).slice(0, 7)
 }
 
-function speakSyllable(ctx: AudioContext, syllable: string, start: number, style: VoiceStyle, index: number, token: number) {
+function speakSyllable(ctx: AudioContext, syllable: string, start: number, style: VoiceStyle, index: number, token: number, speedMultiplier = 1) {
   if (token !== playbackToken) return
   const vowel = (syllable.match(/[aeiouy]/)?.[0] ?? 'a')
   const vowelOffsets: Record<string, number> = { a: 0, e: 4, i: 7, o: -3, u: -6, y: 5 }
   const base = 255 * style.pitch * Math.pow(2, ((vowelOffsets[vowel] + ((index % 3) - 1) * 1.7) / 12))
-  const duration = Math.min(0.105, 0.052 + syllable.length * 0.009)
+  const duration = Math.min(0.105, (0.052 + syllable.length * 0.009) / speedMultiplier)
   const gain = ctx.createGain()
   const filter = ctx.createBiquadFilter()
   const osc = ctx.createOscillator()
@@ -85,7 +85,7 @@ function speakSyllable(ctx: AudioContext, syllable: string, start: number, style
   activeNodes.push(osc, overtone, filter, gain)
 }
 
-export function playVoice(text: string, scene = 'field', combat = false) {
+export function playVoice(text: string, scene = 'field', combat = false, speedMultiplier = 1, startFraction = 0) {
   if (!enabled || !text.trim() || typeof window === 'undefined') return
   const ctx = audioContext()
   if (!ctx) return
@@ -95,21 +95,27 @@ export function playVoice(text: string, scene = 'field', combat = false) {
   const styleKey = combat ? 'combat' : namedSpeaker ?? scene
   const style = STYLES[styleKey] ?? STYLES.field
   const words = text.split(/\s+/)
+  const speed = Math.max(1, Math.min(4, speedMultiplier))
+  const startAt = Math.max(0, Math.min(1, startFraction)) * text.length
+  let consumed = 0
   let cursor = ctx.currentTime + 0.045
   let syllableIndex = 0
   words.forEach((word, wordIndex) => {
+    const wordStart = consumed
+    consumed += word.length + 1
+    if (wordStart < startAt) return
     const parts = syllablesFor(word)
     if (!parts.length) {
-      cursor += /[.!?]/.test(word) ? 0.22 : 0.08
+      cursor += (/[.!?]/.test(word) ? 0.22 : 0.08) / speed
       return
     }
     parts.forEach((part, partIndex) => {
-      speakSyllable(ctx, part, cursor, style, syllableIndex++, token)
-      cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / style.speed
+      speakSyllable(ctx, part, cursor, style, syllableIndex++, token, speed)
+      cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / (style.speed * speed)
     })
-    if (/[.!?]$/.test(word)) cursor += 0.18
+    if (/[.!?]$/.test(word)) cursor += 0.1 / speed8 / speed
     else if (/[,;:]$/.test(word)) cursor += 0.1
-    else if (wordIndex < words.length - 1) cursor += 0.025
+    else if (wordIndex < words.length - 1) cursor += 0.025 / speed
   })
   // Keep the synth from retaining old nodes indefinitely after a long line.
   const cleanup = window.setTimeout(() => {
