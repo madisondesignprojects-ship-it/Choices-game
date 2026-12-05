@@ -119,6 +119,21 @@ export type CombatState = {
 export type GameState = {
   player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number; motivation: string };
   day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[]; factions: FactionState[]; journal: JournalEntry[]; rumors: RumorState[]; combat: CombatState | null; creatures: CreatureState[];
+  /** Set when the engine's last response asked the player a yes/no
+   * question about one specific action ("Do you descend?"). The
+   * player's next input confirms it (the stored command is resolved
+   * again against the then-current world, so it still has to be
+   * legal), declines it, or clears it by doing anything else. It
+   * never survives more than one input. */
+  pendingAction?: { command: string; label: string } | null;
+  /** Set by a bare "investigate": the ids of the investigable things
+   * just listed, waiting for the player to pick one. The next input
+   * is matched against that list; anything else clears it. */
+  pendingInvestigate?: string[] | null;
+  /** Ids of things the player has already investigated. Investigated
+   * things answer with a recall instead of the original text and
+   * drop out of the bare-"investigate" list. Saved with the world. */
+  investigated?: string[];
 };
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 type IntentWorldEntity = { id: string; name: string; aliases: string[]; x: number; z: number }
@@ -250,7 +265,7 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
+ return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,pendingAction:null,pendingInvestigate:null,investigated:[],creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
 }
 /** Examinable scenery and the scenes it actually exists in. Examining
  * something that belongs to another scene gets a truthful "not here"
@@ -272,6 +287,62 @@ const SCENERY_INDEX: Array<{ pattern: RegExp; scenes: string[]; carried?: string
   { pattern: /\bgrass\b/, scenes: ['clearing', 'road'], absent: "No long grass grows here — only gravel and stone underfoot. The grass you mean waves along the old road, back toward the clearing." },
   { pattern: /trees?|pines?|forest|tree line/, scenes: ['clearing', 'road', 'quarry'], absent: "No trees grow down here. The pines crowd the surface — the clearing, the track, and the rim of the quarry above you." },
 ]
+/** Things a player can investigate in a scene: the words that name
+ * them and the one-line recall used once they have been looked at.
+ * Derived from the examine/investigate handlers in the resolver and
+ * the SCENERY_INDEX above — this catalog adds no new content, it only
+ * names what those handlers already describe. "examine" and
+ * "investigate" route through the same handlers in this engine, so
+ * the once-only rule and the bare-verb list apply to both alike. */
+export type Investigable = { id: string; name: string; scenes: string[]; pattern: RegExp; recall: string }
+const INVESTIGABLES: Investigable[] = [
+  { id: 'drag-marks', name: 'the drag marks', scenes: ['clearing', 'road'], pattern: /drag marks?/, recall: 'Two deep, parallel grooves running toward the tree line, their cut edges still crumbling — something heavy was dragged that way, and recently.' },
+  { id: 'lantern-glow', name: 'the lantern glow', scenes: ['clearing', 'road'], pattern: /lantern/, recall: 'A lantern burning far down the descending branch of the track, bobbing gently where the road forks — held or hung there by someone.' },
+  { id: 'old-road', name: 'the old road', scenes: ['clearing', 'road'], pattern: /\broad\b|track|path/, recall: 'Wagon ruts, footprints, and the drag marks — and ahead, the track dividing: one branch down toward the lantern glow, one up into the dark pines.' },
+  { id: 'trees', name: 'the trees', scenes: ['clearing', 'road', 'quarry'], pattern: /trees?|pines?|tree line|forest/, recall: 'Close, dark pines with cart-scraped trunks — and the birds gone quiet in that direction.' },
+  { id: 'grass', name: 'the grass', scenes: ['clearing', 'road'], pattern: /\bgrass\b/, recall: 'Long grass pressed flat in one smooth sweep near the drag marks, as if something heavy slid over it — everywhere else it springs back.' },
+  { id: 'shack', name: 'the shack', scenes: ['clearing', 'road'], pattern: /shack|house/, recall: 'Bare floorboards, leaf litter, mouse sign, and a cold hearth full of old ash — whoever sheltered there left nothing behind.' },
+  { id: 'quarry-pit', name: 'the quarry pit', scenes: ['quarry'], pattern: /\bpit\b/, recall: 'Benches of cut stone stepping down into shadow, loose gravel sloping to a floor of fallen pillars — and the gravel scuffed where something blue once lay.' },
+  { id: 'winch', name: 'the winch', scenes: ['quarry'], pattern: /winch|gear|mechanism/, recall: 'Rusted almost solid, its rope frayed and a stone jammed in the lower gear — it might still turn, if someone clears the gear and braces the wheel.' },
+  { id: 'strange-light', name: 'the strange light', scenes: ['quarry'], pattern: /light|glow|glimmer|pillar/, recall: 'It collapsed into the humming blue glass fragment you carry; the lights that remain pulse faintly between the stones.' },
+  { id: 'blue-scarf', name: 'the blue scarf', scenes: ['quarry'], pattern: /scarf|blue cloth/, recall: "Tomas's scarf — torn, pale quarry dust ground into its folds, and a faint warmth lingering in the cloth." },
+  { id: 'scratched-writing', name: 'the scratched writing', scenes: ['lower-passage'], pattern: /notebook|scratched|writing|footprints/, recall: "Tomas's message, cut fresh into the stone: the lights are leading him below, and Mara is to be told he kept going." },
+  { id: 'rune-door', name: 'the rune door', scenes: ['lower-passage', 'deep-chamber'], pattern: /rune door|stone door|sealed door/, recall: 'Worn runes across heavy stone, and a shallow socket at its center shaped like a piece of blue glass.' },
+  { id: 'altar', name: 'the altar', scenes: ['deep-chamber'], pattern: /altar|tablet|inscription/, recall: "The stone altar at the chamber's heart, and the tablet it held: a map of passages stretching far beyond this quarry." },
+]
+const INVESTIGATE_VERB = /^(?:i\s+)?(?:please\s+)?(?:investigate|examine|inspect|study|observe|search|look\s+at|check\s+out)\s+(.+)$/
+const BARE_INVESTIGATE = /^(?:please\s+)?(?:investigate|examine|inspect)\.?$/
+const investigatedIds = (s: GameState): string[] => Array.isArray(s.investigated) ? s.investigated : []
+const investigablesHere = (s: GameState): Investigable[] => INVESTIGABLES.filter(entry => entry.scenes.includes(s.scene) && !investigatedIds(s).includes(entry.id))
+/** "A", "A and B", "A, B, and C" — the list shape of the
+ * bare-"investigate" offer. */
+const listNames = (names: string[]): string => names.length <= 1 ? (names[0] ?? '') : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
+/** Matches an investigate-family command ("examine the pit") to a
+ * catalogued thing that exists in the current scene, or null. */
+const matchInvestigateCommand = (t: string, s: GameState): Investigable | null => {
+  const m = INVESTIGATE_VERB.exec(t)
+  if (!m) return null
+  const target = m[1]
+  /* "my gear", "my notebook" — the player's own possessions route to
+   * the inventory/keepsake handlers, never to a scene investigable. */
+  if (/^my\s/.test(target)) return null
+  return INVESTIGABLES.find(entry => entry.scenes.includes(s.scene) && entry.pattern.test(target)) ?? null
+}
+/** Matches a pick reply ("the drag marks", "marks", "lantern")
+ * against the entries a bare "investigate" just listed: full name,
+ * a distinctive word of the name, or the entry's own keyword
+ * pattern. */
+const matchInvestigatePick = (t: string, offered: Investigable[]): Investigable | null => {
+  const cleaned = t.replace(/^(?:the|a|an)\s+/, '').trim()
+  if (!cleaned) return null
+  for (const entry of offered) {
+    const bare = entry.name.replace(/^the\s+/, '')
+    if (cleaned === entry.name || cleaned === bare) return entry
+    if (entry.pattern.test(cleaned)) return entry
+    if (bare.split(/\s+/).some(word => word.length >= 4 && cleaned === word)) return entry
+  }
+  return null
+}
 /** Speech requires a speech verb; a bare gesture at an NPC (wave,
  * point, whisper) is not a conversation opener and must not route into
  * the dialogue branches, which would answer a wave with an
@@ -330,6 +401,16 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(normalizeCommonCommandPhrases(input.toLowerCase()));
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
+ /* A bare "investigate" (or "examine"/"inspect") names no target:
+  * list what this scene still holds that hasn't been investigated,
+  * and hold the list as a pending pick for the player's next input.
+  * Everything already investigated here is named as done instead. */
+ if(!s.combat&&BARE_INVESTIGATE.test(t)){
+  const remaining=investigablesHere(s)
+  if(remaining.length===0)return {accepted:true,message:`${s.player.name} has already investigated everything here worth a closer look. Nothing in this place is left unexamined.`,prompt:"What do you do?",state:s}
+  s.pendingInvestigate=remaining.map(entry=>entry.id)
+  return {accepted:true,message:`${s.player.name} looks at what there is to investigate. There's ${listNames(remaining.map(entry=>entry.name))}. Which one do they pick?`,prompt:"Name one to investigate it.",state:s}
+ }
  const intent=interpretPlayerIntent(normalizeCommonCommandPhrases(input),getIntentWorldEntities(s));
  if(/destroy the world|kill everyone|become god|instantly teleport|rewrite reality|summon an army|i win|skip to the end/.test(t))return reject(s,"That outcome is far beyond your character's current abilities and the world's established rules.");
  const intentNpc=intent.entityId?s.npcs.find(npc=>npc.id===intent.entityId):undefined;
@@ -439,8 +520,9 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/inspect|examine|look|study/.test(t))return {accepted:true,message:"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
   if(/repair|fix|crank|turn|pull|use|clear/.test(t)){
    if(!s.flags.includes("derren_tomas_clue")&&!s.flags.includes("derren_helped")&&!s.flags.includes("derren_winch_hint")&&!s.flags.includes("mara_lower_passage_lead"))return reject(s,"You don't know enough about the winch yet. Ask Derren what happened to the lower passage.")
-   if(s.flags.includes("winch_repaired"))return {accepted:true,message:"The winch is already turning. The heavy stone slab has shifted enough to leave a narrow opening.",prompt:"The lower passage is open. Do you descend?",state:s}
+   if(s.flags.includes("winch_repaired")){s.pendingAction={command:"descend",label:"descending into the lower passage"};return {accepted:true,message:"The winch is already turning. The heavy stone slab has shifted enough to leave a narrow opening.",prompt:"The lower passage is open. Do you descend?",state:s}}
    add(s,"winch_repaired");recordWorldEvent(s,`${s.player.name} cleared the jammed winch and shifted the stone slab.`)
+   s.pendingAction={command:"descend",label:"descending into the lower passage"}
    return {accepted:true,message:"You clear the jammed gear and brace the wheel with your shoulder. The winch groans, then turns. Somewhere beneath the quarry, stone scrapes against stone as a slab shifts aside. A cold draft rises from the opening.",prompt:"The lower passage is open. Do you descend into the dark?",state:s}
   }
   return reject(s,"Describe how you inspect, repair, or turn the winch.")
@@ -486,7 +568,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  }
  if(/door|rune|stone gate/.test(t)&&s.scene==="lower-passage"&&!(s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t))){
   if(Math.hypot(s.player.x,s.player.z+10)>2.0)return reject(s,tooFarMessage(s,"The sealed stone door",0,-10,"open it","It stands at the far end of the lower passage."))
-  if(s.flags.includes("stone_door_open"))return {accepted:true,message:"The stone door is already open. Blue light spills through the gap into the chamber beyond.",prompt:"Do you enter the chamber?",state:s}
+  if(s.flags.includes("stone_door_open")){s.pendingAction={command:"step through the door",label:"entering the chamber"};return {accepted:true,message:"The stone door is already open. Blue light spills through the gap into the chamber beyond.",prompt:"Do you enter the chamber?",state:s}}
   if(/use|place|insert|press|fit/.test(t)&&s.player.inventory.includes("blue glass fragment")){add(s,"stone_door_open");recordWorldEvent(s,"The blue glass fragment unlocked the sealed stone door.");return {accepted:true,message:"The blue fragment fits a shallow socket in the door. Runes flare in sequence, and the stone grinds open. Beyond it lies a chamber lit by a slow pulse of blue light.",prompt:"The doorway is open. What do you do?",state:s};}
   if(/use|place|insert|press|fit/.test(t))return reject(s,"The door has a socket shaped for something small and blue. You need the fragment from the strange quarry light.")
   return {accepted:true,message:"The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of blue glass.",prompt:"The socket looks deliberate. What do you try?",state:s};
@@ -523,7 +605,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   return {accepted:true,message:"You rise slowly and move toward the sound, eyes on the tree line. The rustling fades as you near \u2014 whatever made it has slipped deeper into the dark \u2014 but the drag marks by the trees look fresh, and they lead away from the clearing.",prompt:"The clearing settles again. The drag marks are a real lead. What do you do?",state:s}
  }
  if(/stay quiet|keep quiet|remain silent|stay silent|hold still|freeze|lie low/.test(t)){
-  s.flags=s.flags.filter(flag=>flag!=="twig_snap_heard");s.time="NIGHT"
+  s.flags=s.flags.filter(flag=>flag!=="twig_snap_heard");s.time="NIGHT";s.pendingAction={command:"investigate the sound",label:"investigating the sound"}
   if(s.scene==="quarry")return {accepted:true,message:"You stay quiet and perfectly still among the pillars, listening. Gravel shifts once, somewhere above the pit, then stops. Nothing comes closer \u2014 but you are sure something was moving out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
   if(s.scene==="lower-passage"||s.scene==="deep-chamber")return {accepted:true,message:"You hold still in the dark, barely breathing. The passage ticks and settles around you, crystal humming faintly, and then the silence is complete. Nothing comes.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
   return {accepted:true,message:"You stay quiet and perfectly still, listening. Leaves shift, an owl calls once, and then the night closes over the sound. Nothing comes into the clearing \u2014 but you are sure something was out there.",prompt:"The moment has passed. Do you investigate where the sound came from, or rest again?",state:s}
@@ -590,7 +672,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(standingOf(s,"old-road")>=1&&!s.rumors.some(rumor=>rumor.id==="bramble-keepers-cache")){hearRumor(s,RUMOR_CATALOG["bramble-keepers-cache"]);bush.memories.push("Trusted the player with the keepers' cache rumor.");recordWorldEvent(s,"Old Bramble shared a rumor it only tells those the old road favors.");return {accepted:true,message:"Old Bramble rustles closer, lowering its voice as much as a bush can. “You've listened to the road, so I'll tell you something I don't tell every passerby. The old keepers sealed a supply cache beneath the milestone east of this clearing, before the road was abandoned. Nobody ever came back for it. Mind you — that's a bush's memory, not a promise.”",prompt:"A new rumor is recorded in your journal. What do you ask Old Bramble?",state:s};}
   return {accepted:true,message:"Old Bramble shifts its branches. “If you're going to stand there, at least ask something useful.”",prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
  }
- if(/rest|sleep|sit down|catch my breath/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+1);s.time="NIGHT";add(s,"twig_snap_heard");const wasWinded=s.flags.includes("winded");if(wasWinded)s.flags=s.flags.filter(flag=>flag!=="winded");const restSpot=s.scene==="quarry"?"a flat stone at the quarry's edge, clear of the pillars":s.scene==="lower-passage"||s.scene==="deep-chamber"?"a dry stretch of stone, your back to the passage wall":"the shack's least-rotten wall";const restPrompt=s.scene==="quarry"?"A twig snaps somewhere among the pillars. Do you investigate, stay quiet, or do something else?":s.scene==="lower-passage"||s.scene==="deep-chamber"?"A small stone ticks down somewhere in the dark. Do you investigate, stay quiet, or do something else?":"A twig snaps somewhere beyond the clearing. Do you investigate, stay quiet, or do something else?";return {accepted:true,message:`You settle against ${restSpot} and catch your breath. The cold creeps in, but the brief rest helps.${wasWinded?" The rest settles your breathing — the windedness from the last fight passes.":""}`,prompt:restPrompt,state:s};}
+ if(/rest|sleep|sit down|catch my breath/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+1);s.time="NIGHT";add(s,"twig_snap_heard");const wasWinded=s.flags.includes("winded");if(wasWinded)s.flags=s.flags.filter(flag=>flag!=="winded");const restSpot=s.scene==="quarry"?"a flat stone at the quarry's edge, clear of the pillars":s.scene==="lower-passage"||s.scene==="deep-chamber"?"a dry stretch of stone, your back to the passage wall":"the shack's least-rotten wall";const restPrompt=s.scene==="quarry"?"A twig snaps somewhere among the pillars. Do you investigate, stay quiet, or do something else?":s.scene==="lower-passage"||s.scene==="deep-chamber"?"A small stone ticks down somewhere in the dark. Do you investigate, stay quiet, or do something else?":"A twig snaps somewhere beyond the clearing. Do you investigate, stay quiet, or do something else?";s.pendingAction={command:"investigate the sound",label:"investigating the sound"};return {accepted:true,message:`You settle against ${restSpot} and catch your breath. The cold creeps in, but the brief rest helps.${wasWinded?" The rest settles your breathing — the windedness from the last fight passes.":""}`,prompt:restPrompt,state:s};}
  if(/inventory|check my|what do i have|look at my gear/.test(t))return {accepted:true,message:"You check what you're carrying: "+s.player.inventory.join(", ")+".",prompt:"With your gear in mind, what do you do?",state:s};
  if(/eat|drink|waterskin|food/.test(t)){
   const foodItem=s.player.inventory.find(item=>/bread|cheese|apple|meat|ration|berries|food/.test(item))
@@ -1596,6 +1678,12 @@ const splitCompound = (raw: string): [string, string] | null => {
   return [first, second]
 }
 
+/** Whole-input yes/no answers to a pending offer. Deliberately
+ * whole-input: "yes, and then take the scarf" is a new command, not
+ * a confirmation, and falls through to normal processing. */
+const YES_REPLY = /^(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please|yes please)$/
+const NO_REPLY = /^(?:no|nope|nah|cancel|never mind|don't|do not|stop)$/
+
 export function resolveScenario(raw: string, current: GameState): Resolution {
   const text = raw.trim()
   // In combat a compound still resolves ONE action — the first — and
@@ -1607,15 +1695,68 @@ export function resolveScenario(raw: string, current: GameState): Resolution {
     }
     return result
   }
+  /* Pending offers and picks live for exactly one input. A yes
+   * re-resolves the offered command against the current world (so
+   * it still has to be legal — nothing is rubber-stamped), a no
+   * declines it in-fiction, a pick reply is matched against the
+   * list that was offered, and anything else clears the pending
+   * state and is then processed as the command it actually is. */
+  let start: GameState = current
+  const reply = correctCommonTypos(normalizeCommonCommandPhrases(text.toLowerCase())).replace(/[.!]+$/, '').trim()
+  if (current.pendingAction) {
+    const pending = current.pendingAction
+    if (YES_REPLY.test(reply)) {
+      const cleared = structuredClone(current)
+      cleared.pendingAction = null
+      return resolveScenario(pending.command, cleared)
+    }
+    if (NO_REPLY.test(reply)) {
+      const cleared = structuredClone(current)
+      cleared.pendingAction = null
+      return { accepted: true, message: `You decide against ${pending.label}, and let the moment pass.`, prompt: 'What do you do?', state: cleared }
+    }
+    start = structuredClone(current)
+    start.pendingAction = null
+  } else if (current.pendingInvestigate && current.pendingInvestigate.length > 0) {
+    const offered = INVESTIGABLES.filter(entry => current.pendingInvestigate!.includes(entry.id) && entry.scenes.includes(current.scene))
+    const pick = offered.length > 0 ? matchInvestigatePick(reply, offered) : null
+    if (pick) {
+      const cleared = structuredClone(current)
+      cleared.pendingInvestigate = null
+      return resolveScenario(`investigate ${pick.name}`, cleared)
+    }
+    start = structuredClone(current)
+    start.pendingInvestigate = null
+    if (NO_REPLY.test(reply)) {
+      return { accepted: true, message: 'You let your eyes move on. Whatever is here will keep until you choose to look closer.', prompt: 'What do you do?', state: start }
+    }
+  }
+  /* Investigate-once: an investigate-family command aimed at a
+   * catalogued thing that has already been investigated gets the
+   * recall answer instead of the original text. A first-time one
+   * runs through the normal resolver unchanged, and is recorded
+   * only when it actually lands — a too-far rejection marks
+   * nothing. */
+  const target = splitCompound(text) ? null : matchInvestigateCommand(reply, start)
+  if (target) {
+    if (investigatedIds(start).includes(target.id)) {
+      return { accepted: true, message: `You've already investigated ${target.name}. ${target.recall}`, prompt: 'What do you do?', state: structuredClone(start) }
+    }
+    const result = resolveSingle(text, start)
+    if (result.accepted && !investigatedIds(result.state).includes(target.id)) {
+      result.state.investigated = [...investigatedIds(result.state), target.id]
+    }
+    return result
+  }
   const compound = splitCompound(text)
   if (compound) {
     const [firstText, secondText] = compound
-    const firstIntent = interpretPlayerIntent(firstText, getIntentWorldEntities(current))
+    const firstIntent = interpretPlayerIntent(firstText, getIntentWorldEntities(start))
     // Single-action idioms stay single: "wait and listen" and its kin
     // (a rest-family first step) already resolve as one action with
     // one clock cost, and splitting them would double-charge time.
     if (firstIntent.action !== 'unknown' && firstIntent.action !== 'rest') {
-      const first = resolveSingle(firstText, current)
+      const first = resolveSingle(firstText, start)
       // Step 1 failed: step 2 is never attempted, and step 1's own
       // rejection — which names the blocker — is the whole answer.
       if (!first.accepted) return first
@@ -1628,7 +1769,7 @@ export function resolveScenario(raw: string, current: GameState): Resolution {
       }
     }
   }
-  return resolveSingle(text, current)
+  return resolveSingle(text, start)
 }
 
 
@@ -1787,5 +1928,21 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
       const savedCombat = (saved as Partial<GameState>).combat
       return savedCombat && typeof savedCombat === 'object' && typeof savedCombat.round === 'number' && Array.isArray(savedCombat.opponents) && savedCombat.opponents.length > 0 && savedCombat.opponents.every(opp => typeof opp?.health === 'number') && saved.scene === savedCombat.scene ? savedCombat : null
     })(),
+    investigated: (() => {
+      /* Keep what a current save recorded. For older saves, derive
+       * it from the flags those builds already set when the thing
+       * was investigated, so pre-system discoveries are not offered
+       * back as fresh ones. */
+      const recorded = Array.isArray(saved.investigated) ? saved.investigated.filter(id => typeof id === 'string') : []
+      const flags = Array.isArray(saved.flags) ? saved.flags : []
+      const derivedIds: Array<[string, string]> = [['studied_quarry_light', 'strange-light'], ['found_blue_scarf', 'blue-scarf'], ['found_tomas_note', 'scratched-writing'], ['found_ancient_tablet', 'altar']]
+      for (const [flag, id] of derivedIds) if (flags.includes(flag) && !recorded.includes(id)) recorded.push(id)
+      return recorded
+    })(),
+    pendingAction: (() => {
+      const pending = saved.pendingAction
+      return pending && typeof pending === 'object' && typeof pending.command === 'string' && typeof pending.label === 'string' ? pending : null
+    })(),
+    pendingInvestigate: Array.isArray(saved.pendingInvestigate) ? saved.pendingInvestigate.filter(id => typeof id === 'string') : null,
   }
 }
