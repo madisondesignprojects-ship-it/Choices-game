@@ -790,7 +790,7 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
     expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 54%') // its reserved share of the shell (was 52%, 64%, 60% — trimmed again so the textbox can stretch)
-    expect(css).toContain('.sim-zone { flex-basis: 48%') // short-landscape (phone) share, trimmed with it (was 46%, 56%, 52%)
+    expect(css).toContain('.sim-zone { flex-basis: 42%') // short-landscape (phone) share — the deck takes ~58% there so its six panels fit (was 46%, 56%, 52%, 48%)
     expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
     expect(ruleBody('.game-shell')).toContain('overflow: hidden')
@@ -824,11 +824,12 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     const deck = anchoredBody('.deck')
     expect(deck).toContain('flex: 1 1 auto')
     expect(deck).toContain('min-height: 0')
+    expect(deck).toContain('display: grid') // six panels, one grid — narration and options are separate cells
     expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-list')).toContain('min-height: 0')
+    expect(anchoredBody('.deck-happening-body')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
     expect(anchoredBody('.input-row')).toContain('flex: 0 0 auto')
-    expect(ruleBody('.input-meta')).toContain('flex: 0 0 auto')
     expect(ruleBody('.dash-zone')).toContain('min-height: 0')
   })
 })
@@ -853,7 +854,7 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
   it('wood, leather and parchment — chunky squared boxes, no CMD anywhere', () => {
     expect(css).not.toContain('--cmd:')
     expect(css).not.toContain('var(--cmd)')
-    const boxes = ruleBody('.deck-you, .deck-actions, .deck-mapbox, .deck-logbox')
+    const boxes = ruleBody('.deck-you, .deck-happening, .deck-actions, .deck-standings-panel, .deck-mapbox, .deck-logbox')
     expect(boxes).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
     expect(boxes).toContain('border: 2px solid #4c3a22')
     expect(boxes).toContain('border-radius: 3px')
@@ -903,16 +904,25 @@ describe('dashboard smoke pass', () => {
     expect(bdRects.length).toBeGreaterThan(0)
     expect(bdRects.every(r => r.style === GAME_BG)).toBe(true) // one flat game-background fill — no scene colours on the border
     expect(bdRects.some(r => r.x === 0 && r.y === 0 && r.w === backdrop!.width && r.h === backdrop!.height)).toBe(true)
-    /* the bottom band is the command deck: a YOU card with the
-       player's own name on it, an action box whose scene line and
-       pinned input row live together, and a map over an event log. */
+    /* the bottom band is the command deck: SIX panels — a YOU card
+       with the player's own name on it, a HAPPENING panel carrying
+       the narration, an OPTIONS panel whose buttons and pinned
+       input row live together (the narration does NOT — that
+       separation is the fix for the buried-buttons failure), a
+       STANDINGS panel, and a map over an event log. The deck never
+       asks "what do you do?" — HAPPENING dictates, OPTIONS offers. */
     const deck = document.querySelector('.deck')
     expect(deck).not.toBeNull()
     expect(deck!.querySelector('.deck-you .deck-name')?.textContent).toContain('Wanderer')
-    expect(deck!.querySelector('.deck-scene')).not.toBeNull()
+    expect(deck!.querySelector('.deck-happening .deck-scene')).not.toBeNull()
+    expect(deck!.querySelector('.deck-actions .deck-scene')).toBeNull()
     expect(deck!.querySelector('.deck-actions .input-row')).not.toBeNull()
+    expect(deck!.querySelector('.deck-standings-panel')).not.toBeNull()
+    expect(deck!.querySelectorAll('.deck-standings-panel .deck-standing').length).toBe(3)
     expect(deck!.querySelector('.deck-map')).not.toBeNull()
     expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
+    expect(deck!.textContent).not.toContain('WHAT DO YOU DO?')
+    expect(deck!.querySelector('.deck-happening .deck-heading')?.textContent).toContain('HAPPENING')
 
     /* deck buttons are real input: Investigate opens the engine's own
        picker as buttons, and picking a target runs the command
@@ -968,4 +978,86 @@ describe('dashboard smoke pass', () => {
     await act(async () => { root.unmount() })
     host.remove()
   }, 30000)
+})
+
+describe('deck layout: the options are on the surface, not buried', () => {
+  /* Regression for Jacob's playtest report: the first deck put the
+   * narration, the prompt, the input and the buttons in ONE panel,
+   * and the button list — the panel's only flexible child — was
+   * squeezed to zero height on his phone and to a button or two on
+   * desktop/iPad. He saw a textbox asking "what do you do?" and no
+   * options at all. These tests pin the restructure two ways: the
+   * mounted DOM (narration lives in HAPPENING, OPTIONS holds buttons
+   * and only buttons above its slim input) and the vertical budget
+   * computed from style.css's own numbers at the three sizes that
+   * matter — desktop, iPad landscape, phone landscape. */
+  const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+  const num = (pattern: RegExp, label: string): number => {
+    const m = pattern.exec(css)
+    expect(m, label).not.toBeNull()
+    return Number(m![1])
+  }
+
+  it('OPTIONS holds the buttons; HAPPENING holds the narration; nothing asks a question', async () => {
+    localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<App />) })
+    await act(async () => { buttonByText('NEW GAME')!.click() })
+    await act(async () => { buttonByText('BEGIN STORY')!.click() })
+
+    const options = document.querySelector('.deck-actions')!
+    const buttons = [...options.querySelectorAll('.deck-list > .deck-action, .deck-list > .deck-group > .deck-action')]
+    /* At spawn the derivation offers a full first screen of choices
+       (enter, two people, investigate, gather, pack, travel, look,
+       search, climb, rest, wait) — they must be right there in the
+       OPTIONS panel, not behind the narration. */
+    expect(buttons.length).toBeGreaterThanOrEqual(8)
+    expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
+    expect(options.querySelector('.deck-scene')).toBeNull()
+    expect(options.querySelector('textarea')?.getAttribute('placeholder')).toBe('Do something else…')
+    const happening = document.querySelector('.deck-happening')!
+    expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
+    expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
+    /* all six panels, present and headed */
+    for (const sel of ['.deck-you', '.deck-happening', '.deck-actions', '.deck-standings-panel', '.deck-mapbox', '.deck-logbox']) {
+      expect(document.querySelector(sel), sel).not.toBeNull()
+    }
+
+    await act(async () => { root.unmount() })
+    host.remove()
+  }, 30000)
+
+  it('the vertical budget leaves real room for buttons at desktop, iPad and phone sizes', () => {
+    /* The budget, from the stylesheet's own numbers. The deck's
+       height is what's left of the shell after the sim zone and the
+       top strip; the OPTIONS list gets the deck's height minus the
+       panel's FIXED chrome (padding + heading + the slim input row).
+       Narration no longer appears in this arithmetic at all — that
+       is the whole point of the restructure. Chrome/strip/margin
+       constants below are the rendered heights of those fixed rows
+       under the same rules (border-box, the declared paddings and
+       font sizes), spelled out so a future style tweak that eats
+       the list again fails here first. */
+    const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 54
+    const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
+    const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
+    const budget = (shellH: number, simPct: number, strip: number, deckMargins: number, chrome: number, pitch: number) => {
+      const deckH = shellH * (1 - simPct / 100) - strip - deckMargins
+      const listH = deckH - chrome
+      return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
+    }
+    /* desktop 1440×900: strip ≈45, deck margins 24, OPTIONS chrome
+       ≈94 (padding 18 + heading 30 + input 46), button pitch ≈42
+       (36px button + 6px gap) */
+    expect(budget(900, simDesktop, 45, 24, 94, 42)).toBeGreaterThanOrEqual(5)
+    /* iPad landscape 1180×820: same chrome, but the touch floor
+       makes the pitch ≈50 (44px button + 6px gap) */
+    expect(budget(820, simDesktop, 45, 24, 94, 50)).toBeGreaterThanOrEqual(4)
+    /* phone landscape 844×390: sim 42%, strip ≈20, deck margins 10,
+       chrome ≈70 (padding 12 + heading 22 + input 36), pitch ≈39
+       (34px button + 5px gap) */
+    expect(budget(390, simShort, 20, 10, 70, shortButton + 5)).toBeGreaterThanOrEqual(3)
+  })
 })

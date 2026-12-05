@@ -22,6 +22,21 @@ const KIND_MARKS: Record<DeckAction['kind'], string> = {
   investigate: '◎', creature: '⚔', combat: '⚔', take: '✥', item: '◆', rest: '☾', misc: '·', use: '✦',
 }
 
+/** Display positions for the deck's parchment map (viewBox 220×160).
+ * deck.ts still owns the honest data — which places are known,
+ * visited, current, and which travel command a click dispatches —
+ * but the drawing is a picture, not a node diagram: a meadow in the
+ * west, the eastbound track drawn as a road, the quarry as a worked
+ * pit in the north-east, and the passage and chamber as a cutaway
+ * beneath it. lx/ly are label anchor points. */
+const MAP_ART: Record<string, { x: number; y: number; lx: number; ly: number }> = {
+  'clearing': { x: 36, y: 56, lx: 36, ly: 78 },
+  'road': { x: 108, y: 68, lx: 108, ly: 90 },
+  'quarry': { x: 174, y: 38, lx: 174, ly: 21 },
+  'lower-passage': { x: 138, y: 116, lx: 132, ly: 133 },
+  'deep-chamber': { x: 188, y: 128, lx: 188, ly: 147 },
+}
+
 const standingTierWord = (standing: number) =>
   standing <= -2 ? 'HOSTILE' : standing < 0 ? 'WARY' : standing === 0 ? 'NEUTRAL' : standing >= 2 ? 'TRUSTED' : 'FRIENDLY'
 
@@ -284,6 +299,15 @@ export default function App() {
   if (!world.player.rightArm) statusRows.push(['RIGHT ARM', 'Injured'])
   if (isInsideShack(world)) statusRows.push(['SHELTER', 'Inside the shack'])
   if (world.combat?.playerHighGround) statusRows.push(['GROUND', 'High ground'])
+  /* The deck never asks the player a question: the HAPPENING panel
+   * states the situation (the engine's prompt, minus its generic
+   * "What do you do?" tail — the OPTIONS panel is the answer to that,
+   * it doesn't need to be asked), and the OPTIONS panel simply
+   * presents choices under the place's name. */
+  const situation = prompt.replace(/\s*What do you do( next)?\?\s*$/i, '').trim()
+  const optionsTitle = deck.pending
+    ? (deck.pendingTitle === 'THE WORLD ASKS' ? 'THE WORLD ASKS' : 'CHOOSE')
+    : deck.inCombat ? 'COMBAT' : sceneName(world.scene).toUpperCase()
 
   const renderAction = (action: DeckAction, num?: number) => (
     <button
@@ -373,23 +397,21 @@ export default function App() {
                 <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
               ))}
             </dl>
-            <div className="deck-standings">
-              <h4>STANDING</h4>
-              {world.factions.map(faction => (
-                <div key={faction.id} className="deck-standing">
-                  <span>{faction.name}</span>
-                  <b className={`tier-${standingTierWord(faction.standing).toLowerCase()}`}>
-                    {faction.standing > 0 ? '+' : ''}{faction.standing} · {standingTierWord(faction.standing)}
-                  </b>
-                </div>
-              ))}
+          </aside>
+
+          <aside className="deck-happening">
+            <h3 className="deck-heading">HAPPENING</h3>
+            <div className="deck-happening-body">
+              <p className="deck-scene">{message}</p>
+              {situation && <p className="deck-situation">{situation}</p>}
             </div>
           </aside>
 
           <section className="deck-actions">
-            <h3 className="deck-heading">{deck.pendingTitle ?? (deck.inCombat ? 'THE FIGHT IS ON' : 'WHAT DO YOU DO?')}</h3>
-            <p className="deck-scene">{message}</p>
-            <p className="deck-prompt">{prompt}</p>
+            <h3 className="deck-heading deck-options-heading">
+              <span>{optionsTitle}</span>
+              {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
+            </h3>
             <div className="deck-list">
               {deck.pending
                 ? deck.pending.map((action, i) => renderAction(action, i + 1))
@@ -415,34 +437,93 @@ export default function App() {
               />
               <button className="submit" onClick={submit} disabled={!input.trim() || isSubmitting}>{isSubmitting ? 'WORKING…' : 'DO IT ▶'}</button>
             </div>
-            <div className="input-meta">
-              <span>{input.length}/320 · ENTER TO SUBMIT</span>
-              {notice && <span className={notice === 'accepted' ? 'good' : 'bad'}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
-            </div>
           </section>
+
+          <aside className="deck-standings-panel">
+            <h3 className="deck-heading">STANDINGS</h3>
+            {world.factions.map(faction => {
+              const tier = standingTierWord(faction.standing)
+              const pct = Math.max(0, Math.min(100, ((faction.standing + 3) / 6) * 100))
+              return (
+                <div key={faction.id} className="deck-standing">
+                  <div className="deck-standing-line">
+                    <span>{faction.name}</span>
+                    <b className={`tier-${tier.toLowerCase()}`}>
+                      {faction.standing > 0 ? '+' : ''}{faction.standing} · {tier}
+                    </b>
+                  </div>
+                  <i className="standing-track"><em className={`tier-bg-${tier.toLowerCase()}`} style={{ width: `${pct}%` }} /></i>
+                </div>
+              )
+            })}
+          </aside>
 
           <aside className="deck-side">
             <div className="deck-mapbox">
               <h3 className="deck-heading">MAP</h3>
-              <svg className="deck-map" viewBox="0 0 120 92" role="img" aria-label="Map of the known world">
-                {MAP_EDGES.map(([a, b]) => {
-                  const na = mapNodes.find(n => n.id === a)
-                  const nb = mapNodes.find(n => n.id === b)
-                  if (!na || !nb) return null
-                  return <line key={`${a}-${b}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="map-edge" />
-                })}
-                {mapNodes.map(node => (
-                  <g
-                    key={node.id}
-                    className={`map-node state-${node.state}${node.command ? ' clickable' : ''}`}
-                    onClick={node.command && !isSubmitting ? () => { void submitCommand(node.command!) } : undefined}
-                  >
-                    <title>{node.name}{node.state === 'current' ? ' — you are here' : node.command ? ' — travel there' : ''}</title>
-                    {node.state === 'current' && <circle cx={node.x} cy={node.y} r={8.5} className="map-pulse" />}
-                    <circle cx={node.x} cy={node.y} r={4.2} className="map-dot" />
-                    <text x={node.x} y={node.id === 'deep-chamber' ? node.y - 8 : node.y + 11.5} className="map-label">{node.name}</text>
+              <svg className="deck-map" viewBox="0 0 220 160" role="img" aria-label="Map of the known world">
+                <defs>
+                  <radialGradient id="map-parchment" cx="42%" cy="38%" r="85%">
+                    <stop offset="0%" stopColor="#ecd9ab" />
+                    <stop offset="62%" stopColor="#ddc48f" />
+                    <stop offset="100%" stopColor="#c3a26a" />
+                  </radialGradient>
+                  <linearGradient id="map-strata" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#8a7350" />
+                    <stop offset="100%" stopColor="#5d4830" />
+                  </linearGradient>
+                </defs>
+                <rect x="0" y="0" width="220" height="160" fill="url(#map-parchment)" />
+                <rect x="3.5" y="3.5" width="213" height="153" className="map-frame" />
+                {/* the worked earth below: a cutaway band under the quarry */}
+                <rect x="8" y="98" width="204" height="54" fill="url(#map-strata)" opacity="0.5" />
+                <path d="M8 110 L212 104 M8 124 L212 120 M8 138 L212 134" className="map-strata-line" />
+                {/* the clearing's meadow and its trees */}
+                <ellipse cx="36" cy="56" rx="31" ry="21" className="map-meadow" />
+                {[[16, 40], [54, 38], [14, 66], [57, 70], [30, 30]].map(([tx, ty]) => (
+                  <g key={`${tx}-${ty}`} transform={`translate(${tx} ${ty})`} className="map-tree">
+                    <path d="M0 3 L4.5 -6 L9 3 Z" />
+                    <path d="M4.5 3 L4.5 6" />
                   </g>
                 ))}
+                {/* the direct trail to the quarry, faint under the road */}
+                <path d="M36 56 C 84 28, 132 24, 174 38" className="map-trail" />
+                {/* the eastbound track, drawn as a road */}
+                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road" />
+                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road-line" />
+                {/* the quarry: a worked pit of nested stone */}
+                <polygon points="156,25 191,23 197,39 187,55 161,55 153,41" className="map-pit-outer" />
+                <polygon points="165,31 187,30 191,40 182,50 168,50 161,40" className="map-pit-mid" />
+                <polygon points="171,35 184,35 187,41 180,47 172,46 168,40" className="map-pit-core" />
+                <path d="M146 62 L152 52 L158 62 Z M196 64 L201 55 L206 64 Z" className="map-rock" />
+                {/* underground links: the shaft down, the tunnel on */}
+                {MAP_EDGES.filter(([a]) => a === 'quarry' || a === 'lower-passage').map(([a, b]) => {
+                  const na = MAP_ART[a], nb = MAP_ART[b]
+                  return <line key={`${a}-${b}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="map-shaft" />
+                })}
+                {/* the chamber's vault and its blue-glass glint */}
+                <path d="M177 140 L177 128 Q188 119 199 128 L199 140 Z" className="map-vault" />
+                <circle cx="188" cy="128" r="2.6" className="map-glint" />
+                <text x="207" y="17" className="map-compass">N</text>
+                <path d="M207 20 L204.5 27 L207 25.4 L209.5 27 Z" className="map-compass-arrow" />
+                {mapNodes.map(node => {
+                  const art = MAP_ART[node.id]
+                  if (!art) return null
+                  return (
+                    <g
+                      key={node.id}
+                      className={`map-node state-${node.state}${node.command ? ' clickable' : ''}`}
+                      onClick={node.command && !isSubmitting ? () => { void submitCommand(node.command!) } : undefined}
+                    >
+                      <title>{node.name}{node.state === 'current' ? ' — you are here' : node.command ? ' — travel there' : ''}</title>
+                      <circle cx={art.x} cy={art.y} r={11} className="map-hit" />
+                      {node.state === 'current' && <circle cx={art.x} cy={art.y} r={9} className="map-pulse" />}
+                      <circle cx={art.x} cy={art.y} r={4.4} className="map-dot" />
+                      {node.state === 'current' && <path d={`M ${art.x} ${art.y - 16} L ${art.x + 3.6} ${art.y - 11.5} L ${art.x} ${art.y - 7} L ${art.x - 3.6} ${art.y - 11.5} Z`} className="map-here" />}
+                      <text x={art.lx} y={art.ly} className="map-label">{node.name}</text>
+                    </g>
+                  )
+                })}
               </svg>
             </div>
             <div className="deck-logbox">

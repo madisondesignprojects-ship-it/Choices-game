@@ -174,22 +174,29 @@ html.kb-open .deck { margin-top: 6px; }
    of the file — touch devices must never get a stuck hover state.) */
 
 /* ---------- command deck ----------
-   The bottom band is a rustic command deck in the Kenshi mold: a
-   YOU card, a WHAT DO YOU DO? action box, and a map over an event
-   log — dark wood, worn leather, parchment text, lantern-amber
-   accents, chunky squared borders. It replaces the old CMD story
-   panel wholesale; the typed command line survives at the bottom
-   of the action box as the escape hatch ("Do something else…").
-   Layout: the deck is an in-flow flex region of the dashboard
-   (never an overlay) spanning the shell's full width; each box
-   scrolls internally so the input line stays pinned and visible. */
+   The bottom band is a rustic command deck in the Kenshi mold: SIX
+   info panels in one grid — YOU, HAPPENING (the narration, stated
+   as fact), OPTIONS (the choices, under the place's name — the deck
+   never asks "what do you do?"), STANDINGS, and a MAP over an EVENT
+   LOG — dark wood, worn leather, parchment text, lantern-amber
+   accents, chunky squared borders. The typed command line survives
+   as a slim line at the bottom of OPTIONS, the escape hatch
+   ("Do something else…").
+   Layout history, because it bit hard: the first deck put the
+   narration, the prompt, the input and the buttons in ONE panel,
+   and the button list — the panel's only flexible child — absorbed
+   every shortfall, down to zero visible buttons on short screens
+   and one or two on desktop. Narration and options are separate
+   panels now, and OPTIONS spends its height on buttons alone. */
 .deck {
   position: relative;
   margin: 12px auto; width: calc(100% - 28px);
   flex: 1 1 auto; min-height: 0;
-  display: flex; gap: 10px;
+  display: grid; gap: 10px;
+  grid-template-columns: 188px minmax(0, 1fr) minmax(0, 1.3fr) 172px 252px;
 }
-.deck-you, .deck-actions, .deck-mapbox, .deck-logbox {
+.deck > * { min-width: 0; min-height: 0; }
+.deck-you, .deck-happening, .deck-actions, .deck-standings-panel, .deck-mapbox, .deck-logbox {
   background: linear-gradient(180deg, #2b2115, #1e1710);
   border: 2px solid #4c3a22; border-radius: 3px;
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 10px 30px rgba(0, 0, 0, 0.45);
@@ -199,11 +206,15 @@ html.kb-open .deck { margin-top: 6px; }
   margin: 0 0 8px; font-family: var(--serif); font-weight: 700;
   font-size: 13px; letter-spacing: 2.2px; color: #e8b34b;
   border-bottom: 1px solid #4c3a22; padding-bottom: 5px;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
 }
+.deck-notice { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.2px; font-weight: 400; }
+.deck-notice.good { color: #a8c686; }
+.deck-notice.bad { color: #e08a7d; }
 
 /* YOU card */
 .deck-you {
-  flex: 0 0 208px; min-height: 0; overflow-y: auto;
+  min-height: 0; overflow-y: auto;
   padding: 10px 12px; text-align: center;
 }
 .deck-portrait {
@@ -232,32 +243,64 @@ html.kb-open .deck { margin-top: 6px; }
 }
 .deck-stats dt { font-size: 10px; letter-spacing: 1.4px; color: #8d7f63; margin: 0; }
 .deck-stats dd { font-size: 12px; color: #d9c9a3; margin: 0; text-align: right; }
-.deck-standings { text-align: left; margin-top: 10px; }
-.deck-standings h4 { margin: 0 0 3px; font-size: 10px; letter-spacing: 1.8px; color: #8d7f63; font-weight: 700; }
-.deck-standing { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 2px 0; }
-.deck-standing b { font-family: var(--mono); font-size: 10.5px; font-weight: 700; }
+/* STANDINGS — its own panel now: the three factions, each with its
+   tier word and a bar read against the −3…+3 the engine deals in. */
+.deck-standings-panel { min-height: 0; overflow: hidden; padding: 10px 12px; }
+.deck-standing { padding: 5px 0 7px; border-top: 1px dashed #3d2f1c; }
+.deck-standing:first-of-type { border-top: none; padding-top: 1px; }
+.deck-standing-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
+.deck-standing b { font-family: var(--mono); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 .deck-standing .tier-hostile { color: #e08a7d; }
 .deck-standing .tier-wary { color: #d9a441; }
 .deck-standing .tier-neutral { color: #a99e86; }
 .deck-standing .tier-friendly { color: #a8c686; }
 .deck-standing .tier-trusted { color: #7fc7a8; }
+.standing-track {
+  display: block; height: 6px; margin-top: 4px;
+  background: #120d08; border: 1px solid #4c3a22;
+}
+.standing-track em { display: block; height: 100%; transition: width .3s ease; }
+.standing-track .tier-bg-hostile { background: #a83a2c; }
+.standing-track .tier-bg-wary { background: #d9a441; }
+.standing-track .tier-bg-neutral { background: #8d7f63; }
+.standing-track .tier-bg-friendly { background: #a8c686; }
+.standing-track .tier-bg-trusted { background: #7fc7a8; }
 
-/* WHAT DO YOU DO? */
-.deck-actions {
-  flex: 1 1 auto; min-width: 0; min-height: 0;
-  display: flex; flex-direction: column;
-  padding: 10px 14px 8px;
+/* HAPPENING — the narration panel. It DICTATES: what's going on,
+   stated as fact. It never asks the player anything; the engine's
+   situational line rides under the latest beat in smaller italic. */
+.deck-happening {
+  min-height: 0; display: flex; flex-direction: column;
+  padding: 10px 12px;
+}
+.deck-happening-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
 }
 .deck-scene {
   white-space: pre-line; margin: 0 0 4px;
   font-size: 15.5px; line-height: 1.45; color: #e6d9b8;
 }
-.deck-prompt { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: #a99e86; font-style: italic; }
+.deck-situation { margin: 0; font-size: 13px; line-height: 1.4; color: #a99e86; font-style: italic; }
+
+/* OPTIONS — the choices panel. Its height is spent on buttons:
+   heading, list, and one slim typed line. Nothing else lives here,
+   so the list cannot be starved the way the old combined panel
+   starved it. The list's bottom edge fades — the visible sign that
+   more choices wait below when the list runs long. */
+.deck-actions {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 10px 14px 8px;
+}
 .deck-list {
   flex: 1 1 auto; min-height: 0;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   display: flex; flex-direction: column; gap: 6px; padding-right: 2px;
   scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
+  -webkit-mask-image: linear-gradient(180deg, #000 93%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 93%, transparent 100%);
 }
 .deck-action {
   display: flex; align-items: center; gap: 9px; width: 100%;
@@ -300,28 +343,43 @@ html.kb-open .deck { margin-top: 6px; }
   font-family: var(--serif); letter-spacing: 1px;
 }
 .submit:disabled { opacity: .4; cursor: default; }
-.input-meta {
-  display: flex; justify-content: space-between; gap: 12px; flex: 0 0 auto;
-  margin-top: 6px; font-size: 10.5px; letter-spacing: 1.2px; color: #8d7f63;
-}
-.input-meta .good { color: #a8c686; }
-.input-meta .bad { color: #e08a7d; }
 
 /* Map + event log */
-.deck-side { flex: 0 0 262px; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.deck-mapbox { flex: 0 0 auto; padding: 9px 10px 3px; }
+.deck-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.deck-mapbox { flex: 0 0 auto; padding: 9px 10px 7px; }
 .deck-map { display: block; width: 100%; height: auto; }
-.map-edge { stroke: #55432a; stroke-width: 1.2; stroke-dasharray: 3 2; }
-.map-dot { fill: #d9c9a3; stroke: #4c3a22; stroke-width: 1; }
-.map-node.state-known .map-dot { fill: none; stroke: #8d7f63; }
-.map-node.state-current .map-dot { fill: #e8b34b; stroke: #f3d489; }
-.map-pulse { fill: none; stroke: #e8b34b; stroke-width: 1.2; animation: mapPulse 2.2s ease-out infinite; }
-@keyframes mapPulse { 0% { opacity: .75; } 100% { opacity: .12; } }
+/* The parchment map: a drawn sheet in the wooden frame — meadow,
+   road, worked pit, and the cutaway below — not a node diagram.
+   Labels are dark ink on parchment; the player's marker is the one
+   amber thing on the sheet. */
+.map-frame { fill: none; stroke: #8a6a35; stroke-width: 1.1; }
+.map-meadow { fill: #77894a; opacity: .38; }
+.map-tree path { fill: #4c6030; stroke: #3c4c24; stroke-width: .5; }
+.map-trail { fill: none; stroke: #a5854e; stroke-width: 1.1; stroke-dasharray: 4 3; opacity: .75; }
+.map-road { fill: none; stroke: #b99b5e; stroke-width: 7; stroke-linecap: round; opacity: .85; }
+.map-road-line { fill: none; stroke: #8a6a35; stroke-width: 1; stroke-dasharray: 5 4; }
+.map-pit-outer { fill: #9a958c; stroke: #6e695f; stroke-width: 1; }
+.map-pit-mid { fill: #76716a; stroke: #5b564e; stroke-width: .8; }
+.map-pit-core { fill: #4c463f; stroke: #38332c; stroke-width: .8; }
+.map-rock { fill: #7b766c; stroke: #57534b; stroke-width: .7; }
+.map-strata-line { stroke: #4a3823; stroke-width: 1; opacity: .5; }
+.map-shaft { stroke: #e6d9b8; stroke-width: 1.3; stroke-dasharray: 3.5 2.5; opacity: .8; }
+.map-vault { fill: #3a3129; stroke: #241c12; stroke-width: 1; }
+.map-glint { fill: #86b8dd; opacity: .9; }
+.map-compass { fill: #5d4830; font-family: var(--serif); font-size: 9px; font-weight: 700; text-anchor: middle; }
+.map-compass-arrow { fill: #5d4830; }
+.map-hit { fill: transparent; }
+.map-dot { fill: #6b4d22; stroke: #efe3c2; stroke-width: 1.1; }
+.map-node.state-known .map-dot { fill: #e8d5a5; stroke: #8a6a35; }
+.map-node.state-current .map-dot { fill: #e8b34b; stroke: #6b4d22; stroke-width: 1.3; }
+.map-pulse { fill: none; stroke: #b57f1e; stroke-width: 1.4; animation: mapPulse 2.2s ease-out infinite; }
+@keyframes mapPulse { 0% { opacity: .8; } 100% { opacity: .15; } }
+.map-here { fill: #e8b34b; stroke: #6b4d22; stroke-width: .7; }
 .map-label {
-  fill: #a99e86; font-family: var(--serif); font-size: 6.2px;
+  fill: #5d4830; font-family: var(--serif); font-size: 8.6px; font-weight: 600;
   text-anchor: middle; letter-spacing: .2px;
 }
-.map-node.state-current .map-label { fill: #e8b34b; }
+.map-node.state-current .map-label { fill: #7c5410; font-weight: 700; }
 .map-node.clickable { cursor: pointer; }
 .deck-logbox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px; }
 .deck-log {
@@ -335,12 +393,12 @@ html.kb-open .deck { margin-top: 6px; }
 .log-stamp { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1px; color: #d9a441; }
 .deck-log-empty { margin: 0; font-size: 12px; color: #8d7f63; }
 
-/* Narrower landscape (small tablets, big phones): the three boxes
-   stay side by side and reachable — the side columns give up width
-   to the action box, and every box keeps scrolling internally. */
+/* Narrower landscape (small tablets, big phones): the six panels
+   stay side by side and reachable — the fixed columns give up width
+   to HAPPENING and OPTIONS, and every panel keeps scrolling
+   internally. */
 @media (max-width: 1100px) {
-  .deck-you { flex-basis: 172px; }
-  .deck-side { flex-basis: 224px; }
+  .deck { grid-template-columns: 158px minmax(0, 1fr) minmax(0, 1.25fr) 148px 218px; }
   .deck-action { font-size: 13.5px; }
   .deck-heading { font-size: 12px; }
 }
@@ -463,20 +521,35 @@ html.kb-open .deck { margin-top: 6px; }
   .rotate-prompt small { color: var(--ink-dim); letter-spacing: 1px; }
 }
 @media (max-height: 560px) {
-  /* Short landscape screens (phones) keep the same bargain at a
-     smaller height: the sim still gets the bigger share (48% — it was
-     46%, then 56%, then 52%, trimmed again alongside the main share
-     when the textbox stretched out), and the panel — strip, story,
-     pinned input — fits in what remains. */
-  .sim-zone { flex-basis: 48%; padding: 2px 2px 0; }
-  .deck { margin: 8px auto; gap: 8px; }
-  .deck-actions { padding: 8px 10px 6px; }
-  .deck-scene { font-size: 14px; }
-  .deck-you { flex-basis: 168px; padding: 8px 9px; }
-  .deck-portrait { width: 48px; height: 58px; }
-  .deck-portrait .character-model { width: 48px; height: 58px; }
-  .deck-side { flex-basis: 216px; gap: 8px; }
-  .top-strip { padding: 6px 12px; margin-top: 6px; }
+  /* Short landscape screens (phones): the one place the sim/deck
+     bargain changes — the sim takes 42% (fitUnit scales the unit
+     down as one image, fully visible, never clipped) and the deck
+     gets ~58%, because at ~390px tall the six panels need the
+     height more than the displays do. Desktop and iPad keep the
+     sim's 54%. The panels compress: narrower fixed columns, smaller
+     headings and portrait, and OPTIONS keeps its whole height for
+     buttons (see the deck-action override after the touch block). */
+  .sim-zone { flex-basis: 42%; padding: 2px 2px 0; }
+  .deck {
+    margin: 5px auto; width: calc(100% - 12px); gap: 6px;
+    grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1.2fr) 98px 148px;
+  }
+  .deck-actions { padding: 7px 8px 5px; }
+  .deck-happening, .deck-you, .deck-standings-panel, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
+  .deck-heading { font-size: 11px; margin-bottom: 5px; padding-bottom: 3px; }
+  .deck-scene { font-size: 13px; }
+  .deck-situation { font-size: 12px; }
+  .deck-you { padding: 7px 8px; }
+  .deck-who { display: none; }
+  .deck-portrait { width: 40px; height: 48px; }
+  .deck-portrait .character-model { width: 40px; height: 48px; }
+  .deck-name { font-size: 14px; }
+  .deck-side { gap: 6px; }
+  .deck-list { gap: 5px; }
+  .deck-action { font-size: 13px; }
+  .input-row { margin-top: 5px; gap: 6px; }
+  .input-row textarea { padding: 5px 8px; }
+  .top-strip { padding: 2px 10px; margin-top: 2px; font-size: 11px; }
 }
 
 
@@ -819,6 +892,16 @@ html.kb-open .deck { margin-top: 6px; }
   .inventory-item { min-height: 48px; }
   .input-row textarea { font-size: 16px; }
   .create-card input, .create-card select { font-size: 16px; }
+}
+
+/* Short screens override the 44px touch floor for deck actions
+   only (this block sits after the touch block so it wins where both
+   apply): at ~390px tall, 44px buttons are how the old deck ended
+   up showing none. 34px stays an honest thumb target, and three of
+   them fit above the fold of the OPTIONS list. */
+@media (max-height: 560px) {
+  .deck-action { min-height: 34px; padding: 6px 9px; }
+  .deck-group-children .deck-action { min-height: 32px; }
 }
 
 /* ---------- hover, only where a hover truly exists ----------
