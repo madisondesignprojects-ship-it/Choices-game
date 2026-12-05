@@ -92,29 +92,35 @@ export function playVoice(text: string, scene = 'field', combat = false, speedMu
   stopVoice()
   const token = playbackToken
   const namedSpeaker = /old bramble|the bush's branches|the bush rustles|the bush watches/i.test(text) || /^oh, good\./i.test(text) ? 'bush' : /mara venn|\bmara\b/i.test(text) ? 'mara' : /derren holt|\bderren\b/i.test(text) ? 'derren' : null
-  const styleKey = combat ? 'combat' : namedSpeaker ?? scene
+  const sceneStyle = scene === 'lower-passage' || scene === 'deep-chamber' ? 'dungeon' : scene === 'clearing' || scene === 'road' ? 'field' : scene
+  const styleKey = combat ? 'combat' : namedSpeaker ?? sceneStyle
   const style = STYLES[styleKey] ?? STYLES.field
-  const words = text.split(/\s+/)
+  const words = [...text.matchAll(/\\S+/g)]
   const speed = Math.max(1, Math.min(4, speedMultiplier))
   const startAt = Math.max(0, Math.min(1, startFraction)) * text.length
-  let consumed = 0
   let cursor = ctx.currentTime + 0.045
   let syllableIndex = 0
-  words.forEach((word, wordIndex) => {
-    const wordStart = consumed
-    consumed += word.length + 1
-    if (wordStart < startAt) return
+  words.forEach((match, wordIndex) => {
+    const originalWord = match[0]
+    const wordStart = match.index ?? 0
+    const wordEnd = wordStart + originalWord.length
+    if (wordEnd <= startAt) return
+    // If the player speeds up mid-word, voice only the unrevealed
+    // remainder instead of dropping that whole word.
+    const word = wordStart < startAt
+      ? originalWord.slice(Math.max(0, Math.floor(startAt - wordStart)))
+      : originalWord
     const parts = syllablesFor(word)
     if (!parts.length) {
       cursor += (/[.!?]/.test(word) ? 0.22 : 0.08) / speed
       return
     }
-    parts.forEach((part, partIndex) => {
+    parts.forEach(part => {
       speakSyllable(ctx, part, cursor, style, syllableIndex++, token, speed)
       cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / (style.speed * speed)
     })
-    if (/[.!?]$/.test(word)) cursor += 0.18 / speed
-    else if (/[,;:]$/.test(word)) cursor += 0.1 / speed
+    if (/[.!?]$/.test(originalWord)) cursor += 0.18 / speed
+    else if (/[,;:]$/.test(originalWord)) cursor += 0.1 / speed
     else if (wordIndex < words.length - 1) cursor += 0.025 / speed
   })
   // Keep the synth from retaining old nodes indefinitely after a long line.
