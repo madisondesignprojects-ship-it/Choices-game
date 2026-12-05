@@ -1107,7 +1107,7 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('input[type="text"]')).toBeNull()
     const happening = host.querySelector('.deck-happening')!
-    expect(happening.querySelector('.deck-scene')?.textContent).toContain('▍')
+    expect(happening.getAttribute('role')).toBe('button')
     await speedUpHappening(host)
     expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
     expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
