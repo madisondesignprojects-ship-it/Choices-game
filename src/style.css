@@ -59,30 +59,27 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .game-shell {
   position: fixed; inset: 0; display: flex; flex-direction: column;
   overflow: hidden;
-  /* Keyboard survival: App.tsx mirrors the visualViewport into
+  /* Viewport sizing: App.tsx mirrors the visualViewport into
      --app-height / --app-top (falling back to the dynamic viewport
-     height), so when the iOS keyboard opens the shell shrinks to the
-     VISIBLE area instead of leaving the story panel and input buried
-     behind the keyboard. */
+     height), so the shell matches the screen the browser actually
+     gives the game — chrome, split views and all. (This once also
+     served the on-screen keyboard; the game has no text input any
+     more, and the sizing stayed because the layout depends on it.) */
   height: var(--app-height, 100dvh);
   transform: translateY(var(--app-top, 0px));
 }
-/* With the keyboard open the panel and the input are the whole game:
-   the simulation zone steps aside until the keyboard closes. */
-html.kb-open .sim-zone { display: none; }
-html.kb-open .deck { margin-top: 6px; }
 .sim-zone {
   /* The simulation's share of the shell. It was 52% originally, then
      64% when Jacob asked for a bigger sim; he then asked for the
-     boxes cut vertically "by just a little more" (60%), and then for
-     the textbox to stretch out so the story stops needing to scroll
-     — so the sim gives back six more points and sits at 54%: still
-     the bigger half of the game, still dominant, and the CMD panel
-     below gets the height (and, now, the full width) to show the
-     story in. The zone's own background is the game's background
+     boxes cut vertically "by just a little more" (60%), then for
+     the textbox to stretch (54%), and now the top status strip is
+     gone entirely and the bottom panels take the height — so the
+     sim sits at 50%: still half the game, and the deck below gets
+     the strip's height AND these four points to stand taller in.
+     The zone's own background is the game's background
      (#07080d, the body colour): the frame around the displays is
      the app's ground, never scene paint. */
-  flex: 0 0 54%;
+  flex: 0 0 50%;
   position: relative;
   display: flex;
   /* The three views pack as one centered unit (.sim-unit, each view-box
@@ -144,27 +141,14 @@ html.kb-open .deck { margin-top: 6px; }
   position: relative;
 }
 
-.top-strip {
-  flex: 0 0 auto;
-  display: flex; align-items: center; gap: 18px;
-  padding: 9px 16px; margin-top: 10px;
-  font-family: var(--mono); font-size: 12px; letter-spacing: 1.6px;
-  color: var(--ink);
-  background: rgba(10, 11, 17, 0.88);
-  border-top: 1px solid var(--glass-edge);
-  border-bottom: 1px solid var(--glass-edge);
-}
-.top-strip .loc { font-size: 13px; color: #fff3da; text-shadow: 0 1px 6px rgba(0,0,0,.6); }
-.top-strip .daytime { color: var(--ink-dim); }
-.top-strip .hp { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-dim); }
-.hp-bar {
-  display: inline-block; width: 74px; height: 6px;
-  background: rgba(236, 228, 210, 0.18); border-radius: 3px; overflow: hidden;
-}
-.hp-bar em { display: block; height: 100%; background: #b8564a; transition: width .4s ease; }
-.combat-chip { color: #ffb59d; letter-spacing: 1.6px; }
-.strip-actions { margin-left: auto; display: flex; gap: 8px; }
-.strip-actions button, .title-menu button, .actions button, .primary, .submit {
+/* The top status strip is gone (Jacob: "get rid of the top black
+   bar"): everything it carried lives in the deck now — place and
+   day in the YOU card, health in the YOU card, the combat round in
+   the OPTIONS heading — and Journal / Pack / Save / Menu ride the
+   deck's utility rail, one tap away at the grid's left end. The
+   strip's height went to the panels: the deck is the whole bottom
+   band, and the panels stand taller for it. */
+.title-menu button, .actions button, .primary {
   font-family: var(--mono); font-size: 11px; letter-spacing: 1.6px;
   color: var(--ink); background: rgba(16, 18, 26, 0.72);
   border: 1px solid var(--glass-edge); border-radius: 6px;
@@ -174,29 +158,33 @@ html.kb-open .deck { margin-top: 6px; }
    of the file — touch devices must never get a stuck hover state.) */
 
 /* ---------- command deck ----------
-   The bottom band is a rustic command deck in the Kenshi mold: SIX
-   info panels in one grid — YOU, HAPPENING (the narration, stated
-   as fact), OPTIONS (the choices, under the place's name — the deck
-   never asks "what do you do?"), STANDINGS, and a MAP over an EVENT
+   The bottom band is a rustic command deck in the Kenshi mold: a
+   slim utility rail (Journal / Pack / Save / Menu) and SIX info
+   panels in one grid — YOU, HAPPENING (the narration, stated as
+   fact), OPTIONS (the choices, under the place's name — the deck
+   never asks "what do you do?"), LEADS (the journal's live threads,
+   where the STANDINGS panel used to sit; the factions themselves
+   moved into the YOU card as compact rows), and a MAP over an EVENT
    LOG — dark wood, worn leather, parchment text, lantern-amber
-   accents, chunky squared borders. The typed command line survives
-   as a slim line at the bottom of OPTIONS, the escape hatch
-   ("Do something else…").
+   accents, chunky squared borders. There is no text input: the
+   buttons are the whole interface, and OPTIONS spends its height
+   on buttons alone.
    Layout history, because it bit hard: the first deck put the
    narration, the prompt, the input and the buttons in ONE panel,
    and the button list — the panel's only flexible child — absorbed
    every shortfall, down to zero visible buttons on short screens
    and one or two on desktop. Narration and options are separate
-   panels now, and OPTIONS spends its height on buttons alone. */
+   panels now, and the top status strip is gone, its height given
+   to these panels. */
 .deck {
   position: relative;
   margin: 12px auto; width: calc(100% - 28px);
   flex: 1 1 auto; min-height: 0;
   display: grid; gap: 10px;
-  grid-template-columns: 188px minmax(0, 1fr) minmax(0, 1.3fr) 172px 252px;
+  grid-template-columns: 54px 188px minmax(0, 1fr) minmax(0, 1.3fr) 172px 252px;
 }
 .deck > * { min-width: 0; min-height: 0; }
-.deck-you, .deck-happening, .deck-actions, .deck-standings-panel, .deck-mapbox, .deck-logbox {
+.deck-you, .deck-happening, .deck-actions, .deck-leads-panel, .deck-mapbox, .deck-logbox {
   background: linear-gradient(180deg, #2b2115, #1e1710);
   border: 2px solid #4c3a22; border-radius: 3px;
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 10px 30px rgba(0, 0, 0, 0.45);
@@ -243,28 +231,72 @@ html.kb-open .deck { margin-top: 6px; }
 }
 .deck-stats dt { font-size: 10px; letter-spacing: 1.4px; color: #8d7f63; margin: 0; }
 .deck-stats dd { font-size: 12px; color: #d9c9a3; margin: 0; text-align: right; }
-/* STANDINGS — its own panel now: the three factions, each with its
-   tier word and a bar read against the −3…+3 the engine deals in. */
-.deck-standings-panel { min-height: 0; overflow: hidden; padding: 10px 12px; }
-.deck-standing { padding: 5px 0 7px; border-top: 1px dashed #3d2f1c; }
-.deck-standing:first-of-type { border-top: none; padding-top: 1px; }
-.deck-standing-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
-.deck-standing b { font-family: var(--mono); font-size: 10.5px; font-weight: 700; white-space: nowrap; }
-.deck-standing .tier-hostile { color: #e08a7d; }
-.deck-standing .tier-wary { color: #d9a441; }
-.deck-standing .tier-neutral { color: #a99e86; }
-.deck-standing .tier-friendly { color: #a8c686; }
-.deck-standing .tier-trusted { color: #7fc7a8; }
-.standing-track {
-  display: block; height: 6px; margin-top: 4px;
-  background: #120d08; border: 1px solid #4c3a22;
+/* The utility rail: Journal / Pack / Save / Menu, evicted from the
+   old top strip, ride the deck's left end as a slim vertical rail —
+   always visible, one tap away, and not a panel slot. */
+.deck-rail {
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 0;
 }
-.standing-track em { display: block; height: 100%; transition: width .3s ease; }
-.standing-track .tier-bg-hostile { background: #a83a2c; }
-.standing-track .tier-bg-wary { background: #d9a441; }
-.standing-track .tier-bg-neutral { background: #8d7f63; }
-.standing-track .tier-bg-friendly { background: #a8c686; }
-.standing-track .tier-bg-trusted { background: #7fc7a8; }
+.rail-btn {
+  flex: 1 1 0; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  background: linear-gradient(180deg, #2b2115, #1e1710);
+  border: 2px solid #4c3a22; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830;
+  color: #d9c9a3; padding: 6px 2px;
+}
+.rail-glyph { font-size: 16px; line-height: 1; color: #e8b34b; }
+.rail-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.2px; color: #a99e86; }
+
+/* Standing, folded into the YOU card: the three factions as compact
+   rows under the vitals — name and tier word, nothing more. The
+   tier colours are the deck's standing language wherever it speaks. */
+.deck-factions { margin-top: 10px; text-align: left; }
+.deck-subhead {
+  margin: 0 0 2px; font-family: var(--mono); font-weight: 400;
+  font-size: 9.5px; letter-spacing: 1.8px; color: #8d7f63;
+}
+.deck-faction {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  border-top: 1px dashed #3d2f1c; padding: 3.5px 0; font-size: 11.5px;
+}
+.deck-faction b { font-family: var(--mono); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+.tier-hostile { color: #e08a7d; }
+.tier-wary { color: #d9a441; }
+.tier-neutral { color: #a99e86; }
+.tier-friendly { color: #a8c686; }
+.tier-trusted { color: #7fc7a8; }
+
+/* LEADS — the journal surfaced live, in the panel the STANDINGS box
+   vacated: what am I pursuing, at a glance. Leads, commitments and
+   rumors as compact rows; a tap opens the Journal overlay, where
+   the full text lives. */
+.deck-leads-panel { min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; }
+.deck-leads {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; gap: 6px;
+  scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
+}
+.deck-lead {
+  display: flex; align-items: baseline; gap: 7px; width: 100%;
+  text-align: left; padding: 6px 8px;
+  background: linear-gradient(180deg, #33281a, #261c11);
+  border: 1px solid #55432a; border-radius: 2px;
+  box-shadow: inset 0 1px 0 #4a3823;
+  color: #e0d0a8; font-family: var(--serif); font-size: 12.5px; line-height: 1.3;
+}
+.lead-tag {
+  flex: 0 0 auto; font-family: var(--mono); font-size: 8px; letter-spacing: 1px;
+  padding: 1px 4px; border: 1px solid #55432a; border-radius: 2px; color: #a99e86;
+}
+.lead-tag.cat-lead { color: #e8b34b; border-color: #8a6a35; }
+.lead-tag.cat-commitment { color: #a8c686; border-color: #5d7042; }
+.lead-tag.cat-rumor { color: #b39dc4; border-color: #5d4a70; }
+.lead-title { flex: 1 1 auto; min-width: 0; }
+.lead-status { flex: 0 0 auto; font-family: var(--mono); font-size: 8.5px; letter-spacing: 1px; color: #8d7f63; }
+.deck-leads-empty { margin: 0; font-size: 12px; line-height: 1.45; color: #8d7f63; }
 
 /* HAPPENING — the narration panel. It DICTATES: what's going on,
    stated as fact. It never asks the player anything; the engine's
@@ -285,7 +317,7 @@ html.kb-open .deck { margin-top: 6px; }
 .deck-situation { margin: 0; font-size: 13px; line-height: 1.4; color: #a99e86; font-style: italic; }
 
 /* OPTIONS — the choices panel. Its height is spent on buttons:
-   heading, list, and one slim typed line. Nothing else lives here,
+   heading and list, nothing else — there is no typed line any more,
    so the list cannot be starved the way the old combined panel
    starved it. The list's bottom edge fades — the visible sign that
    more choices wait below when the list runs long. */
@@ -327,22 +359,9 @@ html.kb-open .deck { margin-top: 6px; }
 }
 .deck-group-children .deck-action { font-size: 13.5px; padding: 6px 9px; }
 
-/* The typed line: demoted, rustic, fully functional. */
-.input-row { display: flex; gap: 10px; align-items: stretch; flex: 0 0 auto; margin-top: 9px; }
-.input-row textarea {
-  flex: 1; resize: none;
-  background: #171208; color: #e6d9b8; caret-color: #e8b34b;
-  border: 1px solid #55432a; border-radius: 2px;
-  padding: 8px 10px; font-family: var(--serif); font-size: 16px; line-height: 1.3;
-}
-.input-row textarea:focus { outline: none; border-color: #8a6a35; }
-.deck .submit {
-  align-self: stretch; padding: 0 16px;
-  background: linear-gradient(180deg, #6b4d22, #4e3616);
-  color: #f3e3bb; border: 1px solid #8a6a35; border-radius: 2px;
-  font-family: var(--serif); letter-spacing: 1px;
-}
-.submit:disabled { opacity: .4; cursor: default; }
+/* (The typed line that used to sit under the OPTIONS list is gone:
+   the game is buttons only now, and this panel's full height goes
+   to the buttons themselves.) */
 
 /* Map + event log */
 .deck-side { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -398,7 +417,7 @@ html.kb-open .deck { margin-top: 6px; }
    to HAPPENING and OPTIONS, and every panel keeps scrolling
    internally. */
 @media (max-width: 1100px) {
-  .deck { grid-template-columns: 158px minmax(0, 1fr) minmax(0, 1.25fr) 148px 218px; }
+  .deck { grid-template-columns: 54px 158px minmax(0, 1fr) minmax(0, 1.25fr) 148px 218px; }
   .deck-action { font-size: 13.5px; }
   .deck-heading { font-size: 12px; }
 }
@@ -450,8 +469,8 @@ html.kb-open .deck { margin-top: 6px; }
 .title-shell {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
   background: #07080d; overflow: hidden;
-  /* Same keyboard treatment as the game shell: the create form's name
-     field must stay reachable above the iOS keyboard. */
+  /* Same viewport treatment as the game shell: size from the
+     visual viewport App.tsx mirrors into the CSS vars. */
   height: var(--app-height, 100dvh);
   transform: translateY(var(--app-top, 0px));
 }
@@ -483,13 +502,27 @@ html.kb-open .deck { margin-top: 6px; }
 .title-card small { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--ink-dim); }
 .create-card { text-align: left; background: rgba(13, 15, 22, 0.92); border: 1px solid var(--glass-edge); border-radius: 12px; }
 .create-card .eyebrow, .create-card h2 { text-align: center; }
-.create-card label {
+.create-card label, .create-field {
   display: grid; gap: 6px; margin: 12px 0;
   font-family: var(--mono); font-size: 10.5px; letter-spacing: 2px; color: var(--accent);
 }
-.create-card input, .create-card select {
+.create-card select {
   width: 100%; background: rgba(5, 6, 10, 0.7); color: var(--ink);
   border: 1px solid var(--glass-edge); border-radius: 8px; padding: 10px 12px; font-size: 17px;
+}
+/* The name is picked, not typed — creation has no text field, like
+   the rest of the game. */
+.name-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.name-picker button {
+  padding: 9px 6px; text-align: center;
+  background: rgba(5, 6, 10, 0.7); color: var(--ink-dim);
+  border: 1px solid var(--glass-edge); border-radius: 8px;
+  font-family: var(--serif); font-size: 15.5px; letter-spacing: 0.4px;
+}
+.name-picker button.selected {
+  color: #f3e3bb; border-color: #c8a75a;
+  background: linear-gradient(180deg, #3d2e1c, #2c2012);
+  box-shadow: inset 0 0 0 1px rgba(200, 167, 90, 0.35);
 }
 .kit { border: 1px solid var(--glass-edge); border-radius: 8px; padding: 12px 14px; margin: 16px 0; }
 .kit b { font-family: var(--mono); font-size: 10px; letter-spacing: 2px; color: var(--accent); }
@@ -526,16 +559,16 @@ html.kb-open .deck { margin-top: 6px; }
      down as one image, fully visible, never clipped) and the deck
      gets ~58%, because at ~390px tall the six panels need the
      height more than the displays do. Desktop and iPad keep the
-     sim's 54%. The panels compress: narrower fixed columns, smaller
+     sim's 50%. The panels compress: narrower fixed columns, smaller
      headings and portrait, and OPTIONS keeps its whole height for
      buttons (see the deck-action override after the touch block). */
   .sim-zone { flex-basis: 42%; padding: 2px 2px 0; }
   .deck {
     margin: 5px auto; width: calc(100% - 12px); gap: 6px;
-    grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1.2fr) 98px 148px;
+    grid-template-columns: 46px 112px minmax(0, 1fr) minmax(0, 1.2fr) 98px 148px;
   }
   .deck-actions { padding: 7px 8px 5px; }
-  .deck-happening, .deck-you, .deck-standings-panel, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
+  .deck-happening, .deck-you, .deck-leads-panel, .deck-mapbox, .deck-logbox { padding: 7px 8px; }
   .deck-heading { font-size: 11px; margin-bottom: 5px; padding-bottom: 3px; }
   .deck-scene { font-size: 13px; }
   .deck-situation { font-size: 12px; }
@@ -547,9 +580,11 @@ html.kb-open .deck { margin-top: 6px; }
   .deck-side { gap: 6px; }
   .deck-list { gap: 5px; }
   .deck-action { font-size: 13px; }
-  .input-row { margin-top: 5px; gap: 6px; }
-  .input-row textarea { padding: 5px 8px; }
-  .top-strip { padding: 2px 10px; margin-top: 2px; font-size: 11px; }
+  .deck-rail { gap: 5px; }
+  .rail-glyph { font-size: 13px; }
+  .rail-label { font-size: 7.5px; letter-spacing: 0.8px; }
+  .deck-faction { font-size: 10.5px; }
+  .deck-lead { font-size: 11.5px; padding: 5px 6px; }
 }
 
 
@@ -874,15 +909,15 @@ html.kb-open .deck { margin-top: 6px; }
    desktop, by design: iPads run the desktop dashboard above, with
    these necessities layered on. Every essential control gets a full
    44px hit area (the desktop rules above run ~26–30px tall — fine
-   for a mouse, a coin flip for a thumb), and the text fields
-   re-assert the 16px floor that keeps iOS Safari from auto-zooming
-   on focus. */
+   for a mouse, a coin flip for a thumb), and the create screen's
+   selects keep the 16px floor that keeps iOS Safari from
+   auto-zooming on focus. (No text fields remain to floor — the
+   game is buttons only.) */
 @media (any-pointer: coarse) {
-  .strip-actions button, .title-menu button, .actions button, .primary, .submit, .deck-action {
+  .title-menu button, .actions button, .primary, .deck-action, .rail-btn {
     min-height: 44px;
     padding: 10px 14px;
   }
-  .strip-actions { gap: 6px; }
   .overlay-card .close {
     min-width: 44px; min-height: 44px;
     padding: 10px;
@@ -890,8 +925,8 @@ html.kb-open .deck { margin-top: 6px; }
   }
   .inventory-tabs button { min-height: 44px; padding: 10px 12px; }
   .inventory-item { min-height: 48px; }
-  .input-row textarea { font-size: 16px; }
-  .create-card input, .create-card select { font-size: 16px; }
+  .name-picker button { min-height: 44px; }
+  .create-card select { font-size: 16px; }
 }
 
 /* Short screens override the 44px touch floor for deck actions
@@ -910,7 +945,7 @@ html.kb-open .deck { margin-top: 6px; }
    — and on touch devices a tapped control must not keep a stuck
    "hovered" look until the next tap somewhere else. iPads included. */
 @media (hover: hover) {
-  .strip-actions button:hover, .title-menu button:hover, .actions button:hover, .primary:hover { border-color: var(--accent); color: #fff; }
+  .title-menu button:hover, .actions button:hover, .primary:hover { border-color: var(--accent); color: #fff; }
   .overlay-card .close:hover { color: #fff; }
   .inventory-tabs button:hover {
     color: #e5d5ad;
@@ -919,7 +954,9 @@ html.kb-open .deck { margin-top: 6px; }
   }
   .inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
   .deck-action:hover { border-color: #8a6a35; background: linear-gradient(180deg, #3d2e1c, #2c2012); color: #f3e3bb; }
-  .deck .submit:hover { border-color: #c8a75a; color: #fff3d6; }
+  .rail-btn:hover { border-color: #8a6a35; color: #f3e3bb; }
+  .deck-lead:hover { border-color: #8a6a35; color: #f3e3bb; }
+  .name-picker button:hover { border-color: #8a6a35; color: #f3e3bb; }
   .map-node.clickable:hover .map-dot { stroke: #e8b34b; }
 }
 

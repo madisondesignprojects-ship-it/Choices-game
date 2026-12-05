@@ -10,6 +10,11 @@ const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
 const OPENING_MESSAGE = 'Oh, good. You’re awake.\nI was starting to think you were dead.'
 const OPENING_PROMPT = 'The bush is watching you from beside the broken shack. What do you do?'
 
+/** Creation is button-driven like the rest of the game — there is
+ * no text field anywhere in the app, so the name is chosen from a
+ * list of names that belong to this world rather than typed. */
+const NAME_OPTIONS = ['Rowan', 'Maren', 'Ash', 'Bryn', 'Corin', 'Elowen', 'Hollis', 'Kael', 'Wanderer']
+
 type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | null
 
 /** One entry in the deck's event log: the narrative beat a command
@@ -76,7 +81,6 @@ export default function App() {
   const [background, setBackground] = useState('Wanderer')
   const [motivation, setMotivation] = useState('Find my own path')
   const [world, setWorld] = useState<GameState | null>(null)
-  const [input, setInput] = useState('')
   const [message, setMessage] = useState(OPENING_MESSAGE)
   const [prompt, setPrompt] = useState(OPENING_PROMPT)
   const [notice, setNotice] = useState('')
@@ -94,14 +98,15 @@ export default function App() {
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const logId = useRef(0)
   const lastWorldTickRef = useRef(Date.now())
-  const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  /* Mobile keyboard survival: iOS Safari does NOT shrink the layout
-     viewport when the keyboard opens — a fixed full-height shell keeps
-     its size and the keyboard simply covers the story panel and input.
-     Mirror the visualViewport into CSS vars (style.css sizes the shells
-     from them) and flag the keyboard-open state so the sim zone can
-     step aside while typing. */
+  /* Viewport sizing: iOS Safari and in-app browsers do not always
+     agree with the layout viewport about how much screen the game
+     actually gets (browser chrome, split views), so the visual
+     viewport is mirrored into CSS vars and the shells size from
+     them. There is no text input anywhere in the game any more —
+     play is buttons only — so nothing here serves a keyboard; the
+     kb-open handling that used to hide the sim zone while typing
+     went away with the input it served. */
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
@@ -109,7 +114,6 @@ export default function App() {
     const update = () => {
       root.style.setProperty('--app-height', `${vv.height}px`)
       root.style.setProperty('--app-top', `${vv.offsetTop}px`)
-      root.classList.toggle('kb-open', vv.height < window.innerHeight * 0.82)
     }
     update()
     vv.addEventListener('resize', update)
@@ -117,7 +121,6 @@ export default function App() {
     return () => {
       vv.removeEventListener('resize', update)
       vv.removeEventListener('scroll', update)
-      root.classList.remove('kb-open')
       root.style.removeProperty('--app-height')
       root.style.removeProperty('--app-top')
     }
@@ -139,7 +142,7 @@ export default function App() {
     setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
     setLog([{ id: ++logId.current, day: fresh.day, time: fresh.time, text: OPENING_MESSAGE, refused: false }])
     setOpenGroup(null)
-    setInput(''); setNotice(''); setOverlay(null); setScreen('game')
+    setNotice(''); setOverlay(null); setScreen('game')
   }
 
   const continueGame = () => {
@@ -191,10 +194,13 @@ export default function App() {
     } catch { setNotice('AUTO-SAVE UNAVAILABLE') }
   }, [world, message, prompt])
 
-  /* One pipeline for every input surface: the typed line and every
-     deck button dispatch a command string through here, so a click
-     and a sentence are the same act to the world — same resolver,
-     same journal, same autosave, same pending states. */
+  /* The one pipeline for the game's only input surface: every deck
+     button (and every map node) dispatches its command string
+     through here, so a tap is a complete act to the world — same
+     resolver, same journal, same autosave, same pending states.
+     The derivation in deck.ts is the guarantee that a button exists
+     for everything the resolver would accept; deck.test.ts resolves
+     every offered command to prove it. */
   const submitCommand = async (commandText: string) => {
     if (!world || !commandText.trim() || isSubmitting) return
     const rawInput = commandText.trim()
@@ -220,13 +226,10 @@ export default function App() {
       setMessage(result.message); setPrompt(result.prompt)
       setNotice(result.accepted ? 'accepted' : 'rejected')
       setLog(prev => [{ id: ++logId.current, day: finalState.day, time: finalState.time, text: result.message, refused: !result.accepted }, ...prev].slice(0, 40))
-      setInput('')
     } finally {
       setIsSubmitting(false)
     }
   }
-
-  const submit = () => { void submitCommand(input) }
 
   /* An expanded deck group belongs to the place it was opened in. */
   useEffect(() => { setOpenGroup(null) }, [world?.scene])
@@ -275,7 +278,14 @@ export default function App() {
       <div className="title-card create-card">
         <p className="eyebrow">BEFORE THE WORLD BEGINS</p>
         <h2>WHO ARE YOU?</h2>
-        <label>NAME<input value={name} maxLength={22} onChange={e => setName(e.target.value)} /></label>
+        <div className="create-field">
+          <span className="create-field-label">NAME</span>
+          <div className="name-picker" role="group" aria-label="Choose your name">
+            {NAME_OPTIONS.map(option => (
+              <button key={option} className={name === option ? 'selected' : ''} aria-pressed={name === option} onClick={() => { playSfx('ui'); setName(option) }}>{option}</button>
+            ))}
+          </div>
+        </div>
         <label>BACKGROUND<select value={background} onChange={e => setBackground(e.target.value)}><option>Wanderer</option><option>Soldier</option><option>Apprentice</option></select></label>
         <label>PERSONAL MOTIVATION<select value={motivation} onChange={e => setMotivation(e.target.value)}><option>Find my own path</option><option>Find someone I lost</option><option>Pay an old debt</option><option>Discover the truth behind strange lights</option><option>Leave my old life behind</option></select></label>
         <div className="kit"><b>STARTING KIT</b><p>{background === 'Soldier' ? 'Wooden shield · Dented dagger · Waterskin' : background === 'Apprentice' ? 'Spellbook · Herb pouch · Waterskin' : 'Hunting knife · Flint · Waterskin'}</p><p className="muted">{background === 'Soldier' ? 'Shield training and swordplay' : background === 'Apprentice' ? 'Minor magic and herbalism' : 'Tracking and foraging'}</p></div>
@@ -291,10 +301,17 @@ export default function App() {
   const mapNodes = deriveMap(world)
   const weapon = playerWeapon(world)
   const statusRows: Array<[string, string]> = [
+    ['DAY', `Day ${world.day} · ${world.time}`],
     ['HOLDING', weapon.name ?? 'Bare hands'],
-    ['WHERE', sceneName(world.scene)],
+    ['WHERE', isInsideShack(world) ? 'Inside the shack' : sceneName(world.scene)],
     ['LIGHT', phaseOf(world.time)],
   ]
+  /* The journal, surfaced: the LEADS panel carries the threads the
+   * player is actually pursuing — leads, commitments, rumors — open
+   * ones first, each row a door into the full Journal overlay. */
+  const leadEntries = world.journal
+    .filter(entry => entry.category === 'lead' || entry.category === 'commitment' || entry.category === 'rumor')
+    .sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1))
   if (world.flags.includes('winded')) statusRows.push(['CONDITION', 'Winded'])
   if (!world.player.rightArm) statusRows.push(['RIGHT ARM', 'Injured'])
   if (isInsideShack(world)) statusRows.push(['SHELTER', 'Inside the shack'])
@@ -307,7 +324,7 @@ export default function App() {
   const situation = prompt.replace(/\s*What do you do( next)?\?\s*$/i, '').trim()
   const optionsTitle = deck.pending
     ? (deck.pendingTitle === 'THE WORLD ASKS' ? 'THE WORLD ASKS' : 'CHOOSE')
-    : deck.inCombat ? 'COMBAT' : sceneName(world.scene).toUpperCase()
+    : deck.inCombat ? `COMBAT · ROUND ${world.combat?.round ?? 1}` : sceneName(world.scene).toUpperCase()
 
   const renderAction = (action: DeckAction, num?: number) => (
     <button
@@ -356,7 +373,7 @@ export default function App() {
             <FirstPersonView world={world} />
           </div>
           <div className="view-box main-box">
-            <span className="view-label">{sceneName(world.scene).toUpperCase()}</span>
+            <span className="view-label">{isInsideShack(world) ? 'INSIDE THE SHACK' : sceneName(world.scene).toUpperCase()}</span>
             <SceneView world={world} interactive />
           </div>
           <div className="view-box cine-box">
@@ -366,23 +383,22 @@ export default function App() {
         </div>
       </div>
       <div className="dash-zone">
-        <header className="top-strip">
-          <span className="loc">{sceneName(world.scene)}</span>
-          <span className="daytime">DAY {world.day} · {world.time}</span>
-          <span className="hp" aria-label={`Health ${hp} of ${maxHp}`}>
-            <i className="hp-bar"><em style={{ width: `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%` }} /></i>
-            {hp}/{maxHp} HP
-          </span>
-          {world.combat && <span className="combat-chip">⚔ ROUND {world.combat.round}</span>}
-          <span className="strip-actions">
-            <button onClick={() => { playSfx('ui'); setOverlay('journal') }}>JOURNAL</button>
-            <button onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}>PACK</button>
-            <button onClick={save}>{saved ? 'SAVED ✓' : 'SAVE'}</button>
-            <button onClick={() => { playSfx('ui'); setOverlay('menu') }}>MENU</button>
-          </span>
-        </header>
-
         <section className="deck">
+          <nav className="deck-rail" aria-label="Game">
+            <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
+              <span className="rail-glyph" aria-hidden="true">❦</span><span className="rail-label">JOURNAL</span>
+            </button>
+            <button className="rail-btn" onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}>
+              <span className="rail-glyph" aria-hidden="true">▣</span><span className="rail-label">PACK</span>
+            </button>
+            <button className="rail-btn" onClick={save}>
+              <span className="rail-glyph" aria-hidden="true">{saved ? '✓' : '▽'}</span><span className="rail-label">{saved ? 'SAVED' : 'SAVE'}</span>
+            </button>
+            <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('menu') }}>
+              <span className="rail-glyph" aria-hidden="true">☰</span><span className="rail-label">MENU</span>
+            </button>
+          </nav>
+
           <aside className="deck-you">
             <h3 className="deck-heading">YOU</h3>
             <div className="deck-portrait"><CharacterModel background={world.player.background} /></div>
@@ -397,6 +413,18 @@ export default function App() {
                 <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
               ))}
             </dl>
+            <div className="deck-factions">
+              <h4 className="deck-subhead">STANDING</h4>
+              {world.factions.map(faction => {
+                const tier = standingTierWord(faction.standing)
+                return (
+                  <div key={faction.id} className="deck-faction">
+                    <span>{faction.name}</span>
+                    <b className={`tier-${tier.toLowerCase()}`}>{faction.standing > 0 ? '+' : ''}{faction.standing} · {tier}</b>
+                  </div>
+                )
+              })}
+            </div>
           </aside>
 
           <aside className="deck-happening">
@@ -417,45 +445,22 @@ export default function App() {
                 ? deck.pending.map((action, i) => renderAction(action, i + 1))
                 : deck.entries.map((entry, i) => renderEntry(entry, i + 1))}
             </div>
-            <div className="input-row">
-              <textarea
-                ref={inputRef}
-                value={input}
-                disabled={isSubmitting}
-                onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
-                onFocus={() => {
-                  /* Once the keyboard has had a moment to open, make sure
-                     the field is inside the visible area, not under it. */
-                  window.setTimeout(() => inputRef.current?.scrollIntoView({ block: 'nearest' }), 350)
-                }}
-                placeholder="Do something else…"
-                maxLength={320}
-                rows={1}
-                enterKeyHint="send"
-                aria-label="Describe your action"
-              />
-              <button className="submit" onClick={submit} disabled={!input.trim() || isSubmitting}>{isSubmitting ? 'WORKING…' : 'DO IT ▶'}</button>
-            </div>
           </section>
 
-          <aside className="deck-standings-panel">
-            <h3 className="deck-heading">STANDINGS</h3>
-            {world.factions.map(faction => {
-              const tier = standingTierWord(faction.standing)
-              const pct = Math.max(0, Math.min(100, ((faction.standing + 3) / 6) * 100))
-              return (
-                <div key={faction.id} className="deck-standing">
-                  <div className="deck-standing-line">
-                    <span>{faction.name}</span>
-                    <b className={`tier-${tier.toLowerCase()}`}>
-                      {faction.standing > 0 ? '+' : ''}{faction.standing} · {tier}
-                    </b>
-                  </div>
-                  <i className="standing-track"><em className={`tier-bg-${tier.toLowerCase()}`} style={{ width: `${pct}%` }} /></i>
-                </div>
-              )
-            })}
+          <aside className="deck-leads-panel">
+            <h3 className="deck-heading">LEADS</h3>
+            <div className="deck-leads">
+              {leadEntries.length === 0 && (
+                <p className="deck-leads-empty">Nothing recorded yet. Rumors you hear, promises you make, and threads worth pulling will be kept here — the Journal holds them all.</p>
+              )}
+              {leadEntries.map(entry => (
+                <button key={entry.id} className="deck-lead" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
+                  <span className={`lead-tag cat-${entry.category}`}>{entry.category.toUpperCase()}</span>
+                  <span className="lead-title">{entry.title}</span>
+                  {entry.status !== 'open' && <span className="lead-status">{entry.status.toUpperCase()}</span>}
+                </button>
+              ))}
+            </div>
           </aside>
 
           <aside className="deck-side">

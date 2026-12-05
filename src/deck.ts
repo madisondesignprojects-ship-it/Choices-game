@@ -13,10 +13,12 @@
  * inside one expandable group, e.g. an NPC's name) can produce it.
  * Every button dispatches its command string through the normal
  * submit pipeline (resolveScenario), so validation, journal,
- * autosave, pending states, and sim-sync all behave exactly as they
- * do for typed input. The buttons are an input surface, not a second
- * engine; the typed line remains the escape hatch for anything this
- * derivation misses.
+ * autosave, pending states, and sim-sync all live in one place.
+ * The buttons are an input surface, not a second engine — and since
+ * the typed line was retired, they are the ONLY input surface: this
+ * derivation is the game's promise that everything a player needs
+ * to do can be done by tapping, which is why the coverage battery
+ * below resolves every offered command instead of sampling.
  *
  * Distance gates mirror the resolver's own: a Talk button appears
  * only inside the NPC's interaction radius (an Approach button takes
@@ -287,8 +289,8 @@ function travelEntries(s: GameState): DeckEntry[] {
 /* ------------------------------------------------------------------ */
 
 export function deriveDeckActions(world: GameState): DeckModel {
-  /* Pending states own the box, exactly as they own the next typed
-   * input: a yes/no offer is answered, a picker is picked from. */
+  /* Pending states own the box, exactly as they own the player's
+   * next act: a yes/no offer is answered, a picker is picked from. */
   if (!world.combat && world.pendingAction) {
     const pending: DeckAction[] = [
       { label: `Yes — ${world.pendingAction.label}`, command: 'yes', kind: 'confirm' },

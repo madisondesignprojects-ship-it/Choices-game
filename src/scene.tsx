@@ -1393,6 +1393,228 @@ export function ZoneBackdrop() {
 }
 
 /* =========================================================================
+ * The shack interior — a room, not a backdrop.
+ *
+ * The engine has long known the player can be INSIDE the shack (the
+ * inside_shack flag, set by the entry/exit machinery while the player
+ * stands at the shack), and the deck and HAPPENING have described the
+ * room all along — bare floorboards, leaf litter drifted against the
+ * walls, a cold hearth full of old ash — while the displays kept
+ * drawing the clearing outside. The renderer answers to the same
+ * state now: when shackInterior(w) holds, the views draw the room
+ * instead of the clearing.
+ *
+ * The room is composed once, in one function (paintShackRoom), and
+ * shared by the views: plank walls above a floorboard floor, the
+ * cold hearth, a small window, and the door standing open on the day
+ * outside — the day's phase tints both openings, so night in the
+ * room is night. The main view reframes to room scale: the room
+ * fills the frame and the player stands large on the boards — no
+ * sky, no horizon, no mountains, because there is no outside in
+ * frame. The first-person view paints the same room from inside,
+ * slid a few px by the gaze. The cinematic view keeps the player
+ * pinned and lets the room drift around them in shallow parallax —
+ * the most of an orbit a four-walled room honestly allows; nothing
+ * outside the walls is ever shown.
+ * ========================================================================= */
+
+/** Engine truth, restated for the renderer (deck.ts keeps the same
+ * test for its Leave button): the inside_shack flag is set AND the
+ * player is still standing at the shack. */
+export function shackInterior(w: GameState): boolean {
+  return (w.scene === 'clearing' || w.scene === 'road') && w.flags.includes('inside_shack') &&
+    Math.hypot(w.player.x - SHACK_POS[0], w.player.z - SHACK_POS[1]) <= 1.5
+}
+
+/** Where the wall meets the floor, as a fraction of frame height:
+ * walls above, boards below — the room's horizon, if it had one. */
+export const INTERIOR_WALL_BASE = 0.62
+/** The player's figure scale inside the room, in the atScale units
+ * the outdoor pass uses, at the main view's 480px composition. The
+ * room is a close camera: the figure stands ~115px in a 270px frame
+ * (over 40% of it), where the outdoor stage keeps him nearer a
+ * quarter — the proportions change to fit the room, per Jacob. */
+export const INTERIOR_FIGURE = 2.35
+/** Figure scale for a view `W` px wide: the room is composed at
+ * VIEW_W and scales with the frame, like the backdrop art does. */
+export const interiorFigureScale = (W: number): number => INTERIOR_FIGURE * (W / VIEW_W)
+/** The player's feet on the room's floor, in a frame `H` px tall. */
+export const interiorPlayerFoot = (H: number): number => H - 30
+/** The room's wall colour — the interior's marker paint: if this is
+ * on the canvas, the room is; the outdoor sky never uses it. */
+export const INTERIOR_WALL = '#6e5136'
+
+type ShackRoomOpts = {
+  time: number
+  phase: 'night' | 'dawn' | 'day' | 'dusk'
+  /** Parallax drift per layer (px): the cinematic view's held-breath
+   * orbit, the first-person gaze. Zero in the main view. */
+  parWall: number; parMid: number; parFloor: number
+  /** Draw the player standing in the room (the third-person views).
+   * First person IS the player, so it passes false. */
+  player: boolean
+}
+
+function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
+  const u = W / VIEW_W
+  const night = o.phase === 'night'
+  const wallBase = Math.round(H * INTERIOR_WALL_BASE)
+  /* the day outside, seen through the two openings — the ONLY
+   * outside the room ever shows, and it is light, not land */
+  const pane = night ? '#1d2c49' : o.phase === 'day' ? '#b9d6de' : '#e8a56b'
+  const doorGlow = night ? '#14213c' : o.phase === 'day' ? '#dcebc8' : '#e0aa6e'
+
+  /* -- the wall: vertical planks, a top beam, a skirting board -- */
+  ctx.save(); ctx.translate(o.parWall, 0)
+  rect(ctx, -18, 0, W + 36, wallBase, INTERIOR_WALL)
+  for (let i = 0, x = -18; x < W + 18; i++, x += 16 * u) {
+    if (i % 2 === 0) rect(ctx, x, 0, 16 * u, wallBase, 'rgba(255,235,200,0.045)')
+    rect(ctx, x, 0, 1, wallBase, 'rgba(30,20,10,0.35)')
+    rect(ctx, x + 5 * u, 14 + (i * 37) % 90, 6 * u, 1, 'rgba(30,20,10,0.18)') // grain
+    rect(ctx, x + 3 * u, wallBase - 26 - (i * 23) % 40, 7 * u, 1, 'rgba(30,20,10,0.15)')
+  }
+  rect(ctx, -18, 0, W + 36, 11, '#4c3a26') // the top beam
+  rect(ctx, -18, 11, W + 36, 2, 'rgba(20,12,6,0.5)')
+  rect(ctx, -18, wallBase - 9, W + 36, 9, '#543e28') // skirting
+  rect(ctx, -18, wallBase - 9, W + 36, 1, 'rgba(255,235,200,0.10)')
+  /* the wall falls away at the edges — a room, not a stage flat */
+  const wallShade = ctx.createLinearGradient(0, 0, W, 0)
+  wallShade.addColorStop(0, 'rgba(8,6,4,0.34)'); wallShade.addColorStop(0.18, 'rgba(8,6,4,0)')
+  wallShade.addColorStop(0.82, 'rgba(8,6,4,0)'); wallShade.addColorStop(1, 'rgba(8,6,4,0.34)')
+  ctx.fillStyle = wallShade; ctx.fillRect(-18, 0, W + 36, wallBase)
+  ctx.restore()
+
+  /* -- the floor: boards running away from the wall, seams widening
+   * as they come toward the viewer, joints staggered board to board -- */
+  ctx.save(); ctx.translate(o.parFloor, 0)
+  rect(ctx, -18, wallBase, W + 36, H - wallBase, '#77572f')
+  {
+    const seams = [0, 9, 19, 31, 45, 62, 82]
+    for (let i = 0; i < seams.length; i++) {
+      const y = wallBase + Math.round(seams[i] * (H / VIEW_H))
+      if (y > H) break
+      if (i % 2 === 1) rect(ctx, -18, y, W + 36, Math.round(10 * (H / VIEW_H)), 'rgba(255,235,200,0.04)')
+      rect(ctx, -18, y, W + 36, 1, 'rgba(24,16,8,0.45)')
+      const joint = ((i * 173) % (W + 60)) - 30
+      rect(ctx, joint, y, 1, Math.round(12 * (H / VIEW_H)), 'rgba(24,16,8,0.35)')
+    }
+    /* the floor darkens toward the wall — depth in a small room */
+    const fg = ctx.createLinearGradient(0, wallBase, 0, H)
+    fg.addColorStop(0, 'rgba(10,8,5,0.30)'); fg.addColorStop(0.5, 'rgba(10,8,5,0)')
+    ctx.fillStyle = fg; ctx.fillRect(-18, wallBase, W + 36, H - wallBase)
+  }
+  ctx.restore()
+
+  /* -- the middle layer: window, hearth, door -- */
+  ctx.save(); ctx.translate(o.parMid, 0)
+  /* window, left: framed, a muntin cross, the day (or the night) in it */
+  {
+    const wx = Math.round(W * 0.145), wy = Math.round(H * 0.17), ww = Math.round(W * 0.115), wh = Math.round(H * 0.235)
+    rect(ctx, wx - 3, wy - 3, ww + 6, wh + 6, '#38291b')
+    rect(ctx, wx, wy, ww, wh, pane)
+    if (night) {
+      drawMoon(ctx, wx + ww - 13, wy + 12, 4)
+      rect(ctx, wx + 8, wy + 8, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, wx + 16, wy + 20, 1, 1, 'rgba(230,225,200,0.6)')
+    } else if (o.phase === 'day') {
+      rect(ctx, wx + 4, wy + 4, 12, 6, 'rgba(255,250,230,0.55)') // sun glare in the top corner
+    }
+    rect(ctx, wx + Math.floor(ww / 2), wy, 2, wh, '#38291b'); rect(ctx, wx, wy + Math.floor(wh / 2), ww, 2, '#38291b')
+    rect(ctx, wx - 4, wy + wh + 3, ww + 8, 3, '#453322') // sill
+    if (!night) {
+      /* the light falls in: a shaft from the window to the boards */
+      ctx.fillStyle = o.phase === 'day' ? 'rgba(255,240,200,0.10)' : 'rgba(255,190,120,0.12)'
+      poly(ctx, [[wx + 4, wy + wh], [wx + ww, wy + wh], [wx + ww + 66 * u, wallBase + 34], [wx + 30 * u, wallBase + 30]], ctx.fillStyle as string)
+    }
+  }
+  /* the cold hearth, centre: worked stone, a dark firebox, old ash.
+   * Cold means cold — no flame, no ember; the story says the air in
+   * here hasn't moved in seasons, and the picture agrees. */
+  {
+    const hx = Math.round(W * 0.435), hw = Math.round(W * 0.175), hh = Math.round(H * 0.315), hy = wallBase - hh
+    rect(ctx, hx - 5, hy - 6, hw + 10, 6, '#4c3a26') // mantel beam
+    rect(ctx, hx - 5, hy - 6, hw + 10, 2, '#5d4830')
+    rect(ctx, hx, hy, hw, hh, '#6e675e')
+    rect(ctx, hx, hy, hw, 2, '#7d766c')
+    for (let ry = 12; ry < hh - 4; ry += 11) { // mortar courses
+      rect(ctx, hx, hy + ry, hw, 1, '#4c463f')
+      rect(ctx, hx + ((ry * 7) % hw), hy + ry, 1, 11, '#4c463f')
+    }
+    const fx = hx + Math.round(hw * 0.22), fw = Math.round(hw * 0.56), fy = wallBase - Math.round(hh * 0.52), fh = Math.round(hh * 0.52)
+    rect(ctx, fx - 2, fy - 2, fw + 4, fh + 2, '#57534b')
+    rect(ctx, fx, fy, fw, fh, '#17110c') // the firebox
+    ctx.fillStyle = '#9a958c' // the ash pile: pale, settled, undisturbed
+    ctx.beginPath(); ctx.ellipse(fx + fw / 2, wallBase - 2, fw * 0.42, 5, 0, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = '#7d766c'
+    ctx.beginPath(); ctx.ellipse(fx + fw * 0.36, wallBase - 3, fw * 0.2, 3, 0, 0, Math.PI * 2); ctx.fill()
+    rect(ctx, fx + 4, wallBase - 9, 13, 3, '#241a12'); rect(ctx, fx + fw - 15, wallBase - 8, 11, 3, '#2c2016') // charred logs
+    rect(ctx, hx - 8, wallBase - 2, 9, 2, '#7d766c'); rect(ctx, hx + hw + 1, wallBase - 2, 8, 2, '#6e675e') // hearth stones
+  }
+  /* the door, right: standing open on the day outside */
+  {
+    const dx = Math.round(W * 0.755), dy = Math.round(H * 0.155), dw = Math.round(W * 0.115), dh = wallBase + 7 - dy
+    rect(ctx, dx - 3, dy - 3, dw + 6, dh + 3, '#38291b')
+    rect(ctx, dx, dy, dw, dh, doorGlow)
+    if (night) {
+      rect(ctx, dx + 7, dy + 9, 1, 1, 'rgba(230,225,200,0.8)'); rect(ctx, dx + dw - 10, dy + 16, 1, 1, 'rgba(230,225,200,0.6)')
+      drawMoon(ctx, dx + dw - 12, dy + 11, 3.4)
+    } else {
+      /* grass at the door's foot and a tree's dark hint — the
+       * clearing reduced to what a doorway honestly frames */
+      rect(ctx, dx, dy + dh - 12, dw, 12, night ? '#14213c' : '#7cab5c')
+      rect(ctx, dx, dy + dh - 12, dw, 2, 'rgba(20,30,16,0.25)')
+      poly(ctx, [[dx + dw * 0.68, dy + dh - 12], [dx + dw * 0.8, dy + dh - 30], [dx + dw * 0.92, dy + dh - 12]], 'rgba(38,66,40,0.55)')
+    }
+    /* the door itself, swung inward against the wall */
+    poly(ctx, [[dx + dw + 3, dy + 2], [dx + dw + 26 * u, dy + 10], [dx + dw + 26 * u, dy + dh - 4], [dx + dw + 3, dy + dh]], '#453325')
+    poly(ctx, [[dx + dw + 8 * u, dy + 8], [dx + dw + 21 * u, dy + 14], [dx + dw + 21 * u, dy + dh - 10], [dx + dw + 8 * u, dy + dh - 6]], '#38291b')
+    rect(ctx, dx + dw + 10 * u, dy + dh * 0.52, 2, 2, '#8a8f96') // the ring handle, edge-on
+    if (!night) {
+      /* daylight spills across the boards from the open door */
+      ctx.fillStyle = o.phase === 'day' ? 'rgba(255,244,205,0.13)' : 'rgba(255,196,130,0.13)'
+      poly(ctx, [[dx, wallBase + 2], [dx + dw, wallBase + 2], [dx + dw - 30 * u, H - 4], [dx - 74 * u, H - 4]], ctx.fillStyle as string)
+    }
+  }
+  ctx.restore()
+
+  /* -- leaf litter on the boards, drifted against the walls and in
+   * from the door, exactly where the story says it is -- */
+  ctx.save(); ctx.translate(o.parFloor, 0)
+  {
+    const lrnd = seeded(1717)
+    for (let i = 0; i < 30; i++) {
+      const nearDoor = lrnd() > 0.45
+      const lx = nearDoor ? W * 0.68 + lrnd() * W * 0.3 : lrnd() * W
+      const ly = wallBase + 8 + lrnd() * (H - wallBase - 14)
+      const c = ['#7a5c2e', '#8a6a35', '#5d6030', '#6e5136'][i % 4]
+      rect(ctx, lx, ly, 2 + lrnd() * 3, 1 + lrnd() * 1.5, c)
+    }
+  }
+  ctx.restore()
+
+  /* -- the player, standing in the room -- */
+  if (o.player) {
+    const foot = interiorPlayerFoot(H)
+    const px = W / 2
+    const bob = Math.sin(o.time * 1.7) * 0.55 + Math.sin(o.time * 0.43) * 0.3
+    const s = STAGE_FIGURE * interiorFigureScale(W)
+    ctx.save(); ctx.translate(px, foot); ctx.scale(s, s); ctx.translate(-px, -foot)
+    drawPerson(ctx, px, foot, {
+      base: '#355c78', shadow: '#24425c', light: '#527fa6', trim: '#c9a45c', deep: '#1a3247',
+      skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#514238', head: 'hood', satchel: true,
+      bob, walk: 0, rim: night ? '#8fb4dd' : '#ffe1a0',
+    })
+    ctx.restore()
+  }
+
+  /* -- the room's own grade: dim, still air, edges falling off -- */
+  ctx.fillStyle = night ? 'rgba(6,8,18,0.30)' : 'rgba(10,10,16,0.13)'
+  ctx.fillRect(0, 0, W, H)
+  const v = ctx.createRadialGradient(W / 2, H / 2 - 8, 90, W / 2, H / 2, 290)
+  v.addColorStop(0, 'rgba(6,6,10,0)'); v.addColorStop(1, 'rgba(6,6,10,0.38)')
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
+}
+
+/* =========================================================================
  * SceneView — the stage rendering, under the main hero camera or the
  * cinematic orbit. Both variants draw the same world; the main view
  * projects it through the stage projection under the hero transform,
@@ -1420,6 +1642,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
   const flashRef = useRef<Map<string, number>>(new Map())
   const fadeRef = useRef(1)
   const sceneRef = useRef(world.scene)
+  const insideRef = useRef(false)
   const camRef = useRef({ x: world.player.x })
   const cineRef = useRef({ phase: 0, vel: 0 })
   const lastTRef = useRef(0)
@@ -1462,6 +1685,11 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
       const sceneChanged = sceneRef.current !== w.scene
       if (sceneChanged) { sceneRef.current = w.scene; fadeRef.current = 1; actorsRef.current.clear(); healthRef.current.clear(); flashRef.current.clear() }
+      /* stepping through the shack door is a scene change in every
+         way that matters to the eye, though the engine's scene id
+         stays 'clearing' — fade on the flip, like a scene change */
+      const inShack = shackInterior(w)
+      if (insideRef.current !== inShack) { insideRef.current = inShack; fadeRef.current = 1 }
       fadeRef.current = Math.max(0, fadeRef.current - 0.018 * ANIM_SPEED)
       /* the whole loop runs on animation time (see ANIM_SPEED): every
          cycle below — prowl, bob, flicker, sway, clouds, birds,
@@ -1541,6 +1769,25 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         if (variant !== 'cine') return { sx: projX(x, camX, 1), fy: footY(z), zeff: z }
         const p = cineProject(W, x, z, anchorX, playerR.x, playerR.z, cine.phase)
         return { sx: p.sx, fy: p.fy, zeff: p.zeff }
+      }
+
+      /* -- the shack interior: when the player is inside, the room is
+         the whole world in frame (see paintShackRoom). The outdoor
+         pipeline below is skipped wholesale — no sky, no ridges, no
+         clearing props, no outside actors. Mara waits outside the
+         door, and the picture says so by not showing her. The main
+         view reframes to the room; the cinematic view keeps the
+         player pinned and lets the room drift in shallow parallax
+         around them, the honest remnant of its orbit indoors. -- */
+      if (inShack) {
+        const drift = variant === 'cine' ? Math.sin(cine.phase) : 0
+        paintShackRoom(ctx, W, H, {
+          time, phase,
+          parWall: drift * 4 * (W / VIEW_W), parMid: drift * 7 * (W / VIEW_W), parFloor: drift * 11 * (W / VIEW_W),
+          player: true,
+        })
+        if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
+        return
       }
 
       /* -- backdrop -- */
@@ -2249,6 +2496,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
   const lastPosRef = useRef<{ x: number; z: number } | null>(null)
   const fadeRef = useRef(1)
   const sceneRef = useRef(world.scene)
+  const insideRef = useRef(false)
 
   useIntegerFit(wrapRef, canvasRef, W, H)
 
@@ -2269,6 +2517,10 @@ export function FirstPersonView({ world }: { world: GameState }) {
       const pal = palette(w.scene, hour)
       const interior = w.scene === 'lower-passage' || w.scene === 'deep-chamber'
       if (sceneRef.current !== w.scene) { sceneRef.current = w.scene; fadeRef.current = 1; lastPosRef.current = null }
+      /* the shack door, again: entering or leaving fades like a
+         scene change, though the engine's scene id does not move */
+      const inShack = shackInterior(w)
+      if (insideRef.current !== inShack) { insideRef.current = inShack; fadeRef.current = 1 }
       fadeRef.current = Math.max(0, fadeRef.current - 0.018 * ANIM_SPEED)
       /* animation time, like the diorama loops (see ANIM_SPEED):
          clouds, birds, the treeline eyes, the idle bob and the
@@ -2316,6 +2568,25 @@ export function FirstPersonView({ world }: { world: GameState }) {
           groundY: fpGroundY(fwd),
           scale: fpScale(fwd),
         }
+      }
+
+      /* -- the shack interior, from inside: the same room the
+         diorama paints (paintShackRoom), seen from within. The gaze
+         slides the room a few px — the walls are too close for the
+         outdoor projection to mean anything — the held weapon still
+         rides the frame, and nothing of the clearing is drawn:
+         through the door is the only outside there is, and it is
+         painted as light, not land. -- */
+      if (inShack) {
+        const look = -gaze.offset * 30
+        paintShackRoom(ctx, W, H, {
+          time, phase,
+          parWall: look * 0.7, parMid: look, parFloor: look * 1.3,
+          player: false,
+        })
+        drawViewmodel(ctx, W, H, playerWeapon(w).kind, w.player.inventory.includes('wooden shield'), (gaze.target - gaze.offset) * 30, Math.sin(time * 1.7) * 1.1)
+        if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
+        return
       }
 
       /* -- sky / wall -- */

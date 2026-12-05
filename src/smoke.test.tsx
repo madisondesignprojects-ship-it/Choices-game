@@ -65,14 +65,36 @@ const rectsOf = (canvas: HTMLCanvasElement): RectCall[] =>
 const buttonByText = (text: string) =>
   [...document.querySelectorAll('button')].find(b => (b.textContent ?? '').includes(text))
 
-const submitAction = async (text: string) => {
-  const ta = document.querySelector('textarea')!
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-  await act(async () => {
-    setter.call(ta, text)
-    ta.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-  await act(async () => { buttonByText('DO IT')!.click() })
+/** Play is buttons only — there is no text field to type into. A
+ * test acts the way a player acts: find the deck button for the
+ * act (opening a collapsed group first if the button lives inside
+ * one) and click it. Keys are the commands the retired typed line
+ * took; the map is the button each command became. */
+const DECK_LABELS: Record<string, string> = {
+  'travel to the quarry': 'Travel to the Old Quarry',
+  'attack the dog': 'Attack the Feral Dog',
+  'observe': 'Observe',
+}
+/** A deck button's label lives in its .deck-label span — the
+ * button also carries a number span and an icon span, so the full
+ * textContent is "7▸Travel", never just "Travel". */
+const deckLabelOf = (el: HTMLElement): string =>
+  el.querySelector('.deck-label')?.textContent?.trim() ?? ''
+
+const submitAction = async (command: string) => {
+  const label = DECK_LABELS[command] ?? command
+  const find = () => [...document.querySelectorAll<HTMLElement>('.deck-action')]
+    .find(el => deckLabelOf(el) === label)
+  let el = find()
+  if (!el) {
+    for (const head of [...document.querySelectorAll<HTMLElement>('.deck-group-head')]) {
+      await act(async () => { head.click() })
+      el = find()
+      if (el) break
+    }
+  }
+  expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
+  await act(async () => { el!.click() })
 }
 
 describe('cinematic camera math', () => {
@@ -574,9 +596,11 @@ describe('mobile interaction layer (iPhone fix round)', () => {
     return Number(m![1])
   }
 
-  it('no text field is under 16px, so iOS Safari never auto-zooms on focus', () => {
-    expect(fontSizeOf('.input-row textarea')).toBeGreaterThanOrEqual(16)
-    expect(fontSizeOf('.create-card input, .create-card select')).toBeGreaterThanOrEqual(16)
+  it('the create-screen selects are at least 16px, so iOS Safari never auto-zooms on focus', () => {
+    /* The game has no text fields at all any more — the name is
+       picked from buttons — so the selects are the only form
+       controls left that could trigger the zoom. */
+    expect(fontSizeOf('.create-card select')).toBeGreaterThanOrEqual(16)
   })
 
   it('taps are manipulation-only (no double-tap zoom delay) and the page cannot rubber-band away', () => {
@@ -593,19 +617,21 @@ describe('mobile interaction layer (iPhone fix round)', () => {
     expect(ruleBody('.character-ground')).toContain('pointer-events: none')
   })
 
-  it('the shells size from the visual viewport, and the keyboard hides the sim zone, not the input', () => {
+  it('the shells size from the visual viewport, and no keyboard mode remains', () => {
     expect(ruleBody('.game-shell')).toContain('var(--app-height')
     expect(ruleBody('.title-shell')).toContain('var(--app-height')
-    expect(css).toContain('html.kb-open .sim-zone')
+    /* the kb-open rules existed only to serve the typed line; the
+       line is gone, and so are they */
+    expect(css).not.toContain('kb-open')
   })
 
   it('coarse pointers get full 44px hit areas on the essential controls', () => {
     const at = css.indexOf('@media (any-pointer: coarse)')
     expect(at).toBeGreaterThanOrEqual(0)
     const block = css.slice(at)
-    expect(block).toContain('min-height: 44px') // strip / title / submit buttons
+    expect(block).toContain('min-height: 44px') // title / deck / rail buttons
     expect(block).toContain('min-width: 44px') // overlay close button
-    expect(block).toMatch(/\.input-row textarea\s*\{\s*font-size: 16px/)
+    expect(block).toMatch(/\.create-card select\s*\{\s*font-size: 16px/)
   })
 
   it('iPads get the desktop layout, not a third composition (Jacob’s refinement)', () => {
@@ -617,7 +643,7 @@ describe('mobile interaction layer (iPhone fix round)', () => {
     /* The command deck spans the full available width at any size —
        Jacob asked for the bottom band to stretch out edge to edge,
        so there is no readable-measure cap on it. (Matched at line
-       start: the kb-open override shares the name.) */
+       start: media-query overrides share the selector name.) */
     const panelAt = css.search(/(^|\n)\.deck \{/)
     expect(panelAt).toBeGreaterThanOrEqual(0)
     expect(css.slice(panelAt, panelAt + 700)).toContain('width: calc(100% - 28px)')
@@ -789,7 +815,7 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
-    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 54%') // its reserved share of the shell (was 52%, 64%, 60% — trimmed again so the textbox can stretch)
+    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 50%') // its reserved share of the shell (was 52%, 64%, 60%, 54% — trimmed again so the deck panels stand taller)
     expect(css).toContain('.sim-zone { flex-basis: 42%') // short-landscape (phone) share — the deck takes ~58% there so its six panels fit (was 46%, 56%, 52%, 48%)
     expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
@@ -820,16 +846,16 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     expect(anchoredBody('.sim-zone')).toContain('background: #07080d')
   })
 
-  it('the deck fills the dashboard band; its lists scroll inside and the input stays pinned', () => {
+  it('the deck fills the dashboard band; its lists scroll inside their panels', () => {
     const deck = anchoredBody('.deck')
     expect(deck).toContain('flex: 1 1 auto')
     expect(deck).toContain('min-height: 0')
-    expect(deck).toContain('display: grid') // six panels, one grid — narration and options are separate cells
+    expect(deck).toContain('display: grid') // rail + panels, one grid — narration and options are separate cells
     expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-list')).toContain('min-height: 0')
     expect(anchoredBody('.deck-happening-body')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
-    expect(anchoredBody('.input-row')).toContain('flex: 0 0 auto')
+    expect(anchoredBody('.deck-leads')).toContain('overflow-y: auto')
     expect(ruleBody('.dash-zone')).toContain('min-height: 0')
   })
 })
@@ -854,13 +880,13 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
   it('wood, leather and parchment — chunky squared boxes, no CMD anywhere', () => {
     expect(css).not.toContain('--cmd:')
     expect(css).not.toContain('var(--cmd)')
-    const boxes = ruleBody('.deck-you, .deck-happening, .deck-actions, .deck-standings-panel, .deck-mapbox, .deck-logbox')
+    const boxes = ruleBody('.deck-you, .deck-happening, .deck-actions, .deck-leads-panel, .deck-mapbox, .deck-logbox')
     expect(boxes).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
     expect(boxes).toContain('border: 2px solid #4c3a22')
     expect(boxes).toContain('border-radius: 3px')
     expect(boxes).not.toContain('backdrop-filter')
-    expect(ruleBody('.input-row textarea')).toContain('background: #171208')
-    expect(ruleBody('.input-row textarea')).toContain('caret-color: #e8b34b')
+    expect(ruleBody('.rail-btn')).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
+    expect(ruleBody('.deck-lead {')).toContain('linear-gradient(180deg, #33281a, #261c11)')
   })
 
   it('heraldic headings in lantern amber, the HP bar in deep red', () => {
@@ -871,8 +897,9 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
     expect(ruleBody('.log-stamp')).toContain('color: #d9a441')
   })
 
-  it('the input line carries no CMD caret any more', () => {
-    expect(css).not.toContain('.input-row::before')
+  it('no trace of the retired typed line remains', () => {
+    expect(css).not.toContain('.input-row')
+    expect(css).not.toContain('.top-strip')
   })
 })
 
@@ -904,29 +931,39 @@ describe('dashboard smoke pass', () => {
     expect(bdRects.length).toBeGreaterThan(0)
     expect(bdRects.every(r => r.style === GAME_BG)).toBe(true) // one flat game-background fill — no scene colours on the border
     expect(bdRects.some(r => r.x === 0 && r.y === 0 && r.w === backdrop!.width && r.h === backdrop!.height)).toBe(true)
-    /* the bottom band is the command deck: SIX panels — a YOU card
-       with the player's own name on it, a HAPPENING panel carrying
-       the narration, an OPTIONS panel whose buttons and pinned
-       input row live together (the narration does NOT — that
-       separation is the fix for the buried-buttons failure), a
-       STANDINGS panel, and a map over an event log. The deck never
-       asks "what do you do?" — HAPPENING dictates, OPTIONS offers. */
+    /* the bottom band is the command deck: a utility rail (Journal /
+       Pack / Save / Menu — the old top strip's buttons, relocated)
+       and SIX panels — a YOU card with the player's own name on it,
+       a HAPPENING panel carrying the narration, an OPTIONS panel of
+       buttons and only buttons (the narration does NOT live there —
+       that separation is the fix for the buried-buttons failure),
+       a LEADS panel (the journal's live threads; the factions moved
+       into the YOU card as compact rows), and a map over an event
+       log. The deck never asks "what do you do?" — HAPPENING
+       dictates, OPTIONS offers. There is no top strip and no text
+       input anywhere. */
     const deck = document.querySelector('.deck')
     expect(deck).not.toBeNull()
     expect(deck!.querySelector('.deck-you .deck-name')?.textContent).toContain('Wanderer')
     expect(deck!.querySelector('.deck-happening .deck-scene')).not.toBeNull()
     expect(deck!.querySelector('.deck-actions .deck-scene')).toBeNull()
-    expect(deck!.querySelector('.deck-actions .input-row')).not.toBeNull()
-    expect(deck!.querySelector('.deck-standings-panel')).not.toBeNull()
-    expect(deck!.querySelectorAll('.deck-standings-panel .deck-standing').length).toBe(3)
+    expect(deck!.querySelector('.deck-actions textarea')).toBeNull()
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(document.querySelector('.top-strip')).toBeNull()
+    expect(deck!.querySelectorAll('.deck-rail .rail-btn').length).toBe(4)
+    expect(deck!.querySelector('.deck-leads-panel')).not.toBeNull()
+    /* a fresh world has earned no threads yet — the panel says so
+       instead of inventing some */
+    expect(deck!.querySelector('.deck-leads-empty')).not.toBeNull()
+    expect(deck!.querySelectorAll('.deck-you .deck-faction').length).toBe(3)
     expect(deck!.querySelector('.deck-map')).not.toBeNull()
     expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
     expect(deck!.textContent).not.toContain('WHAT DO YOU DO?')
     expect(deck!.querySelector('.deck-happening .deck-heading')?.textContent).toContain('HAPPENING')
 
-    /* deck buttons are real input: Investigate opens the engine's own
-       picker as buttons, and picking a target runs the command
-       through the same pipeline the typed line uses. */
+    /* deck buttons are the only input there is: Investigate opens
+       the engine's own picker as buttons, and picking a target runs
+       the command through the submit pipeline. */
     await act(async () => { buttonByText('Investigate')!.click() })
     const dragPick = buttonByText('the drag marks')
     expect(dragPick).not.toBeUndefined()
@@ -935,6 +972,11 @@ describe('dashboard smoke pass', () => {
     /* …and an investigated thing leaves the picker for good. */
     await act(async () => { buttonByText('Investigate')!.click() })
     expect(buttonByText('the drag marks')).toBeUndefined()
+    /* the picker is a real choice, not a trap: Not Now lets the
+       eyes move on and the ordinary deck returns (buttons-only
+       players escape pending states by button, as here) */
+    await act(async () => { buttonByText('Not Now')!.click() })
+    expect(document.body.textContent).toContain('let your eyes move on')
 
     /* cinematic: player tunic rects centred on the follow point (132) */
     const tunicCentres = () =>
@@ -988,9 +1030,10 @@ describe('deck layout: the options are on the surface, not buried', () => {
    * desktop/iPad. He saw a textbox asking "what do you do?" and no
    * options at all. These tests pin the restructure two ways: the
    * mounted DOM (narration lives in HAPPENING, OPTIONS holds buttons
-   * and only buttons above its slim input) and the vertical budget
-   * computed from style.css's own numbers at the three sizes that
-   * matter — desktop, iPad landscape, phone landscape. */
+   * and only buttons — the typed line is retired entirely) and the
+   * vertical budget computed from style.css's own numbers at the
+   * three sizes that matter — desktop, iPad landscape, phone
+   * landscape. */
   const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
   const num = (pattern: RegExp, label: string): number => {
     const m = pattern.exec(css)
@@ -1016,12 +1059,15 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(buttons.length).toBeGreaterThanOrEqual(8)
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
     expect(options.querySelector('.deck-scene')).toBeNull()
-    expect(options.querySelector('textarea')?.getAttribute('placeholder')).toBe('Do something else…')
+    /* buttons only: no text field in OPTIONS, or anywhere else */
+    expect(options.querySelector('textarea')).toBeNull()
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(document.querySelector('input[type="text"]')).toBeNull()
     const happening = document.querySelector('.deck-happening')!
     expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
     expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
-    /* all six panels, present and headed */
-    for (const sel of ['.deck-you', '.deck-happening', '.deck-actions', '.deck-standings-panel', '.deck-mapbox', '.deck-logbox']) {
+    /* the rail and all six panels, present and headed */
+    for (const sel of ['.deck-rail', '.deck-you', '.deck-happening', '.deck-actions', '.deck-leads-panel', '.deck-mapbox', '.deck-logbox']) {
       expect(document.querySelector(sel), sel).not.toBeNull()
     }
 
@@ -1031,33 +1077,124 @@ describe('deck layout: the options are on the surface, not buried', () => {
 
   it('the vertical budget leaves real room for buttons at desktop, iPad and phone sizes', () => {
     /* The budget, from the stylesheet's own numbers. The deck's
-       height is what's left of the shell after the sim zone and the
-       top strip; the OPTIONS list gets the deck's height minus the
-       panel's FIXED chrome (padding + heading + the slim input row).
-       Narration no longer appears in this arithmetic at all — that
-       is the whole point of the restructure. Chrome/strip/margin
-       constants below are the rendered heights of those fixed rows
-       under the same rules (border-box, the declared paddings and
-       font sizes), spelled out so a future style tweak that eats
-       the list again fails here first. */
-    const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 54
+       height is what's left of the shell after the sim zone — the
+       top strip is gone entirely, its height given to the panels —
+       and the OPTIONS list gets the deck's height minus the panel's
+       FIXED chrome (padding + heading; the retired input row no
+       longer appears in this arithmetic at all, and neither does
+       narration — that is the whole point of the restructure).
+       Chrome/margin constants below are the rendered heights of
+       those fixed rows under the same rules (border-box, the
+       declared paddings and font sizes), spelled out so a future
+       style tweak that eats the list again fails here first. */
+    const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
     const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
     const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
-    const budget = (shellH: number, simPct: number, strip: number, deckMargins: number, chrome: number, pitch: number) => {
-      const deckH = shellH * (1 - simPct / 100) - strip - deckMargins
+    const budget = (shellH: number, simPct: number, deckMargins: number, chrome: number, pitch: number) => {
+      const deckH = shellH * (1 - simPct / 100) - deckMargins
       const listH = deckH - chrome
       return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
     }
-    /* desktop 1440×900: strip ≈45, deck margins 24, OPTIONS chrome
-       ≈94 (padding 18 + heading 30 + input 46), button pitch ≈42
-       (36px button + 6px gap) */
-    expect(budget(900, simDesktop, 45, 24, 94, 42)).toBeGreaterThanOrEqual(5)
+    /* desktop 1440×900: sim 50%, deck margins 24, OPTIONS chrome
+       ≈48 (padding 18 + heading 30), button pitch ≈42 (36px button
+       + 6px gap) → ≈9 buttons visible */
+    expect(budget(900, simDesktop, 24, 48, 42)).toBeGreaterThanOrEqual(5)
     /* iPad landscape 1180×820: same chrome, but the touch floor
-       makes the pitch ≈50 (44px button + 6px gap) */
-    expect(budget(820, simDesktop, 45, 24, 94, 50)).toBeGreaterThanOrEqual(4)
-    /* phone landscape 844×390: sim 42%, strip ≈20, deck margins 10,
-       chrome ≈70 (padding 12 + heading 22 + input 36), pitch ≈39
-       (34px button + 5px gap) */
-    expect(budget(390, simShort, 20, 10, 70, shortButton + 5)).toBeGreaterThanOrEqual(3)
+       makes the pitch ≈50 (44px button + 6px gap) → ≈6 visible */
+    expect(budget(820, simDesktop, 24, 48, 50)).toBeGreaterThanOrEqual(4)
+    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈36
+       (padding 12 + heading 24), pitch ≈39 (34px button + 5px gap)
+       → ≈4 visible */
+    expect(budget(390, simShort, 10, 36, shortButton + 5)).toBeGreaterThanOrEqual(3)
   })
+})
+
+describe('buttons only: creation, leads, and the rail (typing retired)', () => {
+  /* Jacob: "Get rid of the typing completely." These tests pin the
+   * consequences: no text field exists on any screen, the name is
+   * picked from buttons, the journal's threads surface in the LEADS
+   * panel the moment they are earned, and the strip's buttons live
+   * on the deck rail. */
+  const mount = async () => {
+    localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<App />) })
+    return { host, root }
+  }
+  const unmount = async (root: ReturnType<typeof createRoot>, host: HTMLElement) => {
+    await act(async () => { root.unmount() })
+    host.remove()
+  }
+  /* host-scoped versions of the shared helpers, so these tests
+     only ever see their own app */
+  const btn = (host: HTMLElement, text: string) =>
+    [...host.querySelectorAll('button')].find(b => (b.textContent ?? '').includes(text))
+  const clickDeck = async (host: HTMLElement, label: string) => {
+    const find = () => [...host.querySelectorAll<HTMLElement>('.deck-action')]
+      .find(el => deckLabelOf(el) === label)
+    let el = find()
+    if (!el) {
+      for (const head of [...host.querySelectorAll<HTMLElement>('.deck-group-head')]) {
+        await act(async () => { head.click() })
+        el = find()
+        if (el) break
+      }
+    }
+    expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
+    await act(async () => { el!.click() })
+  }
+
+  it('no screen has a text field, and the name is chosen by tapping', async () => {
+    const { host, root } = await mount()
+    /* title */
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(host.querySelector('input[type="text"]')).toBeNull()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    /* create: the name is a row of buttons, not a field */
+    expect(host.querySelector('.create-card input[type="text"]')).toBeNull()
+    expect(host.querySelector('.create-card textarea')).toBeNull()
+    const nameButtons = [...host.querySelectorAll('.name-picker button')]
+    expect(nameButtons.length).toBeGreaterThanOrEqual(6)
+    await act(async () => { btn(host, 'Maren')!.click() })
+    expect(host.querySelector('.name-picker button.selected')?.textContent).toBe('Maren')
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* game: still no text field, and the chosen name is on the YOU card */
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(host.querySelector('input[type="text"]')).toBeNull()
+    expect(host.querySelector('.deck-you .deck-name')?.textContent).toContain('Maren')
+    await unmount(root, host)
+  }, 30000)
+
+  it('a lead earned in play appears in the LEADS panel, and tapping it opens the Journal', async () => {
+    const { host, root } = await mount()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* Mara knows where her brother went. Walk to her and ask. */
+    await clickDeck(host, 'Approach Mara Venn')
+    await clickDeck(host, 'Ask About Her Brother')
+    const leads = [...host.querySelectorAll('.deck-leads-panel .deck-lead')]
+    expect(leads.length).toBeGreaterThanOrEqual(1)
+    expect(leads[0].textContent).toContain('LEAD')
+    expect(leads[0].textContent).toContain('TOMAS VENN')
+    expect(host.querySelector('.deck-leads-empty')).toBeNull()
+    await act(async () => { (leads[0] as HTMLButtonElement).click() })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(host.textContent).toContain('TOMAS VENN')
+    await unmount(root, host)
+  }, 30000)
+
+  it('the rail carries Journal, Pack, Save and Menu — one tap each', async () => {
+    const { host, root } = await mount()
+    await act(async () => { btn(host, 'NEW GAME')!.click() })
+    await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    const railLabels = [...host.querySelectorAll('.deck-rail .rail-btn .rail-label')].map(el => el.textContent)
+    expect(railLabels).toEqual(['JOURNAL', 'PACK', 'SAVE', 'MENU'])
+    const packBtn = [...host.querySelectorAll<HTMLElement>('.deck-rail .rail-btn')]
+      .find(b => b.textContent?.includes('PACK'))!
+    await act(async () => { packBtn.click() })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    await unmount(root, host)
+  }, 30000)
 })
