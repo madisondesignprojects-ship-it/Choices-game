@@ -397,6 +397,169 @@ const normalizeCommonCommandPhrases = (value: string): string => {
  return text
 }
 
+/* ------------------------------------------------------------------ */
+/* Entry and exit movement: stepping INTO and OUT OF the game's       */
+/* interiors — the shack (a prop you can step inside, in the          */
+/* clearing/track space), the lower passage (through the winch        */
+/* opening in the quarry), and the deep chamber (through the stone    */
+/* door). Natural phrasings ("go in the shack", "head into the         */
+/* shack", "go down", "leave", "go back") are claimed here, before     */
+/* the generic handlers — several used to be actively misrouted:      */
+/* "head into the shack" and "walk into the shack" matched the road-  */
+/* travel catch-all on /head|walk/ and teleported the player to the   */
+/* track, and "leave" from underground teleported there too. Entry    */
+/* still validates like everything else: a sealed passage, a shut     */
+/* door, or a structure in another scene answers honestly and         */
+/* specifically, never with a generic don't-understand. "Go to the    */
+/* shack" is untouched — that is approach, not entry.                 */
+/* ------------------------------------------------------------------ */
+const SHACK_POS = { x: -4.1, z: -1.8 }
+const SHACK_DOORSTEP = { x: -2.9, z: -1.8 }
+const ENTRY_MOVE = /\b(?:enter|entering|go|going|goes|walk|walking|head|heading|step|stepping|get|getting|come|coming)\s+(?:in|into|inside)\b/
+const ENTER_WORD = /\b(?:enter|entering)\b/
+const THROUGH_MOVE = /\b(?:go|going|walk|walking|step|stepping|head|heading|come|coming|pass|passing|move|moving)\s+through\b/
+const DESCEND_MOVE = /\bdescend(?:s|ing)?\b|\b(?:climb|go|going|head|heading|step|stepping|walk|walking)\s+down\b|\b(?:go|going|head|heading)\s+below\b/
+const WHOLE_INSIDE = /^(?:i\s+)?(?:go\s+)?inside[.!?]*$/
+const EXIT_MOVE = /\b(?:go|going|walk|walking|head|heading|step|stepping|get|getting|come|coming)\s+(?:out|outside)\b|\bback\s+outside\b/
+const EXIT_WORD = /\bexit(?:s|ed|ing)?\b/
+const BACK_MOVE = /\b(?:go|going|head|heading|walk|walking|come|coming|climb|climbing|get|getting)\s+back\b/
+const UP_MOVE = /\b(?:go|going|climb|climbing|head|heading)\s+up\b|\bascend(?:s|ing)?\b/
+const LEAVE_BARE = /^(?:i\s+)?leave[.!?]*$/
+const LEAVE_TARGET = /\bleave\s+(?:the\s+|this\s+)?(?:shack|house|chamber|passage|room|place)\b/
+const WHOLE_OUTSIDE = /^(?:i\s+)?(?:go\s+)?outside[.!?]*$/
+const SHACK_T = /\b(?:shack|house)\b/
+const CHAMBER_T = /\bchamber\b/
+const DOOR_T = /\b(?:door|doorway|gate)\b/
+const RUNE_DOOR_T = /\b(?:stone|sealed|rune)\b/
+const PASSAGE_T = /\bpassage\b/
+const OPENING_T = /\b(?:opening|gap)\b/
+/** The full exit family, claimed only where the player is actually
+ * inside something (the shack, the passage, the chamber): there,
+ * "out / back / up / leave" has a concrete referent. In open scenes
+ * the depart idioms ("leave", "head out") keep their existing
+ * road-travel meaning and are NOT claimed. */
+const exitishFull = (t: string): boolean =>
+  EXIT_MOVE.test(t) || EXIT_WORD.test(t) || BACK_MOVE.test(t) || UP_MOVE.test(t) ||
+  LEAVE_BARE.test(t) || LEAVE_TARGET.test(t) || WHOLE_OUTSIDE.test(t)
+/** True when an entry phrasing names no target at all ("go in",
+ * "enter it", "go inside"): once the entry verb and filler words are
+ * stripped, nothing is left. A bare entry means the one enterable
+ * the current scene offers — never a guess among several. */
+const bareAfterEntryVerb = (t: string): boolean => {
+  const stripped = t
+    .replace(ENTRY_MOVE, ' ')
+    .replace(ENTER_WORD, ' ')
+    .replace(THROUGH_MOVE, ' ')
+    .replace(/\b(?:the|a|an|to|it|in|into|inside|through|i)\b/g, ' ')
+    .replace(/[^a-z ]/g, ' ')
+    .trim()
+  return stripped.length === 0
+}
+/** Things with no inside to enter, and the scenes they stand in.
+ * Claimed only after the real enterables, so "go in the pit" gets a
+ * specific honest answer instead of a generic don't-understand. */
+const NO_INSIDE: Array<{ pattern: RegExp; scenes: string[]; text: string }> = [
+  { pattern: /trees?|pines?|forest/, scenes: ['clearing', 'road', 'quarry'], text: "There's no inside to a pine — it's solid wood all the way through. You could climb it, but you can't go in it." },
+  { pattern: /bush|bramble/, scenes: ['clearing', 'road'], text: "Old Bramble has no inside to go into. It's a bush — a talkative one, but a bush." },
+  { pattern: /\bpit\b/, scenes: ['quarry'], text: "The pit is open ground under open sky — you can scramble down to its floor, but there's no inside to enter." },
+  { pattern: /lantern|glow/, scenes: ['clearing', 'road'], text: "The lantern glow isn't a place you can go inside — it's lamplight on the track, where Mara keeps her watch." },
+  { pattern: /winch/, scenes: ['quarry'], text: "The winch is a mechanism, not a room — there's no inside to it. You could inspect it, or try turning it." },
+  { pattern: /altar/, scenes: ['deep-chamber'], text: "The altar is a block of worked stone. There's no inside to it." },
+  { pattern: /pillars?/, scenes: ['quarry'], text: "The broken pillars are solid stone — no inside to them." },
+  { pattern: /\bgrass\b/, scenes: ['clearing', 'road'], text: "Grass has no inside. It would barely hide you, let alone hold you." },
+  { pattern: /scarf|blue cloth/, scenes: ['quarry'], text: "The scarf is a scrap of cloth — there's no going inside it." },
+]
+const resolveEntryExit = (s: GameState, t: string): Resolution | null => {
+  const entryVerb = ENTRY_MOVE.test(t) || ENTER_WORD.test(t) || WHOLE_INSIDE.test(t)
+  const throughVerb = THROUGH_MOVE.test(t) || /\bgo\s+beyond\b/.test(t)
+  const descendVerb = DESCEND_MOVE.test(t)
+  /* "Inside" the shack means the flag is set AND the player is still
+   * at the shack: walking away or travelling off quietly ends it, so
+   * a stale flag can never strand the state somewhere else. */
+  const insideShack = (s.scene === 'clearing' || s.scene === 'road') && s.flags.includes('inside_shack') &&
+    Math.hypot(s.player.x - SHACK_POS.x, s.player.z - SHACK_POS.z) <= 1.5
+  const descendIntoPassage = (): Resolution => {
+    s.player.location = "The Lower Passage"; s.scene = "lower-passage"; s.player.x = 0; s.player.z = 3
+    add(s, "entered_lower_passage"); recordWorldEvent(s, "You descended into the lower passage beneath the quarry.")
+    return { accepted: true, message: "You step through the gap and descend a narrow stair cut into the rock. The sounds of the quarry fade behind you. Blue veins of crystal pulse in the walls, and fresh footprints continue deeper into the dark.", prompt: "The passage bends ahead. Something has been scratched into the stone beside the footprints. What do you inspect?", state: s }
+  }
+  const enterChamber = (): Resolution => {
+    s.scene = "deep-chamber"; s.player.location = "The Deep Chamber"; s.player.x = 0; s.player.z = 3
+    add(s, "entered_deep_chamber"); recordWorldEvent(s, "You entered the chamber beyond the sealed stone door.")
+    return { accepted: true, message: "You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by blue crystal veins. The air hums with the same low note as the lights above.", prompt: "Something has been left on the altar. What do you inspect?", state: s }
+  }
+  const chamberEntry = (): Resolution => {
+    if (s.flags.includes("stone_door_open")) return enterChamber()
+    if (DOOR_T.test(t) && !CHAMBER_T.test(t)) return { accepted: true, message: "The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of blue glass.", prompt: "The socket looks deliberate. What do you try?", state: s }
+    return reject(s, "The sealed stone door blocks the way into the chamber. Runes are worn across its face, and the shallow socket at its center is shaped like a piece of blue glass — the door will not open without it, or something like it.")
+  }
+  const exitToPassage = (): Resolution => {
+    s.scene = "lower-passage"; s.player.location = "The Lower Passage"; s.player.x = 0; s.player.z = -9
+    return { accepted: true, message: "You step back through the stone doorway into the lower passage. The chamber's blue light dims behind you as the passage's crystal veins take over.", prompt: "What do you do?", state: s }
+  }
+  const exitToQuarry = (): Resolution => {
+    s.scene = "quarry"; s.player.location = "The Old Quarry"; s.player.x = 0; s.player.z = 3
+    recordWorldEvent(s, "You climbed back up to the quarry.")
+    return { accepted: true, message: "You climb the narrow stair back up through the gap and emerge into the quarry, blinking as the open sky and drifting lights open out above you.", prompt: "What do you do?", state: s }
+  }
+  const enterShack = (): Resolution => {
+    if (insideShack) return { accepted: true, message: "You're already inside the shack — bare boards, a cold hearth, and stale air. There's nothing in here you haven't seen.", prompt: "You're inside the shack. What do you do?", state: s }
+    const walked = Math.hypot(s.player.x - SHACK_POS.x, s.player.z - SHACK_POS.z) > 1.0
+    s.player.x = SHACK_POS.x; s.player.z = SHACK_POS.z; add(s, "inside_shack")
+    return { accepted: true, message: `${walked ? "You make your way over to the shack and duck through its crooked door. " : "You duck through the shack's crooked door and step inside. "}Bare floorboards, leaf litter drifted against the walls, a cold hearth full of old ash, and stale air that hasn't moved in seasons. Nothing is stored here, and nothing is hiding.`, prompt: "You're inside the shack. What do you do?", state: s }
+  }
+  const exitShack = (): Resolution => {
+    s.flags = s.flags.filter(flag => flag !== 'inside_shack')
+    s.player.x = SHACK_DOORSTEP.x; s.player.z = SHACK_DOORSTEP.z
+    return { accepted: true, message: "You step back out through the shack's crooked door into the open air.", prompt: "What do you do?", state: s }
+  }
+
+  if (s.scene === 'deep-chamber') {
+    if (exitishFull(t) || throughVerb || (entryVerb && PASSAGE_T.test(t))) return exitToPassage()
+    if (entryVerb && CHAMBER_T.test(t)) return { accepted: true, message: "You're already in the deep chamber — the altar, the crystal veins, and the silence are all around you.", prompt: "What do you do?", state: s }
+    if (entryVerb && bareAfterEntryVerb(t)) return reject(s, "There's nothing further in. The chamber is the bottom of this place — the only way onward is back through the stone door.")
+  } else if (s.scene === 'lower-passage') {
+    if ((entryVerb || throughVerb || descendVerb) && (CHAMBER_T.test(t) || DOOR_T.test(t))) return chamberEntry()
+    if (exitishFull(t) && !CHAMBER_T.test(t) && !DOOR_T.test(t)) return exitToQuarry()
+    if (entryVerb && PASSAGE_T.test(t)) return { accepted: true, message: "You're already in the lower passage — crystal veins, dust, and the dark ahead of you.", prompt: "What do you do?", state: s }
+    if (descendVerb) return chamberEntry()
+    if (entryVerb && bareAfterEntryVerb(t)) return chamberEntry()
+  } else if (s.scene === 'quarry') {
+    if (entryVerb && SHACK_T.test(t)) return reject(s, "The shack is not here. It stands back in the clearing, its crooked door hanging beside the old road.")
+    if (entryVerb && CHAMBER_T.test(t)) return reject(s, "The deep chamber lies beyond the sealed stone door at the far end of the lower passage, beneath the quarry. Reach the lower passage first.")
+    if (entryVerb && DOOR_T.test(t)) return reject(s, "The sealed stone door is not here — it stands at the far end of the lower passage, beneath the quarry.")
+    if (((entryVerb || descendVerb) && (PASSAGE_T.test(t) || OPENING_T.test(t) || descendVerb || bareAfterEntryVerb(t))) && !/\b(?:road|track)\b/.test(t)) {
+      if (s.flags.includes("winch_repaired")) return descendIntoPassage()
+      const knowsWinch = ["derren_tomas_clue", "derren_helped", "derren_winch_hint", "mara_lower_passage_lead"].some(flag => s.flags.includes(flag))
+      return reject(s, `The way down is sealed. A fallen stone slab blocks the opening to the lower passage, and it won't shift by hand — something heavy put it there, and something mechanical will have to move it back.${knowsWinch ? " The old winch by the north wall is what moves it." : ""}`)
+    }
+    if ((EXIT_WORD.test(t) || /\b(?:go|step|come|get)\s+(?:out|outside)\b/.test(t)) && !SHACK_T.test(t)) return reject(s, "You're not inside anything — the quarry is open ground under open sky. There's nothing here to exit.")
+  } else {
+    /* clearing or road: one continuous space, and the shack stands in it. */
+    if (entryVerb && PASSAGE_T.test(t)) return reject(s, "The lower passage lies beneath the Old Quarry, sealed under a fallen slab. Reach the quarry first (try \"travel to the quarry\") — the way down starts there.")
+    if (entryVerb && CHAMBER_T.test(t)) return reject(s, "The deep chamber lies beyond the sealed stone door at the far end of the lower passage, beneath the quarry. Reach the lower passage first.")
+    if (insideShack && exitishFull(t)) return exitShack()
+    /* The shack, its (unmodified) door, or a bare "go in / go
+     * inside" — the shack is the only inside around here. Entry
+     * phrasings naming something else fall to the tail below. */
+    if (entryVerb && (SHACK_T.test(t) || (DOOR_T.test(t) && !RUNE_DOOR_T.test(t)) || bareAfterEntryVerb(t))) return enterShack()
+    if (!insideShack && (EXIT_WORD.test(t) || EXIT_MOVE.test(t)) && (SHACK_T.test(t) || (DOOR_T.test(t) && !RUNE_DOOR_T.test(t)))) return reject(s, "You're not inside the shack — you're standing outside it, in the open air. There's nothing to exit.")
+    if (!insideShack && (EXIT_WORD.test(t) || /\b(?:go|step|come|get)\s+(?:out|outside)\b/.test(t) || WHOLE_OUTSIDE.test(t))) return reject(s, s.scene === 'road' ? "You're out on the open track. There's nothing here to exit." : "You're already outside — open air, grass, and the old road. There's nothing here to exit.")
+  }
+  /* Tail: entry verbs aimed at things that are somewhere else, or
+   * that have no inside at all — specific honest answers, reusing the
+   * scenery index's own "not here" texts. */
+  if (entryVerb || throughVerb) {
+    for (const entry of SCENERY_INDEX) {
+      if (entry.pattern.test(t) && !entry.scenes.includes(s.scene)) return reject(s, entry.absent)
+    }
+    for (const entry of NO_INSIDE) {
+      if (entry.pattern.test(t) && entry.scenes.includes(s.scene)) return reject(s, entry.text)
+    }
+  }
+  return null
+}
+
 function resolveScenarioCore(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(normalizeCommonCommandPhrases(input.toLowerCase()));
  if(!input)return reject(s,"Write what your character attempts before submitting.");
@@ -419,6 +582,11 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   return reject(s,`${intentNpc.name} is dead. The dead can't answer, trade, or fight — that ended when they fell.`);
  }
  if(s.combat)return resolveCombatTurn(s,t);
+ /* Entry/exit movement is claimed here — before the gibberish gate
+  * ("exit", "chamber", "get" are not in its vocabulary) and before
+  * the travel catch-all that used to misroute "head into the shack"
+  * and underground "leave" to the road. */
+ const entryExit=resolveEntryExit(s,t);if(entryExit)return entryExit;
  if(intent.action==="unknown"){
   const vocab=gibberishVocab(s)
   const unknownToken=t.split(/[^a-z0-9]+/).filter(token=>token.length>=3).find(token=>!vocab.has(token))
