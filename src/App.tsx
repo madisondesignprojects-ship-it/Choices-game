@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
-import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
+import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { playVoice, setVoiceEnabled, setVoiceVolume, stopVoice } from './voice'
+import { setVoiceEnabled, startVoiceLine } from './voice'
+import { TextReveal, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -28,19 +29,74 @@ const KIND_MARKS: Record<DeckAction['kind'], string> = {
   investigate: '◎', creature: '⚔', combat: '⚔', take: '✥', item: '◆', rest: '☾', misc: '·', use: '✦',
 }
 
-/** Display positions for the deck's parchment map (viewBox 220×160).
- * deck.ts still owns the honest data — which places are known,
- * visited, current, and which travel command a click dispatches —
- * but the drawing is a picture, not a node diagram: a meadow in the
- * west, the eastbound track drawn as a road, the quarry as a worked
- * pit in the north-east, and the passage and chamber as a cutaway
- * beneath it. lx/ly are label anchor points. */
+/* Drawn symbols for the OPTIONS boxes (Jacob: the selections box
+ * should POP — "almost as visual as the simulation"). Inline SVG
+ * in the game's line language — shield, swords, eye, speech,
+ * pack, road — never emoji. The same set supplies the panel's
+ * context emblem (the big corner mark that changes with the
+ * theme: a shield when a fight starts, blue glass underground). */
+const ICONS: Record<string, { paths: string[]; circles?: Array<[number, number, number]> }> = {
+  shield: { paths: ['M12 3l7 2.5V11c0 4.6-3 7.6-7 9.2-4-1.6-7-4.6-7-9.2V5.5L12 3z', 'M12 7v7'] },
+  attack: { paths: ['M4.5 4.5c2.8.8 6.3 4.3 7.5 7M19.5 4.5c-2.8.8-6.3 4.3-7.5 7', 'M6.8 14.8L4 17.6M17.2 14.8L20 17.6', 'M4 20.5l2.3-2.3M20 20.5l-2.3-2.3'] },
+  approach: { paths: ['M4 12h13M13 6l6 6-6 6'] },
+  eye: { paths: ['M2.5 12c2.8-4.8 6-7 9.5-7s6.7 2.2 9.5 7c-2.8 4.8-6 7-9.5 7s-6.7-2.2-9.5-7z'], circles: [[12, 12, 2.1]] },
+  talk: { paths: ['M4 4.5h16V15h-9.5L5 19.5v-15z', 'M8 8.5h8M8 11.8h5'] },
+  pack: { paths: ['M6.5 8V7a5.5 5.5 0 0111 0v1', 'M5 8h14l-1.1 12.2H6.1L5 8z', 'M9.5 12.5h5'] },
+  travel: { paths: ['M7.5 20L11 4M16.5 20L13 4', 'M12 17.5v-2.2M12 12V9.8M12 6.8V5'] },
+  gather: { paths: ['M5.5 19.5C5.5 11 12 5.5 19.5 5.5c0 8-4.8 14-13 14z', 'M5.5 19.5c2.8-5.8 6.5-9.3 10.5-11'] },
+  door: { paths: ['M6.5 21V4a1 1 0 011-1h9a1 1 0 011 1v17', 'M4 21h16'], circles: [[14.2, 12, 1]] },
+  exit: { paths: ['M9.5 21H6a1 1 0 01-1-1V4a1 1 0 011-1h3.5', 'M15.5 16.5L20 12l-4.5-4.5', 'M20 12H9.5'] },
+  take: { paths: ['M12 3.5V13', 'M7.5 9L12 13.5L16.5 9', 'M5 20h14'] },
+  spark: { paths: ['M12 3l1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9L12 3z'] },
+  moon: { paths: ['M19.5 14.5A8.2 8.2 0 1110 4.2a6.8 6.8 0 009.5 10.3z'] },
+  check: { paths: ['M5 12.8l4.4 4.4L19 7.5'] },
+  cross: { paths: ['M6 6l12 12M18 6L6 18'] },
+  question: { paths: ['M9.2 9a2.9 2.9 0 115.6.7c-.3 1.8-2.8 2.1-2.8 3.8'], circles: [[12, 18.6, 1.1]] },
+  lantern: { paths: ['M9.5 3.5h5', 'M10.2 3.5V7h3.6V3.5', 'M8 7h8l1.1 9.5H6.9L8 7z', 'M9 20.5h6'], circles: [[12, 11.8, 2.2]] },
+  diamond: { paths: ['M12 3l6.5 9L12 21l-6.5-9L12 3z', 'M12 8l2.8 4L12 16l-2.8-4L12 8z'] },
+  compass: { paths: ['M12 3v3M12 18v3M3 12h3M18 12h3', 'M12 8.2l2.1 3.8L12 15.8l-2.1-3.8L12 8.2z'] },
+}
+
+function DeckIcon({ name }: { name: string }) {
+  const icon = ICONS[name] ?? ICONS.compass
+  return (
+    <svg className="deck-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {icon.paths.map((d, i) => <path key={i} d={d} />)}
+      {icon.circles?.map(([cx, cy, r], i) => <circle key={`c${i}`} cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />)}
+    </svg>
+  )
+}
+
+const KIND_ICONS: Record<DeckAction['kind'], string> = {
+  confirm: 'check', deny: 'cross', talk: 'talk', approach: 'approach', travel: 'travel', enter: 'door', exit: 'exit',
+  investigate: 'eye', creature: 'attack', combat: 'attack', take: 'take', item: 'pack', rest: 'moon', misc: 'compass', use: 'spark',
+}
+const GROUP_ICONS: Record<string, string> = {
+  'Approach': 'approach', 'Attack': 'attack', 'Gather': 'gather', 'Your Pack': 'pack', 'Travel': 'travel', 'Throw': 'spark',
+}
+const groupIconName = (entry: DeckGroup): string =>
+  GROUP_ICONS[entry.label] ?? (entry.children.some(c => c.kind === 'talk') ? 'talk' : 'compass')
+
+/** Display positions for the deck's parchment map (viewBox
+ * 460×84 — see the map's own note in style.css: the sheet is
+ * designed natively at the wide, short shape its panel actually
+ * has, after a round in which the old 220×160 drawing was
+ * stretched ~2.8× sideways by preserveAspectRatio="none" and
+ * every circle became a pancake). deck.ts still owns the honest
+ * data — which places are known, visited, current, and which
+ * travel command a click dispatches — but the drawing is a
+ * picture, not a node diagram: a meadow in the west, the
+ * eastbound track drawn as a road, the quarry as a worked pit in
+ * the east, and the passage and chamber as a cutaway beneath it,
+ * laid out proportionally to deck.ts's own MAP_PLACES geography
+ * (clearing west, road centre, quarry east; the shaft below the
+ * quarry). lx/ly are label anchor points. */
 const MAP_ART: Record<string, { x: number; y: number; lx: number; ly: number }> = {
-  'clearing': { x: 36, y: 56, lx: 36, ly: 78 },
-  'road': { x: 108, y: 68, lx: 108, ly: 90 },
-  'quarry': { x: 174, y: 38, lx: 174, ly: 21 },
-  'lower-passage': { x: 138, y: 116, lx: 132, ly: 133 },
-  'deep-chamber': { x: 188, y: 128, lx: 188, ly: 147 },
+  'clearing': { x: 62, y: 29, lx: 62, ly: 55 },
+  'road': { x: 236, y: 34, lx: 236, ly: 55 },
+  'quarry': { x: 394, y: 20, lx: 394, ly: 52 },
+  'lower-passage': { x: 372, y: 64, lx: 340, ly: 67 },
+  'deep-chamber': { x: 416, y: 66, lx: 416, ly: 79 },
 }
 
 const standingTierWord = (standing: number) =>
@@ -78,55 +134,77 @@ function SettingsPanel(props: SettingsProps) {
   </div>
 }
 
-type DialogueTextProps = { text: string; scene: string; combat: boolean; accelerateRef: { current: () => void } }
+type NarrationBoxProps = { text: string; scene: string; combat: boolean; situation: string; accelerateRef: { current: () => void } }
 
-function DialogueText({ text, scene, combat, accelerateRef }: DialogueTextProps) {
-  const [visibleCount, setVisibleCount] = useState(0)
-  const [fast, setFast] = useState(false)
-  const visibleRef = useRef(0)
+/** The narration box: the game's spoken text, and the stone face
+ * that speaks it. ONE TextReveal (reveal.ts) is the clock for
+ * everything in this box — the letters land by its ticks, the
+ * voice line is fed character by character from its onChar hook
+ * (so a syllable sounds at the moment its letters appear, and the
+ * punctuation holds built into the reveal pause the voice too),
+ * and the narrator face's `speaking` state is the reveal's own —
+ * mouth, letters and sound start and stop together.
+ *
+ * This replaces the component ChatGPT shipped, in which the text
+ * advanced on a setInterval while the voice pre-scheduled the
+ * whole line on a separate WebAudio timeline and a tap restarted
+ * the voice from a guessed character fraction: two clocks, steady
+ * drift, and a caret assertion in their own tests that had to be
+ * deleted as "timing-sensitive" rather than fixed.
+ *
+ * A tap anywhere in the box calls accelerate() — 4× from wherever
+ * the reveal stands — and a tap after the line has finished is a
+ * no-op by construction: nothing restarts, nothing replays. */
+function NarrationBox({ text, scene, combat, situation, accelerateRef }: NarrationBoxProps) {
+  const [shown, setShown] = useState('')
+  const [speaking, setSpeaking] = useState(false)
+  const revealRef = useRef<TextReveal | null>(null)
 
   useEffect(() => {
-    visibleRef.current = 0
-    setVisibleCount(0)
-    setFast(false)
-    if (text.trim()) playVoice(text, scene, combat)
-    return () => stopVoice()
+    const line = startVoiceLine(text, voiceStyleForLine(text, scene, combat))
+    const reveal = new TextReveal(text, {
+      onChar: index => line?.feed(index),
+    })
+    revealRef.current = reveal
+    setShown('')
+    setSpeaking(reveal.speaking)
+    let raf = 0
+    let lastShown = -1
+    const loop = (t: number) => {
+      reveal.tick(t)
+      if (reveal.revealed !== lastShown) {
+        lastShown = reveal.revealed
+        setShown(text.slice(0, reveal.revealed))
+      }
+      setSpeaking(prev => (prev === reveal.speaking ? prev : reveal.speaking))
+      if (!reveal.done) raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      line?.stop()
+      revealRef.current = null
+    }
   }, [text, scene, combat])
 
   useEffect(() => {
-    if (visibleRef.current >= text.length) return
-    let carry = 0
-    let previous = performance.now()
-    const timer = window.setInterval(() => {
-      const now = performance.now()
-      carry += (now - previous) * (fast ? 4 : 1)
-      previous = now
-      const added = Math.floor(carry / 32)
-      if (added < 1) return
-      carry -= added * 32
-      const next = Math.min(text.length, visibleRef.current + added)
-      visibleRef.current = next
-      setVisibleCount(next)
-    }, 16)
-    return () => window.clearInterval(timer)
-  }, [text, fast])
-
-  const accelerate = () => {
-    if (visibleRef.current >= text.length || fast) return
-    setFast(true)
-    if (text.length) playVoice(text, scene, combat, 4, visibleRef.current / text.length)
-  }
-
-  useEffect(() => {
-    accelerateRef.current = accelerate
+    accelerateRef.current = () => revealRef.current?.accelerate()
     return () => { accelerateRef.current = () => {} }
-  }, [accelerateRef, text, fast, scene, combat])
+  }, [accelerateRef])
 
   return (
-    <p className="deck-scene">
-      {text.slice(0, visibleCount)}
-      {visibleCount < text.length && <span className="type-caret" aria-hidden="true">▍</span>}
-    </p>
+    <>
+      <div className="deck-narration-body">
+        <p className="deck-scene">
+          {shown}
+          {speaking && <span className="type-caret" aria-hidden="true">▍</span>}
+        </p>
+        {situation && <p className="deck-situation">{situation}</p>}
+      </div>
+      <div className="deck-narrator">
+        <NarratorFace speaking={speaking} />
+      </div>
+    </>
   )
 }
 
@@ -194,7 +272,7 @@ export default function App() {
   }, [])
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
-  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); setVoiceVolume(audioVolume); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
+  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
 
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
@@ -451,6 +529,19 @@ export default function App() {
     ? (deck.pendingTitle === 'THE WORLD ASKS' ? 'THE WORLD ASKS' : 'CHOOSE')
     : deck.inCombat ? `COMBAT · ROUND ${world.combat?.round ?? 1}` : sceneName(world.scene).toUpperCase()
 
+  /* The OPTIONS box wears the world's state (Jacob: it should
+   * pop — "if I fight someone a shield symbol comes up and the
+   * box color changes"). The theme class re-skins the panel with
+   * an animated crossfade, and the emblem in its corner is the
+   * context's drawn symbol: shield in a fight, the question mark
+   * when the world asks, blue glass underground, a lantern inside
+   * the shack, the compass rose in open country. */
+  const optionsTheme = world.combat || deck.inCombat ? 'theme-combat'
+    : deck.pending ? 'theme-asks'
+    : world.scene === 'lower-passage' || world.scene === 'deep-chamber' ? 'theme-under'
+    : isInsideShack(world) ? 'theme-shack' : 'theme-roam'
+  const optionsEmblem = { 'theme-combat': 'shield', 'theme-asks': 'question', 'theme-under': 'diamond', 'theme-shack': 'lantern', 'theme-roam': 'compass' }[optionsTheme]
+
   const renderAction = (action: DeckAction, num?: number) => (
     <button
       key={`${action.kind}-${action.command}-${action.label}`}
@@ -496,7 +587,7 @@ export default function App() {
           onClick={() => { void submitCommand(entry.command) }}
         >
           <span className="deck-num">{num}</span>
-          <span className="deck-mark" aria-hidden="true">{KIND_MARKS[entry.kind]}</span>
+          <DeckIcon name={KIND_ICONS[entry.kind]} />
           <span className="deck-label">{entry.label}</span>
         </button>
       )
@@ -511,7 +602,7 @@ export default function App() {
         onClick={() => { playSfx('ui'); setOpenBox(entry.label) }}
       >
         <span className="deck-num">{num}</span>
-        <span className="deck-mark" aria-hidden="true">▸</span>
+        <DeckIcon name={groupIconName(entry)} />
         <span className="deck-label">{entry.label}</span>
         <span className="deck-box-count">{entry.children.length} choices</span>
       </button>
@@ -521,6 +612,7 @@ export default function App() {
     <>
       <div className="deck-open-head">
         <button className="deck-back-btn" onClick={() => { playSfx('ui'); setOpenBox(null) }}>‹ BACK</button>
+        <DeckIcon name={groupIconName(group)} />
         <span className="deck-open-title">{group.label}</span>
       </div>
       {group.children.map(child => numberedAction(child))}
@@ -556,11 +648,14 @@ export default function App() {
       </div>
       <div className="dash-zone">
         <section className="deck">
-          {/* HAPPENING rides ABOVE the panel row as a wide, low band:
-           * the narration reads left-to-right like a line of news,
-           * a couple of lines tall, instead of a tall narrow column
-           * competing with the choices for width. It still dictates
-           * and never asks; the panels below spend the height. */}
+          {/* The NARRATION BOX rides directly under the sim, taller
+           * than the thin band it replaces (Jacob: higher, bigger,
+           * closer to the pictures): the spoken text is aligned
+           * LEFT, and on the RIGHT sits the narrator — a carved
+           * stone face with blue light hovering around it, whose
+           * mouth moves while the reveal speaks the words. It
+           * still dictates and never asks; the panels below spend
+           * what height remains. */}
           <aside
             className="deck-happening"
             role="button"
@@ -569,10 +664,7 @@ export default function App() {
             onClick={() => accelerateDialogueRef.current()}
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerateDialogueRef.current() } }}
           >
-            <div className="deck-happening-body">
-              <DialogueText text={message} scene={world.scene} combat={!!world.combat} accelerateRef={accelerateDialogueRef} />
-              {situation && <p className="deck-situation">{situation}</p>}
-            </div>
+            <NarrationBox text={message} scene={world.scene} combat={!!world.combat} situation={situation} accelerateRef={accelerateDialogueRef} />
           </aside>
 
           <div className="deck-grid">
@@ -623,7 +715,10 @@ export default function App() {
             </div>
           </aside>
 
-          <section className="deck-actions">
+          <section className={`deck-actions ${optionsTheme}`}>
+            <div className="deck-emblem" key={optionsTheme} aria-hidden="true">
+              <DeckIcon name={optionsEmblem} />
+            </div>
             {/* No heading bar (Jacob: the labels go, the content
              * fills the box) — but the title row stays: it is not a
              * label, it is information (where you are, or the combat
@@ -644,7 +739,7 @@ export default function App() {
 
           <aside className="deck-side">
             <div className="deck-mapbox">
-              <svg className="deck-map" viewBox="0 0 220 160" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
+              <svg className="deck-map" viewBox="0 0 460 84" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
                 <defs>
                   <radialGradient id="map-parchment" cx="42%" cy="38%" r="85%">
                     <stop offset="0%" stopColor="#ecd9ab" />
@@ -656,53 +751,53 @@ export default function App() {
                     <stop offset="100%" stopColor="#5d4830" />
                   </linearGradient>
                 </defs>
-                <rect x="0" y="0" width="220" height="160" fill="url(#map-parchment)" />
-                <rect x="3.5" y="3.5" width="213" height="153" className="map-frame" />
-                {/* the worked earth below: a cutaway band under the quarry */}
-                <rect x="8" y="98" width="204" height="54" fill="url(#map-strata)" opacity="0.5" />
-                <path d="M8 110 L212 104 M8 124 L212 120 M8 138 L212 134" className="map-strata-line" />
+                <rect x="0" y="0" width="460" height="84" fill="url(#map-parchment)" />
+                <rect x="13.5" y="3.5" width="433" height="77" className="map-frame" />
+                {/* the worked earth below: a cutaway band under the
+                    eastern half, where the shaft goes down */}
+                <rect x="262" y="55" width="178" height="23" fill="url(#map-strata)" opacity="0.55" />
+                <path d="M262 63 L440 61 M262 71 L440 69" className="map-strata-line" />
                 {/* parchment grain: a seeded scatter of fibre flecks
                     and faint stains, so the sheet reads as a sheet */}
-                {[[22, 18], [48, 12], [76, 22], [104, 10], [132, 16], [160, 8], [196, 14], [66, 34], [96, 44], [124, 30], [18, 84], [52, 92], [88, 84], [120, 92], [150, 84], [204, 78], [40, 48], [70, 58], [140, 60], [110, 24]].map(([gx, gy], i) => (
+                {[[30, 12], [70, 8], [110, 16], [150, 10], [190, 14], [230, 8], [270, 12], [310, 9], [350, 13], [410, 8], [90, 62], [130, 70], [170, 64], [210, 72], [40, 44], [120, 40], [200, 46], [280, 44], [330, 48], [420, 46]].map(([gx, gy], i) => (
                   <circle key={`grain-${i}`} cx={gx} cy={gy} r={i % 3 === 0 ? 1.1 : 0.7} className="map-grain" />
                 ))}
-                <ellipse cx="86" cy="20" rx="17" ry="6" className="map-stain" />
-                <ellipse cx="30" cy="90" rx="13" ry="5" className="map-stain" />
+                <ellipse cx="150" cy="14" rx="22" ry="5" className="map-stain" />
+                <ellipse cx="66" cy="68" rx="16" ry="4" className="map-stain" />
                 {/* the clearing's meadow and its trees */}
-                <ellipse cx="36" cy="56" rx="31" ry="21" className="map-meadow" />
-                {[[16, 40], [54, 38], [14, 66], [57, 70], [30, 30], [22, 50], [46, 62], [10, 52], [62, 48], [38, 74], [26, 24], [50, 28]].map(([tx, ty]) => (
+                <ellipse cx="62" cy="29" rx="42" ry="18" className="map-meadow" />
+                {[[34, 16], [86, 14], [28, 38], [94, 40], [50, 10], [74, 46], [40, 48], [100, 24]].map(([tx, ty]) => (
                   <g key={`${tx}-${ty}`} transform={`translate(${tx} ${ty})`} className="map-tree">
                     <path d="M0 3 L4.5 -6 L9 3 Z" />
                     <path d="M4.5 3 L4.5 6" />
                   </g>
                 ))}
                 {/* a thicket south of the track — smaller, denser marks */}
-                {[[84, 82], [92, 86], [100, 81], [108, 87], [116, 82]].map(([tx, ty]) => (
+                {[[152, 46], [166, 50], [180, 45], [194, 49]].map(([tx, ty]) => (
                   <g key={`thicket-${tx}-${ty}`} transform={`translate(${tx} ${ty}) scale(0.72)`} className="map-tree">
                     <path d="M0 3 L4.5 -6 L9 3 Z" />
                     <path d="M4.5 3 L4.5 6" />
                   </g>
                 ))}
                 {/* the direct trail to the quarry, faint under the road */}
-                <path d="M36 56 C 84 28, 132 24, 174 38" className="map-trail" />
+                <path d="M62 29 C 150 14, 290 8, 394 18" className="map-trail" />
                 {/* the eastbound track, drawn as a road — dark edges
                     first, the worn surface over them, the dashed
                     centre line last */}
-                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road-edge" />
-                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road" />
-                <path d="M36 56 C 66 63, 86 71, 108 68 C 132 65, 154 50, 174 38" className="map-road-line" />
+                <path d="M62 29 C 130 38, 180 40, 236 34 C 290 29, 340 22, 394 20" className="map-road-edge" />
+                <path d="M62 29 C 130 38, 180 40, 236 34 C 290 29, 340 22, 394 20" className="map-road" />
+                <path d="M62 29 C 130 38, 180 40, 236 34 C 290 29, 340 22, 394 20" className="map-road-line" />
                 {/* the quarry: a worked pit of nested stone */}
-                <polygon points="156,25 191,23 197,39 187,55 161,55 153,41" className="map-pit-outer" />
-                <polygon points="165,31 187,30 191,40 182,50 168,50 161,40" className="map-pit-mid" />
-                <polygon points="171,35 184,35 187,41 180,47 172,46 168,40" className="map-pit-core" />
-                <path d="M146 62 L152 52 L158 62 Z M196 64 L201 55 L206 64 Z" className="map-rock" />
+                <polygon points="354,7 412,5 425,18 414,36 358,38 346,21" className="map-pit-outer" />
+                <polygon points="364,12 404,11 413,20 404,31 368,32 357,21" className="map-pit-mid" />
+                <polygon points="373,16 396,15 402,21 395,27 376,28 368,21" className="map-pit-core" />
+                <path d="M322 44 L328 36 L334 44 Z M424 46 L429 39 L434 46 Z" className="map-rock" />
                 {/* hill shading rising toward the pit, and the scree
                     spilled below it — contour strokes, not decoration
                     pasted on: they say the ground climbs here */}
-                <path d="M138 66 Q174 56 210 66" className="map-contour" />
-                <path d="M142 73 Q174 64 206 73" className="map-contour" />
-                <path d="M148 80 Q176 72 200 79" className="map-contour" />
-                {[[160, 60], [168, 63], [183, 61], [191, 64], [174, 58]].map(([sx, sy], i) => (
+                <path d="M330 44 Q384 36 432 44" className="map-contour" />
+                <path d="M338 49 Q384 42 424 48" className="map-contour" />
+                {[[362, 41], [374, 43], [392, 40], [404, 42], [382, 45]].map(([sx, sy], i) => (
                   <circle key={`scree-${i}`} cx={sx} cy={sy} r={1.15} className="map-scree" />
                 ))}
                 {/* underground links: the shaft down, the tunnel on */}
@@ -711,13 +806,14 @@ export default function App() {
                   return <line key={`${a}-${b}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="map-shaft" />
                 })}
                 {/* the chamber's vault and its blue-glass glint */}
-                <path d="M177 140 L177 128 Q188 119 199 128 L199 140 Z" className="map-vault" />
-                <circle cx="188" cy="128" r="2.6" className="map-glint" />
-                <text x="207" y="17" className="map-compass">N</text>
-                <path d="M207 20 L204.5 27 L207 25.4 L209.5 27 Z" className="map-compass-arrow" />
+                <path d="M407 74 L407 65 Q416 58 425 65 L425 74 Z" className="map-vault" />
+                <circle cx="416" cy="62" r="2.4" className="map-glint" />
+                <text x="242" y="13" className="map-compass">N</text>
+                <path d="M242 16 L239.5 23 L242 21.4 L244.5 23 Z" className="map-compass-arrow" />
                 {mapNodes.map(node => {
                   const art = MAP_ART[node.id]
                   if (!art) return null
+                  const under = node.id === 'lower-passage' || node.id === 'deep-chamber'
                   return (
                     <g
                       key={node.id}
@@ -729,7 +825,7 @@ export default function App() {
                       {node.state === 'current' && <circle cx={art.x} cy={art.y} r={9} className="map-pulse" />}
                       <circle cx={art.x} cy={art.y} r={4.4} className="map-dot" />
                       {node.state === 'current' && <path d={`M ${art.x} ${art.y - 16} L ${art.x + 3.6} ${art.y - 11.5} L ${art.x} ${art.y - 7} L ${art.x - 3.6} ${art.y - 11.5} Z`} className="map-here" />}
-                      <text x={art.lx} y={art.ly} className="map-label">{node.name}</text>
+                      <text x={art.lx} y={art.ly} className={`map-label${under ? ' under' : ''}`}>{node.name}</text>
                     </g>
                   )
                 })}

@@ -258,6 +258,10 @@ function sceneEntries(s: GameState): DeckAction[] {
        * distance. Repair itself still waits for know-how + reach. */
       if (dist(s, WINCH_POS.x, WINCH_POS.z) > 2.0) out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
       else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use' })
+      /* At the winch without the know-how, the winch still gets a
+       * verb (the same anti-silence rule as the stone door): its
+       * examination describes the jammed gear Derren can explain. */
+      else out.push({ label: 'Examine the Winch', command: 'examine the winch', kind: 'investigate' })
     }
     if (has(s, 'winch_repaired')) out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter' })
     if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) {
@@ -280,6 +284,18 @@ function sceneEntries(s: GameState): DeckAction[] {
       out.push({ label: 'Enter the Chamber', command: 'step through the door', kind: 'enter' })
     } else if (inv.includes('blue glass fragment')) {
       out.push({ label: 'Fit the Fragment into the Door', command: 'insert the blue glass fragment into the stone door', kind: 'use' })
+    } else {
+      /* THE STUCK-AT-THE-DOOR TRAP (Jacob's live bug, reproduced by
+       * playing to this exact state): standing AT the sealed door
+       * without the fragment, this chain used to offer NOTHING —
+       * no approach (already there), no fit (no fragment), and
+       * once the door had been investigated the Investigate button
+       * vanished too, leaving a room whose only verb was leaving.
+       * The door must always have a presence in the deck: examining
+       * it answers with the description of the blue-glass socket —
+       * which is also the hint that sends the player back up to
+       * the strange light. */
+      out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })
     }
     out.push({ label: 'Climb Back to the Quarry', command: 'go back up', kind: 'exit' })
   }
@@ -287,12 +303,25 @@ function sceneEntries(s: GameState): DeckAction[] {
     if (!has(s, 'found_ancient_tablet')) {
       if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Take the Ancient Tablet', command: 'take the tablet', kind: 'take' })
       else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
+    } else {
+      /* The altar after the tablet: the same trap as the passage
+       * door — the room's reason for existing offered no verb at
+       * all once its prize was taken (and once the altar had been
+       * investigated, the Investigate button was gone too). The
+       * altar stays examinable, and approachable from across the
+       * room: a finished room is a place you can still stand in,
+       * not a bare corridor to the exit. */
+      if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Examine the Altar', command: 'examine the altar', kind: 'investigate' })
+      else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
     }
     /* The rune door is investigable from this side too, and its
      * examine refuses from beyond reach — so its approach is
-     * offered here exactly as it is in the passage. */
+     * offered here exactly as it is in the passage; and at reach,
+     * the door itself is examinable rather than silent. */
     if (dist(s, DOOR_POS.x, DOOR_POS.z) > 2.0) {
       out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
+    } else {
+      out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })
     }
     out.push({ label: 'Back to the Lower Passage', command: 'go back', kind: 'exit' })
   }

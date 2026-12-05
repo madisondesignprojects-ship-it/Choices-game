@@ -18,17 +18,29 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
 import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_PERIOD_S, cineOrbitRotate, cineOrbitStep, cineProject, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, mainStageScale, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_SKY_HORIZON, MAIN_ZOOM, ORBIT_DRIFT, playerScreenX, ridgeHeightAt, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
-import { createWorld, playerWeapon } from './engine'
+import { createWorld, playerWeapon, resolveScenario, type GameState } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
 
 async function speedUpHappening(host: HTMLElement) {
+  /* Tap the narration box (4× reveal) and then POLL until the
+   * revealed text equals the full line — the old version slept
+   * len*9+200ms, a timing guess that asserted nothing about the
+   * correspondence it claimed to test. Polling the actual DOM
+   * state is the assertion: the reveal finishes, completely, and
+   * the face stops speaking when it does. */
   const panel = host.querySelector('.deck-happening')!
   const fullText = host.querySelector('.deck-log .log-entry:last-child p')?.textContent ?? ''
   await act(async () => {
     panel.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await new Promise(resolve => setTimeout(resolve, fullText.length * 9 + 200))
   })
+  const deadline = Date.now() + 15000
+  while (Date.now() < deadline) {
+    const shown = host.querySelector('.deck-happening .deck-scene')?.textContent?.replace(/▍$/, '') ?? ''
+    if (shown === fullText) return
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)) })
+  }
+  throw new Error(`narration reveal never completed: "${host.querySelector('.deck-happening .deck-scene')?.textContent}" vs "${fullText}"`)
 }
 
 const ctxCache = new WeakMap<HTMLCanvasElement, unknown>()
@@ -882,7 +894,7 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     expect(anchoredBody('.deck-grid')).toContain('min-height: 0')
     expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-list')).toContain('min-height: 0')
-    expect(anchoredBody('.deck-happening-body')).toContain('overflow-y: auto')
+    expect(anchoredBody('.deck-narration-body')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
     expect(ruleBody('.dash-zone')).toContain('min-height: 0')
   })
@@ -1132,40 +1144,42 @@ describe('deck layout: the options are on the surface, not buried', () => {
 
   it('the vertical budget leaves real room for buttons at desktop, iPad and phone sizes', () => {
     /* The budget, from the stylesheet's own numbers. The deck's
-       height is what's left of the shell after the sim zone — the
-       top strip is gone entirely, its height given to the panels —
-       and the OPTIONS list gets what's left of the deck after the
-       HAPPENING band takes its slim share off the top and the
-       panel's own FIXED chrome (padding + the slim title row —
-       the heading bars are gone) comes out; the retired input row
-       no longer appears in this arithmetic at
-       all. Chrome/margin constants below are the rendered heights
-       of those fixed rows under the same rules (border-box, the
-       declared paddings and font sizes), spelled out so a future
-       style tweak that eats the list again fails here first. */
+       height is what's left of the shell after the sim zone, and
+       the OPTIONS list gets what's left of the deck after the
+       NARRATION BOX takes its share off the top and the panel's
+       own FIXED chrome (padding + the slim title row) comes out.
+       The narration box is no longer the slim band it was: Jacob
+       asked for it higher, bigger, with the stone narrator's face
+       in it — it stands 128px tall now (60px under the
+       short-screen rules), and this test states HONESTLY what
+       that costs the button list at each size: the floors below
+       are the real computed counts, not the old band's numbers
+       carried forward. */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
     const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
+    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 128
+    const narrationShortH = num(/\.deck-happening \{ padding: 5px 8px; gap: 9px; min-height: (\d+)px/, 'short narration box height') // 60
     const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
     const budget = (shellH: number, simPct: number, deckMargins: number, chrome: number, pitch: number) => {
       const deckH = shellH * (1 - simPct / 100) - deckMargins
       const listH = deckH - chrome
       return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
     }
-    /* desktop 1440×900: sim 50%, deck margins 24, chrome ≈86 (the
-       HAPPENING band ≈46 — padding 14 and the narration lines, its
-       body capped at 64px; the band's old heading line is gone —
-       over the OPTIONS chrome ≈40: padding 18 + the slim title row
-       ≈22 that replaced the 30px heading bar), button pitch ≈42
-       (36px button + 6px gap) → ≈8 visible */
-    expect(budget(900, simDesktop, 24, 86, 42)).toBeGreaterThanOrEqual(5)
-    /* iPad landscape 1180×820: same chrome, but the touch floor
-       makes the pitch ≈50 (44px button + 6px gap) → ≈6 visible */
-    expect(budget(820, simDesktop, 24, 86, 50)).toBeGreaterThanOrEqual(4)
-    /* phone landscape 844×390: sim 42%, deck margins 10, chrome ≈62
-       (band ≈28 under the short-screen rules — padding 10 + one
-       13px scene line — + OPTIONS padding 12 and title row ≈22),
-       pitch ≈39 (34px button + 5px gap) → ≈4 visible */
-    expect(budget(390, simShort, 10, 62, shortButton + 5)).toBeGreaterThanOrEqual(3)
+    /* desktop 1440×900: sim 50%, deck margins 20 (8 top + 12
+       bottom), chrome = narration 128 + the deck's 10px gap +
+       OPTIONS chrome ≈40 (padding 18 + title row ≈22) = 178,
+       button pitch ≈42 (36px + 6px gap) → 6 visible. The floor
+       stays 5: one button of slack, stated plainly. */
+    expect(budget(900, simDesktop, 20, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(5)
+    /* iPad landscape 1180×820: same chrome, touch pitch ≈50
+       (44px + 6px) → 4 visible, and the floor is exactly that:
+       the bigger narration box costs the iPad a button, and this
+       test says so rather than pretending otherwise. */
+    expect(budget(820, simDesktop, 20, narrationH + 10 + 40, 50)).toBeGreaterThanOrEqual(4)
+    /* phone landscape 844×390: sim 42%, deck margins 10, chrome =
+       narration 60 (short rules) + gap 10 + OPTIONS padding 12 +
+       title ≈22 = 104, pitch ≈39 (34px + 5px) → 3 visible */
+    expect(budget(390, simShort, 10, narrationShortH + 10 + 34, shortButton + 5)).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -1358,5 +1372,134 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     expect(entries[0]).toContain('awake')
     expect(entries[entries.length - 1]).toBe(host.querySelector('.deck-scene')?.textContent)
     await unmount(root, host)
+  }, 30000)
+})
+
+describe('the narrator, the true-proportioned map, and the living OPTIONS box', () => {
+  /* Jacob's round: a stone narrator face that speaks the
+   * narration (mouth driven by the same reveal state as the
+   * letters), a map rebuilt at its panel's real shape after the
+   * stretched one ("look at it, it's fucked"), and an OPTIONS box
+   * that wears the world's state — shield and iron-red in a
+   * fight, calm wood in open country. */
+  const mountSave = async (world: GameState) => {
+    localStorage.clear()
+    localStorage.setItem('wayward-world-save-v4', JSON.stringify({ version: 4, savedAt: Date.now(), world, message: '...', prompt: '' }))
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<App />) })
+    await act(async () => { buttonByText('CONTINUE')!.click() })
+    await act(async () => { await new Promise(r => setTimeout(r, 60)) })
+    return { host, root }
+  }
+  const unmountSave = async (root: { unmount: () => void }, host: HTMLElement) => {
+    await act(async () => { root.unmount() })
+    host.remove()
+  }
+
+  it('the stone face sits in the narration box, speaks while the letters land, and rests when they finish', async () => {
+    localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<App />) })
+    await act(async () => { buttonByText('NEW GAME')!.click() })
+    await act(async () => { buttonByText('BEGIN STORY')!.click() })
+    const face = host.querySelector('.deck-happening .narrator-face')
+    expect(face).not.toBeNull()
+    /* Text left, face right: the face's container is the box's
+     * last element, after the narration body. */
+    const box = host.querySelector('.deck-happening')!
+    expect(box.lastElementChild?.className).toContain('deck-narrator')
+    let sawSpeaking = face!.getAttribute('data-speaking') === 'true'
+    const deadline = Date.now() + 12000
+    while (Date.now() < deadline && face!.getAttribute('data-speaking') !== 'false') {
+      if (face!.getAttribute('data-speaking') === 'true') sawSpeaking = true
+      await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    }
+    expect(sawSpeaking).toBe(true)
+    expect(face!.getAttribute('data-speaking')).toBe('false')
+    /* Finished means finished: the full line is on screen. */
+    expect(host.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
+    await act(async () => { root.unmount() })
+    host.remove()
+  }, 30000)
+
+  it('the map is drawn at its panel\'s real aspect — circles stay circles, the geography reads true', async () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    world.flags.push('left_clearing', 'visited_quarry', 'entered_lower_passage', 'entered_deep_chamber')
+    const { host, root } = await mountSave(world)
+    const nodes = [...host.querySelectorAll('.map-node')].map(g => {
+      const circle = g.querySelector('circle')!
+      return {
+        label: g.querySelector('text')?.textContent ?? '',
+        tag: circle.tagName.toLowerCase(),
+        cx: Number(circle.getAttribute('cx')), cy: Number(circle.getAttribute('cy')),
+        r: Number(circle.getAttribute('r')),
+      }
+    })
+    expect(nodes.length).toBe(5)
+    for (const n of nodes) { expect(n.tag).toBe('circle'); expect(n.r).toBeGreaterThan(0) }
+    const at = (part: string) => nodes.find(n => n.label.toLowerCase().includes(part))!
+    /* East is east: the quarry sits beyond the road beyond the
+     * clearing; down is down: the chamber lies below the passage. */
+    expect(at('quarry').cx).toBeGreaterThan(at('eastbound').cx)
+    expect(at('eastbound').cx).toBeGreaterThan(at('clearing').cx)
+    expect(at('chamber').cy).toBeGreaterThan(at('passage').cy)
+    expect(at('passage').cy).toBeGreaterThan(at('quarry').cy)
+    await unmountSave(root, host)
+
+    /* The proportions contract, computed from the sources: the
+     * svg's viewBox aspect must sit within 12% of the panel's
+     * real aspect at desktop and iPad sizes (panel width from the
+     * grid template in style.css, panel height from the deck
+     * budget: shell minus sim share, margins, narration box, gap,
+     * times the mapbox's 38% share of the side column). The old
+     * sheet missed by ~180%. */
+    const appSrc = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
+    const vb = /className="deck-map" viewBox="0 0 (\d+) (\d+)"/.exec(appSrc)!
+    const viewAspect = Number(vb[1]) / Number(vb[2])
+    const cssText = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
+    const cssNum = (pattern: RegExp): number => Number(pattern.exec(cssText)![1])
+    const narrationH = cssNum(/\.deck-happening \{[^}]*min-height: (\d+)px/)
+    const mapShare = cssNum(/\.deck-mapbox \{[^}]*flex: 0 0 (\d+)%/) / 100
+    const grid = (pattern: RegExp) => {
+      const m = pattern.exec(cssText)!
+      return { fixed: Number(m[1]) + Number(m[2]), sideFr: Number(m[4]), totalFr: Number(m[3]) + Number(m[4]) }
+    }
+    const panelAspect = (shellW: number, shellH: number, g: { fixed: number; sideFr: number; totalFr: number }) => {
+      const sideW = (shellW - 28 - g.fixed - 30) * (g.sideFr / g.totalFr)
+      const gridH = shellH * 0.5 - 20 - narrationH - 10
+      return sideW / (gridH * mapShare)
+    }
+    const desktop = grid(/grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)
+    const ipad = grid(/@media \(max-width: 1100px\) \{\s*\.deck-grid \{ grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)
+    for (const [name, aspect] of [['desktop', panelAspect(1440, 900, desktop)], ['ipad', panelAspect(1180, 820, ipad)]] as const) {
+      const drift = Math.abs(viewAspect - aspect) / aspect
+      expect(drift, `${name}: viewBox aspect ${viewAspect.toFixed(2)} vs panel ${aspect.toFixed(2)}`).toBeLessThanOrEqual(0.12)
+    }
+  }, 30000)
+
+  it('OPTIONS wears the fight: combat raises the shield theme and emblem; open country rests it', async () => {
+    let s = createWorld('Rowan', 'Wanderer')
+    for (const c of ['travel to the quarry', 'approach the feral dog', 'attack the feral dog']) {
+      s = resolveScenario(c, structuredClone(s)).state
+    }
+    expect(s.combat).not.toBeNull()
+    const fight = await mountSave(s)
+    const actionsEl = fight.host.querySelector('.deck-actions')!
+    expect(actionsEl.className).toContain('theme-combat')
+    /* the shield emblem is up, drawn not typed */
+    expect(actionsEl.querySelector('.deck-emblem .deck-icon')).not.toBeNull()
+    await unmountSave(fight.root, fight.host)
+
+    const calm = await mountSave(createWorld('Rowan', 'Wanderer'))
+    const calmEl = calm.host.querySelector('.deck-actions')!
+    expect(calmEl.className).toContain('theme-roam')
+    expect(calmEl.className).not.toContain('theme-combat')
+    /* and in the calm grid, the boxes carry drawn symbols */
+    expect(calmEl.querySelectorAll('.deck-box .deck-icon').length).toBeGreaterThanOrEqual(5)
+    await unmountSave(calm.root, calm.host)
   }, 30000)
 })

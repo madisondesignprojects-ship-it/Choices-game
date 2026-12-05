@@ -411,6 +411,126 @@ export function CharacterModel({ background = 'Wanderer', variant = 'full' }: { 
     : <canvas ref={canvasRef} width={160} height={192} className="character-model" aria-label={`${background} character portrait`} />
 }
 
+/* ---------- the narrator ----------
+ * A carved stone face — an ancient ruin idol, not a person — that
+ * speaks the narration from the right side of the narration box.
+ * Blue light hovers around it (the game's blue-glass motif: wisps
+ * in slow orbit and a halo that brightens while it speaks), its
+ * eyes carry the same blue glint, and its mouth articulates while
+ * the text reveal is running. The mouth is NOT animated on its
+ * own schedule: the component receives `speaking` from the reveal
+ * (reveal.ts) — the same state that fires the voice's syllables —
+ * so face, letters and sound all start and stop together. */
+
+/** Mouth openness 0..1 at time t. Shut when the reveal is not
+ * speaking; while speaking, an irregular two-sine articulation —
+ * never a metronome. Pure, so the coupling is pinned by tests. */
+export function narratorMouthOpenAt(tMs: number, speaking: boolean): number {
+  if (!speaking) return 0
+  const a = Math.sin(tMs * 0.019)
+  const b = Math.sin(tMs * 0.0073 + 1.3)
+  return Math.max(0, Math.min(1, 0.45 + 0.38 * a + 0.25 * b))
+}
+
+const STONE = { base: '#6f6a5e', light: '#8d8776', shadow: '#4c473e', deep: '#35322b', cavity: '#14100c' }
+
+export function paintNarratorFace(ctx: Ctx, tMs: number, speaking: boolean) {
+  const W = 120, H = 120
+  const mouth = narratorMouthOpenAt(tMs, speaking)
+  const glowPulse = 0.5 + 0.5 * Math.sin(tMs * 0.0016)
+  const glow = speaking ? 0.55 + 0.3 * glowPulse : 0.22 + 0.1 * glowPulse
+  /* the alcove it sits in: deep blue-grey dark, so the blue light
+   * reads as light and the stone reads as old */
+  rect(ctx, 0, 0, W, H, '#12151d')
+  rect(ctx, 0, 0, W, 26, '#171b26')
+  rect(ctx, 0, 94, W, 26, '#0c0e14')
+  /* the halo of blue light behind the head */
+  ctx.fillStyle = `rgba(70,150,220,${(glow * 0.35).toFixed(3)})`
+  ctx.beginPath(); ctx.ellipse(60, 58, 44, 46, 0, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = `rgba(110,190,255,${(glow * 0.3).toFixed(3)})`
+  ctx.beginPath(); ctx.ellipse(60, 58, 30, 32, 0, 0, Math.PI * 2); ctx.fill()
+  /* shoulders and neck — the idol rises out of the box's dark */
+  rect(ctx, 36, 100, 48, 14, STONE.shadow)
+  rect(ctx, 36, 100, 48, 3, STONE.base)
+  rect(ctx, 52, 92, 16, 10, STONE.shadow)
+  /* the head: cranium, cheeks, jaw — carved planes, lit from the
+   * upper left, in four stone tones */
+  rect(ctx, 40, 22, 40, 32, STONE.base)            // cranium
+  rect(ctx, 40, 22, 40, 4, STONE.light)            // crown light
+  rect(ctx, 40, 22, 4, 32, STONE.light)            // left plane
+  rect(ctx, 76, 22, 4, 32, STONE.shadow)           // right plane
+  rect(ctx, 42, 54, 36, 24, STONE.base)            // cheeks
+  rect(ctx, 42, 54, 3, 24, STONE.light)
+  rect(ctx, 75, 54, 3, 24, STONE.shadow)
+  rect(ctx, 46, 78, 28, 15, STONE.base)            // jaw
+  rect(ctx, 46, 78, 3, 15, STONE.light)
+  rect(ctx, 71, 78, 3, 15, STONE.shadow)
+  rect(ctx, 50, 93, 20, 5, STONE.shadow)           // chin
+  /* age: cracks and a worn patch */
+  rect(ctx, 47, 26, 1, 12, STONE.deep)
+  rect(ctx, 47, 38, 4, 1, STONE.deep)
+  rect(ctx, 70, 58, 1, 10, STONE.deep)
+  rect(ctx, 41, 66, 3, 5, '#565a48')
+  rect(ctx, 77, 40, 3, 6, '#565a48')
+  /* the blue-glass rune set into the forehead — the mystery's
+   * motif, worn by the thing that narrates it */
+  const rune = speaking ? '#8fdcff' : '#57b6e8'
+  rect(ctx, 59, 30, 2, 2, rune); rect(ctx, 58, 31, 4, 2, rune); rect(ctx, 59, 33, 2, 2, rune)
+  /* brow ridge, heavy and carved */
+  rect(ctx, 40, 44, 40, 6, STONE.shadow)
+  rect(ctx, 40, 44, 40, 2, STONE.light)
+  /* eyes under the brow: stone lids, and the blue glint that
+   * brightens while it speaks */
+  rect(ctx, 45, 51, 11, 4, STONE.deep)
+  rect(ctx, 64, 51, 11, 4, STONE.deep)
+  const glint = speaking ? '#aee6ff' : '#6fc3ee'
+  rect(ctx, 48, 52, 5, speaking ? 2 : 1, glint)
+  rect(ctx, 67, 52, 5, speaking ? 2 : 1, glint)
+  /* nose: a carved block, lit edge and shadow side */
+  rect(ctx, 56, 56, 3, 15, STONE.light)
+  rect(ctx, 59, 56, 4, 15, STONE.shadow)
+  rect(ctx, 53, 71, 14, 2, STONE.deep)
+  /* the mouth: an upper lip line, a cavity that opens with
+   * `mouth`, a stone lower lip that rides down as it opens */
+  rect(ctx, 50, 81, 20, 2, STONE.deep)
+  const cavityH = Math.round(mouth * 7)
+  if (cavityH > 0) {
+    rect(ctx, 52, 83, 16, cavityH, STONE.cavity)
+    if (cavityH >= 3) rect(ctx, 54, 83, 12, 1, '#9a958a') // worn tooth edge
+  }
+  rect(ctx, 50, 83 + cavityH, 20, 2, STONE.shadow)
+  /* the hovering wisps: three motes of blue light in slow,
+   * uneven orbits around the head */
+  for (let i = 0; i < 3; i++) {
+    const angle = tMs * 0.00035 * (1 + i * 0.37) + i * 2.1
+    const wx = 60 + Math.cos(angle) * (47 + i * 3)
+    const wy = 56 + Math.sin(angle * 1.3 + i) * 38
+    ctx.fillStyle = `rgba(90,175,255,${(0.16 + glow * 0.2).toFixed(3)})`
+    ctx.beginPath(); ctx.ellipse(wx, wy, 6, 6, 0, 0, Math.PI * 2); ctx.fill()
+    rect(ctx, wx - 1, wy - 1, 2, 2, '#bfe9ff')
+  }
+}
+
+export function NarratorFace({ speaking }: { speaking: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const speakingRef = useRef(speaking)
+  speakingRef.current = speaking
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    ctx.imageSmoothingEnabled = false
+    let raf = 0
+    const loop = (t: number) => {
+      paintNarratorFace(ctx, t, speakingRef.current)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+  return <canvas ref={canvasRef} width={120} height={120} className="narrator-face" data-speaking={speaking ? 'true' : 'false'} role="img" aria-label="The narrator — a carved stone face" />
+}
+
 function drawBramble(ctx: Ctx, x: number, foot: number, bob: number) {
   ctx.fillStyle = 'rgba(10,14,10,0.30)'
   ctx.beginPath(); ctx.ellipse(x, foot + 2, 13, 2.6, 0, 0, Math.PI * 2); ctx.fill()

@@ -79,6 +79,27 @@ class WaywardAudio {
     if (this.ensure() && this.master && this.ctx && this.enabled) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08)
   }
 
+  private voiceGain: GainNode | null = null
+
+  /** The shared output bus for character/narrator voices. Voices
+   * used to run on a SECOND AudioContext that voice.ts created
+   * for itself, wired straight to the destination with its own
+   * copy of the master volume — so the master mute only reached
+   * them through a settings-wiring patch in App.tsx, and volume
+   * was applied twice along two different paths. Now there is one
+   * context and one master chain: the voice bus hangs under the
+   * same master gain as music, sfx and ambience, and mute/volume
+   * govern voices by construction. */
+  voiceBus(): { ctx: AudioContext; out: GainNode } | null {
+    if (!this.ensure() || !this.ctx || !this.master) return null
+    if (!this.voiceGain) {
+      this.voiceGain = this.ctx.createGain()
+      this.voiceGain.gain.value = 0.9
+      this.voiceGain.connect(this.master)
+    }
+    return { ctx: this.ctx, out: this.voiceGain }
+  }
+
   private getNoiseBuffer() {
     if (!this.ctx) return null
     if (!this.noiseBuffer) {
@@ -466,6 +487,7 @@ export const setMusicEnabled = (enabled: boolean) => audio.setMusicEnabled(enabl
 export const setSfxEnabled = (enabled: boolean) => audio.setSfxEnabled(enabled)
 export const setAmbientEnabled = (enabled: boolean) => audio.setAmbientEnabled(enabled)
 export const setAudioMode = (mode: MusicMode | null) => audio.setMode(mode)
+export const voiceBus = () => audio.voiceBus()
 export const playSfx = (name: SfxName) => audio.play(name)
 export const modeForWorld = (scene: string, combat: boolean, hour: number): MusicMode => {
   if (combat) return 'combat'

@@ -1,6 +1,43 @@
+/**
+ * voice.ts — the vocal synth, rebuilt as a STREAMING instrument.
+ *
+ * A VoiceLine makes no scheduling decisions of its own. It is fed
+ * character indices by the text reveal (reveal.ts) as the letters
+ * land, and it sounds a syllable at the exact moment the reveal
+ * crosses that syllable's first letter. Letters, mouth and sound
+ * therefore correspond by construction — the previous design
+ * pre-scheduled the whole line on the WebAudio clock from its own
+ * pacing model while the text advanced on a separate interval,
+ * and the two drifted apart on every real line; a tap restarted
+ * the voice from a character fraction that did not map onto its
+ * syllable pacing, compounding the drift.
+ *
+ * The synth voice itself — the vowel-formant blip per syllable,
+ * the per-character pitch/speed/colour styles — is unchanged from
+ * what ChatGPT built; only its clock was replaced. What else
+ * changed in the cleanup:
+ *   - ONE AudioContext: voices route through audio.ts's shared
+ *     voice bus under the master gain (they used to create a
+ *     second context, connect straight to the destination, and
+ *     carry a private copy of the master volume, so mute/volume
+ *     reached them only via a settings patch in App.tsx).
+ *   - Speaker identity is decided by reveal.ts's
+ *     voiceStyleForLine (attribution at the line's opening,
+ *     narrator by default), not by regexes scanning the whole
+ *     line for a character's name.
+ *   - No whole-line node retention, no cleanup timers, no
+ *     startFraction guessing: a line holds only the syllables
+ *     currently sounding.
+ */
+import { syllableEvents, type SyllableEvent } from './reveal'
+import { voiceBus } from './audio'
+
 type VoiceStyle = { pitch: number; speed: number; color: number; name: string }
 
 const STYLES: Record<string, VoiceStyle> = {
+  /* The narrator: a deep, slow stone voice — the sound of the
+   * carved face in the narration box. */
+  narrator: { pitch: 0.58, speed: 0.8, color: 0.16, name: 'narrator' },
   bush: { pitch: 1.28, speed: 1.12, color: 0.78, name: 'bush' },
   mara: { pitch: 1.12, speed: 0.98, color: 0.64, name: 'mara' },
   derren: { pitch: 0.82, speed: 0.88, color: 0.42, name: 'derren' },
@@ -12,53 +49,27 @@ const STYLES: Record<string, VoiceStyle> = {
   field: { pitch: 1, speed: 1, color: 0.52, name: 'field' },
 }
 
-let context: AudioContext | null = null
 let enabled = true
-let masterVolume = 0.62
-let activeNodes: AudioNode[] = []
-let timers: number[] = []
-let playbackToken = 0
+const liveLines = new Set<VoiceLine>()
 
 export function setVoiceEnabled(value: boolean) {
   enabled = value
-  if (!value) stopVoice()
+  if (!value) for (const line of [...liveLines]) line.stop()
 }
 
-export function setVoiceVolume(value: number) {
-  masterVolume = Math.max(0, Math.min(1, value))
-}
+/** The sound of one syllable: a vowel-formant blip, fired at the
+ * audio clock's "now" — the reveal has already decided WHEN (the
+ * moment its letters appeared); this only decides HOW it sounds.
+ * Kept injectable so tests can record firings without WebAudio. */
+export type SyllableSink = (syllable: string, style: VoiceStyle, index: number) => void
 
-export function stopVoice() {
-  playbackToken++
-  timers.forEach(window.clearTimeout)
-  timers = []
-  activeNodes.forEach(node => {
-    try { node.disconnect() } catch { /* already disconnected */ }
-  })
-  activeNodes = []
-}
-
-function audioContext() {
-  const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!AudioContextClass) return null
-  if (!context) context = new AudioContextClass()
-  if (context.state === 'suspended') void context.resume()
-  return context
-}
-
-function syllablesFor(word: string) {
-  const letters = word.toLowerCase().replace(/[^a-z']/g, '')
-  if (!letters) return []
-  const chunks = letters.match(/[^aeiouy]*[aeiouy]+[^aeiouy]*/g) ?? [letters]
-  return chunks.filter(Boolean).slice(0, 7)
-}
-
-function speakSyllable(ctx: AudioContext, syllable: string, start: number, style: VoiceStyle, index: number, token: number, speedMultiplier = 1) {
-  if (token !== playbackToken) return
+function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: string, style: VoiceStyle, index: number, registerNode: (node: AudioNode) => void) {
+  const ctx = bus.ctx
+  const start = ctx.currentTime + 0.005
   const vowel = (syllable.match(/[aeiouy]/)?.[0] ?? 'a')
   const vowelOffsets: Record<string, number> = { a: 0, e: 4, i: 7, o: -3, u: -6, y: 5 }
   const base = 255 * style.pitch * Math.pow(2, ((vowelOffsets[vowel] + ((index % 3) - 1) * 1.7) / 12))
-  const duration = Math.min(0.105, (0.052 + syllable.length * 0.009) / speedMultiplier)
+  const duration = Math.min(0.105, 0.052 + syllable.length * 0.009)
   const gain = ctx.createGain()
   const filter = ctx.createBiquadFilter()
   const osc = ctx.createOscillator()
@@ -74,58 +85,78 @@ function speakSyllable(ctx: AudioContext, syllable: string, start: number, style
   overtone.frequency.setValueAtTime(base * (2.02 + style.color * 0.18), start)
   overtone.frequency.exponentialRampToValueAtTime(base * 1.6, end)
   gain.gain.setValueAtTime(0.0001, start)
-  gain.gain.linearRampToValueAtTime((0.012 + style.color * 0.008) * masterVolume, start + 0.012)
+  /* Peak chosen so the bus (0.9) and the master gain reproduce the
+   * loudness the old direct-to-destination path had. */
+  gain.gain.linearRampToValueAtTime(0.013 + style.color * 0.009, start + 0.012)
   gain.gain.exponentialRampToValueAtTime(0.0001, end)
   osc.connect(filter)
   overtone.connect(filter)
   filter.connect(gain)
-  gain.connect(ctx.destination)
+  gain.connect(bus.out)
   osc.start(start); overtone.start(start)
   osc.stop(end + 0.01); overtone.stop(end + 0.01)
-  activeNodes.push(osc, overtone, filter, gain)
+  registerNode(osc); registerNode(overtone); registerNode(filter); registerNode(gain)
 }
 
-export function playVoice(text: string, scene = 'field', combat = false, speedMultiplier = 1, startFraction = 0) {
-  if (!enabled || !text.trim() || typeof window === 'undefined') return
-  const ctx = audioContext()
-  if (!ctx) return
-  stopVoice()
-  const token = playbackToken
-  const namedSpeaker = /old bramble|the bush's branches|the bush rustles|the bush watches/i.test(text) || /^oh, good\./i.test(text) ? 'bush' : /mara venn|\bmara\b/i.test(text) ? 'mara' : /derren holt|\bderren\b/i.test(text) ? 'derren' : null
-  const sceneStyle = scene === 'lower-passage' || scene === 'deep-chamber' ? 'dungeon' : scene === 'clearing' || scene === 'road' ? 'field' : scene
-  const styleKey = combat ? 'combat' : namedSpeaker ?? sceneStyle
-  const style = STYLES[styleKey] ?? STYLES.field
-  const words = [...text.matchAll(/\\S+/g)]
-  const speed = Math.max(1, Math.min(4, speedMultiplier))
-  const startAt = Math.max(0, Math.min(1, startFraction)) * text.length
-  let cursor = ctx.currentTime + 0.045
-  let syllableIndex = 0
-  words.forEach((match, wordIndex) => {
-    const originalWord = match[0]
-    const wordStart = match.index ?? 0
-    const wordEnd = wordStart + originalWord.length
-    if (wordEnd <= startAt) return
-    // If the player speeds up mid-word, voice only the unrevealed
-    // remainder instead of dropping that whole word.
-    const word = wordStart < startAt
-      ? originalWord.slice(Math.max(0, Math.floor(startAt - wordStart)))
-      : originalWord
-    const parts = syllablesFor(word)
-    if (!parts.length) {
-      cursor += (/[.!?]/.test(word) ? 0.22 : 0.08) / speed
-      return
+/** One spoken line, fed by the reveal. Construct it with the line's
+ * text and style; call feed(index) for each revealed character (or
+ * feedTo(index) to catch up); call stop() when the line is
+ * abandoned. Syllables fire in order, each exactly once, each at
+ * the moment its first letter is revealed — never before, and
+ * (because the reveal visits every index) never skipped. */
+export class VoiceLine {
+  private events: SyllableEvent[]
+  private cursor = 0
+  private nodes: AudioNode[] = []
+  private stopped = false
+  readonly style: VoiceStyle
+
+  constructor(text: string, styleKey: string, private sink?: SyllableSink) {
+    this.style = STYLES[styleKey] ?? STYLES.narrator
+    this.events = syllableEvents(text)
+    liveLines.add(this)
+  }
+
+  feed(index: number): void {
+    if (this.stopped) return
+    while (this.cursor < this.events.length && this.events[this.cursor].index <= index) {
+      const event = this.events[this.cursor++]
+      this.fire(event.syllable, event.index)
     }
-    parts.forEach(part => {
-      speakSyllable(ctx, part, cursor, style, syllableIndex++, token, speed)
-      cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / (style.speed * speed)
+  }
+
+  feedTo(index: number): void { this.feed(index) }
+
+  private fire(syllable: string, index: number) {
+    if (this.sink) { this.sink(syllable, this.style, index); return }
+    if (!enabled || typeof window === 'undefined') return
+    const bus = voiceBus()
+    if (!bus) return
+    synthSyllable(bus, syllable, this.style, index, node => {
+      this.nodes.push(node)
+      /* Nodes are short-lived blips; drop each from the live list
+       * as its oscillator ends instead of retaining a whole line. */
+      if (node instanceof OscillatorNode) {
+        node.onended = () => { this.nodes = this.nodes.filter(n => n !== node) }
+      }
     })
-    if (/[.!?]$/.test(originalWord)) cursor += 0.18 / speed
-    else if (/[,;:]$/.test(originalWord)) cursor += 0.1 / speed
-    else if (wordIndex < words.length - 1) cursor += 0.025 / speed
-  })
-  // Keep the synth from retaining old nodes indefinitely after a long line.
-  const cleanup = window.setTimeout(() => {
-    if (token === playbackToken) activeNodes = []
-  }, Math.max(250, (cursor - ctx.currentTime) * 1000 + 250))
-  timers.push(cleanup)
+  }
+
+  /** Silence this line now (the reveal moved on, or voices were
+   * switched off). Disconnects only what is still sounding. */
+  stop(): void {
+    this.stopped = true
+    liveLines.delete(this)
+    for (const node of this.nodes) {
+      try { node.disconnect() } catch { /* already disconnected */ }
+    }
+    this.nodes = []
+  }
+}
+
+/** Start the voice for a line of text in the given style. Returns
+ * the line to feed, or null when there is nothing to say. */
+export function startVoiceLine(text: string, styleKey: string): VoiceLine | null {
+  if (!text.trim()) return null
+  return new VoiceLine(text, styleKey)
 }

@@ -1,0 +1,173 @@
+import { describe, expect, it } from 'vitest'
+import {
+  REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine,
+} from './reveal'
+import { VoiceLine } from './voice'
+import { narratorMouthOpenAt, paintNarratorFace } from './scene'
+
+/* The reveal is the clock (Jacob's spec, relayed from the
+ * two-voicing-models design): letters appear progressively, a
+ * tap accelerates to 4× and never restarts a finished line, the
+ * voice fires its syllables off the revealed characters — never
+ * off its own schedule — and the narrator's mouth is driven by
+ * the same state. These tests drive the reveal with a manual
+ * clock: no sleeps, no timing guesses. (The suite they replace
+ * asserted the correspondence by sleeping len*9+200ms and hoping;
+ * its one hard assertion — the caret — was deleted upstream as
+ * "timing-sensitive". Deterministic or nothing.) */
+
+const every = (step: number, until: number): number[] => {
+  const out: number[] = []
+  for (let t = 0; t <= until; t += step) out.push(t)
+  return out
+}
+
+describe('TextReveal — letter-by-letter progression', () => {
+  it('reveals one character per step at normal speed, in order', () => {
+    const seen: number[] = []
+    const r = new TextReveal('abcde', { onChar: i => { seen.push(i) } })
+    for (const t of every(REVEAL_MS_PER_CHAR, REVEAL_MS_PER_CHAR * 6)) r.tick(t)
+    expect(seen).toEqual([0, 1, 2, 3, 4])
+    expect(r.done).toBe(true)
+    expect(r.revealed).toBe(5)
+    expect(r.speaking).toBe(false)
+  })
+
+  it('holds at sentence and clause punctuation — the pauses live in the reveal', () => {
+    const times: number[] = []
+    let now = 0
+    const r = new TextReveal('Go. Now, then', { onChar: i => { times[i] = now } })
+    for (let t = 0; t <= 4000 && !r.done; t += 8) { now = t; r.tick(t) }
+    expect(r.done).toBe(true)
+    /* '.' is index 2; the next letter (index 3) must wait out the
+     * sentence hold (190ms) beyond its normal step. */
+    expect(times[3] - times[2]).toBeGreaterThanOrEqual(190)
+    /* ',' is index 7; the clause hold (95ms) applies after it. */
+    expect(times[8] - times[7]).toBeGreaterThanOrEqual(95)
+  })
+
+  it('tap accelerates to exactly 4× — and a tap after the end restarts NOTHING', () => {
+    const text = 'x'.repeat(40)
+    let doneCount = 0
+    const r = new TextReveal(text, { onDone: () => { doneCount += 1 } })
+    r.tick(0)
+    r.tick(REVEAL_MS_PER_CHAR * 2) // 2 chars at 1×
+    expect(r.revealed).toBe(2)
+    r.accelerate()
+    /* 8ms at 4× = one character-step (32ms of reveal time). */
+    r.tick(REVEAL_MS_PER_CHAR * 2 + 8)
+    expect(r.revealed).toBe(3)
+    r.tick(REVEAL_MS_PER_CHAR * 2 + 8 + 100000)
+    expect(r.done).toBe(true)
+    expect(doneCount).toBe(1)
+    /* The finished line: further taps and ticks change nothing —
+     * no replay, no second onDone, the count stays pinned. */
+    r.accelerate()
+    r.tick(9999999)
+    expect(r.revealed).toBe(40)
+    expect(doneCount).toBe(1)
+  })
+})
+
+describe('syllable correspondence — the voice fires off the letters', () => {
+  it('syllableEvents keys every syllable to the index of its first letter', () => {
+    const text = 'Mara, wait — listen!'
+    const events = syllableEvents(text)
+    expect(events.length).toBeGreaterThan(0)
+    for (const e of events) {
+      expect(/\w/.test(text[e.index])).toBe(true)
+    }
+    /* Indices strictly increase: the voice can only move forward
+     * through the line, exactly as the letters do. */
+    for (let i = 1; i < events.length; i++) expect(events[i].index).toBeGreaterThan(events[i - 1].index)
+  })
+
+  it('syllablesFor tiles a word without dropping or repeating letters', () => {
+    for (const word of ['mara', 'bramble', 'quarry', 'rhythm', 'ae']) {
+      expect(syllablesFor(word).join('')).toBe(word.toLowerCase().replace(/[^a-z]/g, ''))
+    }
+  })
+
+  it('VoiceLine speaks each syllable exactly when its first letter is revealed — never before, never twice', () => {
+    const text = 'The winch is jammed again'
+    const fired: Array<{ index: number; syllable: string }> = []
+    const line = new VoiceLine(text, 'narrator', (syllable, _style, atIndex) => {
+      fired.push({ index: atIndex, syllable })
+    })
+    const expected = syllableEvents(text)
+    /* Feed the reveal one letter at a time; after each letter, the
+     * set of spoken syllables must be exactly those whose first
+     * letter has been revealed — correspondence by construction. */
+    for (let i = 0; i < text.length; i++) {
+      line.feed(i)
+      const shouldHave = expected.filter(e => e.index <= i)
+      expect(fired.map(f => f.index)).toEqual(shouldHave.map(e => e.index))
+    }
+    expect(fired.map(f => f.syllable)).toEqual(expected.map(e => e.syllable))
+    /* Feeding past the end, or re-feeding, speaks nothing more. */
+    line.feedTo(text.length + 50)
+    line.feed(0)
+    expect(fired.length).toBe(expected.length)
+    line.stop()
+  })
+
+  it('a stopped line stays silent', () => {
+    const fired: string[] = []
+    const line = new VoiceLine('hello there world', 'narrator', s => { fired.push(s) })
+    line.feed(0)
+    line.stop()
+    line.feedTo(17)
+    expect(fired.length).toBe(1)
+  })
+})
+
+describe('who is speaking — attribution, not text-sniffing', () => {
+  it('the opening beat is Bramble; narration that merely MENTIONS Mara is the narrator', () => {
+    expect(voiceStyleForLine('Oh, good. You’re awake.', 'clearing', false)).toBe('bush')
+    expect(voiceStyleForLine('The trackers said Mara Venn passed at dawn, heading east.', 'clearing', false)).toBe('narrator')
+    expect(voiceStyleForLine('You remember what Derren Holt said about the winch.', 'old-quarry', false)).toBe('narrator')
+    expect(voiceStyleForLine('Mara Venn: "Take the road east."', 'clearing', false)).toBe('mara')
+    expect(voiceStyleForLine('Derren Holt: "Mind the winch."', 'old-quarry', false)).toBe('derren')
+    expect(voiceStyleForLine('Steel rings on stone.', 'old-quarry', true)).toBe('combat')
+  })
+})
+
+describe('the narrator face — mouth driven by the reveal state', () => {
+  it('the mouth is shut and still when nothing is being spoken', () => {
+    for (const t of [0, 137, 1000, 5432, 99999]) {
+      expect(narratorMouthOpenAt(t, false)).toBe(0)
+    }
+  })
+
+  it('the mouth articulates — varying, sometimes wide — while speaking', () => {
+    const samples = every(37, 4000).map(t => narratorMouthOpenAt(t, true))
+    expect(Math.max(...samples)).toBeGreaterThan(0.6)
+    expect(new Set(samples.map(v => v.toFixed(2))).size).toBeGreaterThan(6)
+    for (const v of samples) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1) }
+  })
+
+  it('the painted mouth is taller mid-speech than at rest', () => {
+    const paint = (speaking: boolean, t: number): Array<[number, number, number, number]> => {
+      const rects: Array<[number, number, number, number]> = []
+      const ctx = {
+        fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1,
+        fillRect: (x: number, y: number, w: number, h: number) => { rects.push([x, y, w, h]) },
+        strokeRect: () => {}, beginPath: () => {}, ellipse: () => {}, fill: () => {}, stroke: () => {},
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+      }
+      paintNarratorFace(ctx as unknown as CanvasRenderingContext2D, t, speaking)
+      return rects
+    }
+    /* The mouth cavity is the rect at (52, 83) w=16, present only
+     * while the mouth is open; at rest there is no cavity at all,
+     * just the lip line. */
+    const cavityAt = (speaking: boolean, t: number) =>
+      paint(speaking, t).find(([x, y, w]) => x === 52 && y === 83 && w === 16)?.[3]
+    expect(cavityAt(false, 1000)).toBeUndefined()
+    /* Find a speaking moment with the mouth wide and compare. */
+    let wide = 0
+    for (let t = 0; t < 4000; t += 13) wide = Math.max(wide, cavityAt(true, t) ?? 0)
+    expect(wide).toBeGreaterThanOrEqual(3)
+  })
+})
