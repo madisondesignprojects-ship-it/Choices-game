@@ -124,7 +124,7 @@ const contentWords = new Set([
   'have', 'has', 'had', 'been', 'being', 'are', 'was', 'you', 'your', 'yours', 'they', 'their', 'there', 'here',
   'then', 'than', 'that', 'this', 'with', 'into', 'onto', 'upon', 'about', 'above', 'below', 'under', 'over',
   'again', 'still', 'just', 'very', 'much', 'many', 'more', 'most', 'some', 'other', 'another', 'thing', 'things',
-  'way', 'ways', 'get', 'got', 'make', 'made', 'see', 'saw', 'one', 'two', 'all', 'any', 'not', 'but', 'and',
+  'way', 'ways', 'want', 'wants', 'wanted', 'wanna', 'gonna', 'get', 'got', 'make', 'made', 'see', 'saw', 'one', 'two', 'all', 'any', 'not', 'but', 'and',
   'for', 'from', 'who', 'why', 'how', 'can', 'may', 'might', 'must', 'without', 'within', 'behind', 'toward',
   'towards', 'before', 'after', 'while', 'around', 'bush', 'shrub', 'road', 'track', 'mark', 'marks', 'drag',
   'door', 'light', 'glow', 'stone', 'rock', 'tree', 'trees', 'pine', 'pines', 'grass', 'lantern', 'shack',
