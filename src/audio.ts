@@ -271,14 +271,16 @@ class WaywardAudio {
     const motif = motifs[mode][this.trackIndex % motifs[mode].length]
     const phraseIndex = (bar * 2 + beatInBar + this.trackIndex * 2) % motif.length
     const octaveLift = this.trackIndex === 2 ? 1.5 : this.trackIndex === 3 ? 0.5 : 1
-    const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : 392) * octaveLift * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
+    const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : mode === 'village' ? 370 : mode === 'quarry' ? 294 : 392) * octaveLift * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
+    const leadKind: 'string' | 'harp' | 'flute' | 'bell' = mode === 'night' ? 'bell' : mode === 'village' ? 'harp' : mode === 'quarry' ? 'string' : 'flute'
+    const leadLevel = mode === 'night' ? 0.010 : mode === 'village' ? 0.014 : mode === 'quarry' ? 0.012 : mode === 'combat' ? 0.021 : 0.018
 
     // Harmonic bed and eight-note harp figure begin once per bar, not on every beat.
     if (beatInBar === 0) this.chord(root, now, beat * 4, mode === 'combat' ? 1.25 : mode === 'night' ? 0.82 : 1, minor)
 
     // A clear, singable melody carries across the bar with breathing room.
     if (beatInBar !== 3 || bar % 2 === 0) {
-      this.note(melody, now + 0.035, beat * (mode === 'combat' ? 1.25 : 1.65), mode === 'combat' ? 0.024 : mode === 'night' ? 0.014 : 0.018, 'flute')
+      this.note(melody, now + 0.035, beat * (mode === 'combat' ? 1.25 : 1.65), leadLevel, leadKind)
     }
 
     // Bass anchors the harmony; combat gets a restrained pulse instead of a constant drum loop.
