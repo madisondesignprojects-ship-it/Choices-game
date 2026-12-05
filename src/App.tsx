@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState } from './engine'
 import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { interpretWithQwen } from './qwenInterpreter'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -29,8 +28,6 @@ function SettingsPanel(props: SettingsProps) {
     <label className="setting-row"><span><b>MUSIC</b><small>Exploration, location, and combat themes</small></span><input type="checkbox" checked={musicEnabled} onChange={e => setMusicEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
-    <p className="quiet">COMMAND INTERPRETER</p>
-    <p className="settings-note">Online AI command assistance is automatic when the Wayward World service is available. No model download or device setup is required.</p>
     <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
     <p className="quiet settings-note">Settings are saved automatically on this device.</p>
     {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
@@ -154,23 +151,8 @@ export default function App() {
     const rawInput = input.trim()
     setIsSubmitting(true)
     try {
-      let actionText = rawInput
-      let result = resolveScenario(rawInput, world)
-
-      // Qwen is an optional recovery layer, not the authority. Only ask it
-      // when the deterministic resolver rejects the original wording.
-      if (!result.accepted) {
-        const interpreted = await interpretWithQwen(rawInput, world)
-        if (interpreted) {
-          const aiResult = resolveScenario(interpreted, world)
-          if (aiResult.accepted) {
-            result = aiResult
-            actionText = interpreted
-          }
-        }
-      }
-
-      const normalizedAction = actionText.toLowerCase()
+      const result = resolveScenario(rawInput, world)
+      const normalizedAction = rawInput.toLowerCase()
       if (!result.accepted) playSfx('reject')
       else if (/attack|strike|swing|stab|sword|dagger|shield|parry|block|dodge/.test(normalizedAction)) playSfx('metal')
       else if (/spell|cast|magic|rune|light/.test(normalizedAction)) playSfx('magic')
