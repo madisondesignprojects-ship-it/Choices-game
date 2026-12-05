@@ -113,8 +113,8 @@ export function playVoice(text: string, scene = 'field', combat = false, speedMu
       speakSyllable(ctx, part, cursor, style, syllableIndex++, token, speed)
       cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / (style.speed * speed)
     })
-    if (/[.!?]$/.test(word)) cursor += 0.1 / speed8 / speed
-    else if (/[,;:]$/.test(word)) cursor += 0.1
+    if (/[.!?]$/.test(word)) cursor += 0.18 / speed
+    else if (/[,;:]$/.test(word)) cursor += 0.1 / speed
     else if (wordIndex < words.length - 1) cursor += 0.025 / speed
   })
   // Keep the synth from retaining old nodes indefinitely after a long line.
