@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_BOOST, CINE_ORBIT_RATE, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_ZOOM, playerScreenX, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
+import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_PERIOD_S, cineOrbitStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, mainStageScale, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_SKY_HORIZON, MAIN_ZOOM, ORBIT_DRIFT, playerScreenX, ridgeHeightAt, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -122,28 +122,33 @@ describe('main camera — third person, close behind the player (Valheim / Groun
     expect(mainCamStep(0, 10)).toBeCloseTo(10 * animRate(MAIN_FOLLOW_RATE), 10)
   })
 
-  it('the player is BIG — about a third of the frame — the horizon sits MUCH higher, and the world towers past it', () => {
+  it('the player is BIG — over 40% of the frame — the mountains live in a fixed band at the very top, and the world towers past it', () => {
     const PERSON_NATIVE_H = 30 // drawPerson, foot to hood top
     const player = mainProject(VIEW_W, 0, 3, 0, 3)
     const playerH = PERSON_NATIVE_H * player.figureScale
-    expect(playerH).toBeGreaterThanOrEqual(90) // ~74px at the old 1.5 zoom; the stage framing gave ~44px
-    expect(playerH / VIEW_H).toBeGreaterThan(0.3) // roughly a third of the frame (close-camera round)
-    expect(player.fy - playerH).toBeGreaterThan(120) // head in frame, in the middle band
-    /* the horizon line itself, on screen, under the hero framing:
-       Jacob — "I need the horizon to be much higher." At MAIN_ZOOM
-       1.5 it sat at y=116.5 (43% down the frame) and the ridge wall
-       owned the top of the picture; at 1.9 it sits at y≈84 (31%). */
-    const horizonScreen = MAIN_ANCHOR_Y + (STAGE_HORIZON - stageFootY(3)) * MAIN_ZOOM
-    expect(horizonScreen).toBeCloseTo(84.1, 1)
-    expect(horizonScreen).toBeLessThan(VIEW_H * 0.32)
+    expect(playerH).toBeGreaterThanOrEqual(108) // 40% of the frame at spawn (composition round 2: MAIN_ZOOM 2.5 + mainStageScale)
+    expect(playerH / VIEW_H).toBeGreaterThan(0.4) // Jacob: "still zoomed way out and needs to be closer"
+    expect(player.fy - playerH).toBeGreaterThan(100) // head in frame, in the middle band
+    /* the mountains' base line is a SCREEN-space constant now, not a
+       function of where the player stands: the band owns the top
+       ~23% of the frame at every depth, and the player's head clears
+       its base by a wide margin of open sky and ground at spawn */
+    expect(MAIN_SKY_HORIZON).toBeLessThan(VIEW_H * 0.25)
+    expect(player.fy - playerH).toBeGreaterThan(MAIN_SKY_HORIZON + 40)
+    /* and the player stays big at the far edge of the world, where
+       the old framing shrank him to ~28% inside the slid-down ridge
+       band (Jacob's laptop photo): the compressed depth scale holds
+       him at ~38% even at z=-12 */
+    expect(PERSON_NATIVE_H * mainFigureScale(-12) / VIEW_H).toBeGreaterThan(0.35)
+    expect(mainStageScale(-12)).toBeGreaterThan(stageScale(-12)) // compressed: far figures shrink less in the hero framing
     /* a clearing tree (canopy apex 42 native over its foot, size 1.15,
-       at z=-6) rises well past the horizon into the sky — the world
+       at z=-6) rises well past the band's base into the sky — the world
        is tall against the player, Grounded-style */
     const tree = mainProject(VIEW_W, -7, -6, 0, 3)
-    expect(tree.fy - 42 * 1.15 * tree.figureScale).toBeLessThan(horizonScreen - 25)
-    /* the shack (42 native, at z=-1.8): its roof crosses the horizon too */
+    expect(tree.fy - 42 * 1.15 * tree.figureScale).toBeLessThan(MAIN_SKY_HORIZON - 25)
+    /* the shack (42 native, at z=-1.8): its roof crosses the band line too */
     const shack = mainProject(VIEW_W, -4.1, -1.8, 0, 3)
-    expect(shack.fy - 42 * shack.figureScale).toBeLessThan(horizonScreen)
+    expect(shack.fy - 42 * shack.figureScale).toBeLessThan(MAIN_SKY_HORIZON)
   })
 
   it('NPC positions are the engine offsets from the player, through the one projection', () => {
@@ -166,36 +171,36 @@ describe('spacing + world speed + detail (spread-out round)', () => {
      spacing — points that are far apart in the world rendered
      squished together; he wants them spread out, the game BIG. */
   it('spacing: a world unit is worth more screen, on both axes', () => {
-    /* horizontally: 22px per unit on the stage, 41.8px through the
-       main camera's hero framing (was 18 / 27, then 33 at zoom 1.5) */
+    /* horizontally: 22px per unit on the stage, 55px through the
+       main camera's hero framing (was 18 / 27, then 41.8 at zoom 1.9) */
     expect(WORLD_PX).toBe(22)
-    expect(WORLD_PX * MAIN_ZOOM).toBeCloseTo(41.8, 1)
+    expect(WORLD_PX * MAIN_ZOOM).toBeCloseTo(55, 1)
     /* depth was the real squish: the stageFootY slope is the px a
-       z-unit buys vertically — 3.55 → 5.0 on the stage, 9.5 through
-       the main framing at zoom 1.9 */
+       z-unit buys vertically — 3.55 → 5.0 on the stage, 12.5 through
+       the main framing at zoom 2.5 */
     expect((stageFootY(0) - stageFootY(-6)) / 6).toBeCloseTo(5.0, 5)
     /* Mara (z=-7.2) and Bramble (z=-1.2) stand six depth-units apart
        in the clearing: in the main view their feet now separate by
-       57px (was 45 at zoom 1.5, ~32 before that) — open ground
-       between them, not a stack */
+       75px (was 57 at zoom 1.9, ~32 before the spacing round) — open
+       ground between them, not a stack */
     const mara = mainProject(VIEW_W, 1.5, -7.2, 0, 3)
     const bramble = mainProject(VIEW_W, 2.6, -1.2, 0, 3)
-    expect(Math.abs(bramble.fy - mara.fy)).toBeCloseTo(57, 1)
+    expect(Math.abs(bramble.fy - mara.fy)).toBeCloseTo(75, 1)
     /* and size itself argues distance: the depth scale range widened */
     expect(stageScale(-12)).toBeCloseTo(0.55, 5) // far, was 0.60
     expect(stageScale(8)).toBeCloseTo(1.19, 2) // near, was ≈1.03
   })
 
   it('spacing: bigness costs landmarks in frame — but never anyone you can talk to', () => {
-    /* a same-depth NPC leaves the main frame between 5 and 6 units
-       east of the player (240px ÷ 41.8px ≈ 5.7 — the close-camera
-       round's zoom narrowed the window from ≈7.3): the world is big
-       and most of it is elsewhere. Talking range is far inside that —
+    /* a same-depth NPC leaves the main frame between 4 and 5 units
+       east of the player (240px ÷ 55px ≈ 4.4 — composition round 2's
+       closer zoom narrowed the window from ≈5.7): the world is big
+       and most of it is elsewhere. Talking range is inside that —
        name labels show under 3.2 units — so anyone in conversation
-       range is well inside the frame. */
-    expect(mainProject(VIEW_W, 5, 3, 0, 3).sx).toBeLessThan(VIEW_W) // 5 units east: on screen
-    expect(mainProject(VIEW_W, 6, 3, 0, 3).sx).toBeGreaterThan(VIEW_W) // 6 units east: genuinely elsewhere
-    expect(mainProject(VIEW_W, 3.2, 3, 0, 3).sx).toBeLessThan(VIEW_W * 0.8) // talking range sits comfortably in frame
+       range is inside the frame. */
+    expect(mainProject(VIEW_W, 4, 3, 0, 3).sx).toBeLessThan(VIEW_W) // 4 units east: on screen
+    expect(mainProject(VIEW_W, 5, 3, 0, 3).sx).toBeGreaterThan(VIEW_W) // 5 units east: genuinely elsewhere
+    expect(mainProject(VIEW_W, 3.2, 3, 0, 3).sx).toBeLessThan(VIEW_W) // talking range stays in frame
   })
 
   it('world speed: actors stride at FP pace, and the main camera settles like the FP facing', () => {
@@ -252,12 +257,52 @@ describe('animation speed ×3 + faster cinematic orbit (×3 round)', () => {
     expect(Math.abs(cam)).toBeLessThan(0.01)
   })
 
-  it('the cinematic orbit is much faster: ~5.5s a sway, nine times the old rate', () => {
-    const effPerFrame = CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST
-    expect(effPerFrame / CINE_ORBIT_RATE).toBe(9) // ×3 global, ×3 orbit boost
-    const periodS = (Math.PI * 2) / (effPerFrame * 60) // at 60fps
-    expect(periodS).toBeGreaterThan(3)
-    expect(periodS).toBeLessThan(7) // was ~50s at the un-boosted rate
+  it('the cinematic orbit is a real revolution: one direction, a full 360° per period, layered drift', () => {
+    /* Jacob: "still is not doing a 360 pan around like a drone or
+       helicopter would around a major crash." The old orbit was a
+       sway — sin(phase) rocking the layers ±11px and back. The phase
+       is now an angle that only ever advances: at full velocity it
+       gains exactly 2π per period, and the period is a drone's
+       circling pace, on the order of 20–30 seconds. */
+    expect(CINE_ORBIT_PERIOD_S).toBeGreaterThanOrEqual(20)
+    expect(CINE_ORBIT_PERIOD_S).toBeLessThanOrEqual(30)
+    let phase = 0
+    for (let t = 0; t < CINE_ORBIT_PERIOD_S * 60; t++) {
+      const next = cineOrbitStep(phase, 1, 1 / 60)
+      expect(next).toBeGreaterThan(phase) // never reverses, never rocks back
+      phase = next
+    }
+    expect(phase).toBeCloseTo(Math.PI * 2, 6) // exactly one full turn per period
+    /* the layers drift at depth-ordered speeds — far slowest, near
+       fastest — so the revolution has real parallax */
+    expect(ORBIT_DRIFT[0]).toBeLessThan(ORBIT_DRIFT[1])
+    expect(ORBIT_DRIFT[1]).toBeLessThan(ORBIT_DRIFT[2])
+    /* and the drift actually moves the mountains: after one full
+       revolution's worth of near-layer drift, the profile sampled at
+       a fixed screen x is a different range than it was */
+    const before = [0, 40, 90, 150, 230, 310, 420].map(x => ridgeHeightAt(1, x))
+    const after = [0, 40, 90, 150, 230, 310, 420].map(x => ridgeHeightAt(1, x + ORBIT_DRIFT[1] * Math.PI * 2))
+    expect(after).not.toEqual(before)
+  })
+
+  it('ridge profiles are smooth ranges that never dip below their line', () => {
+    /* the ranges are functions of position (ridgeHeightAt): crests
+       are always above the horizon line they stand on (height > 0),
+       bounded by the layer's amplitude, and smooth — adjacent
+       samples never jump, so drift and parallax slide them without
+       tearing. This is the property that replaced the old
+       hand-clamped polygons. */
+    for (let layer = 0; layer < 3; layer++) {
+      let prev = ridgeHeightAt(layer, -600)
+      expect(prev).toBeGreaterThan(0)
+      for (let x = -599.5; x <= 600; x += 0.5) {
+        const h = ridgeHeightAt(layer, x)
+        expect(h).toBeGreaterThan(0)
+        expect(h).toBeLessThanOrEqual(40)
+        expect(Math.abs(h - prev)).toBeLessThan(1.2)
+        prev = h
+      }
+    }
   })
 
   it('both render loops run on animation time — the ×3 is at the clock source', () => {
@@ -266,7 +311,7 @@ describe('animation speed ×3 + faster cinematic orbit (×3 round)', () => {
        (t / 1000) * ANIM_SPEED, so every cycle they drive inherits
        the factor — no per-animation constant can be left behind */
     expect(src.split('(t / 1000) * ANIM_SPEED').length - 1).toBe(2)
-    expect(src).toContain('CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST')
+    expect(src).toContain('cineOrbitStep(cine.phase, cine.vel, dt)')
   })
 })
 
@@ -551,9 +596,9 @@ describe('cross-view distance agreement (FP calibrated to the main view)', () =>
      range of distances, not one tuned point.
    *
    * CLOSE-CAMERA ROUND UPDATE: the main camera has since moved
-   * closer (MAIN_ZOOM 1.5 → 1.9, Jacob: the centre camera was not
-   * close enough and the horizon had to be much higher). That round
-   * was scoped to the centre display, so FP's law was NOT re-fitted —
+   * closer (MAIN_ZOOM 1.5 → 1.9, then 2.5 in composition round 2,
+   * which also compressed the main view's figure depth scale). Those
+   * rounds were scoped to the centre display, so FP's law was NOT re-fitted —
    * the first-person view is pixel-for-pixel what it was. These
    * tests therefore now pin fpScale/fpGroundY against the law they
    * were fitted to (the 1.5-zoom main figure scale), as an
@@ -563,9 +608,15 @@ describe('cross-view distance agreement (FP calibrated to the main view)', () =>
   const FIT_ZOOM = 1.5 // the MAIN_ZOOM in force when FP was calibrated
   const fittedFigureScale = (z: number) => stageScale(z) * STAGE_FIGURE * FIT_ZOOM
 
-  it('the main view moved closer by exactly the zoom ratio; FP did not move', () => {
-    expect(mainFigureScale(PLAYER_START_Z) / fittedFigureScale(PLAYER_START_Z)).toBeCloseTo(MAIN_ZOOM / FIT_ZOOM, 5)
-    expect(MAIN_ZOOM).toBe(1.9)
+  it('the main view moved closer by the zoom ratio and its depth compression; FP did not move', () => {
+    /* composition round 2 moved the centre camera again (MAIN_ZOOM
+       1.9 → 2.5) AND switched its figures to the compressed depth
+       scale (mainStageScale): the main view's figure scale at spawn
+       is the fitted law's scale times exactly those two factors.
+       FP's law is still the one fitted at 1.5 — untouched. */
+    const expected = (MAIN_ZOOM / FIT_ZOOM) * (mainStageScale(PLAYER_START_Z) / stageScale(PLAYER_START_Z))
+    expect(mainFigureScale(PLAYER_START_Z) / fittedFigureScale(PLAYER_START_Z)).toBeCloseTo(expected, 5)
+    expect(MAIN_ZOOM).toBe(2.5)
   })
 
   it('FP object size still tracks the main-view law it was fitted to, within ±10% from 2 to 14 units', () => {

@@ -1,34 +1,45 @@
 // @vitest-environment jsdom
 /**
- * Regression test for Jacob's spawn report: "even right when i start
- * the game im already standing on the mountains."
+ * Regression test for Jacob's composition reports:
+ *  - Round 1: "even right when i start the game im already standing
+ *    on the mountains."
+ *  - Round 2 (with a photo of his laptop, Day 9, 13:50, the
+ *    Clearing): "the mountains are on the bottom, when they should
+ *    be on the top… the character is standing on mountains, but
+ *    should never be able."
  *
- * Root cause, measured with this same harness before the fix: the
- * near-treeline ridge layer (pal.farSoft) was drawn with crest points
- * 4–8px BELOW the horizon line, so mountain silhouette was painted
- * into the ground band; in the main camera's hero framing that dip
- * magnified to ~12px of ridge below the horizon at spawn (device
- * y 116.5..128.5 against a horizon line at 116.5), and the whole
- * composition — horizon at 43% of the frame, ranges filling the top
- * ~40% — read as a backdrop wall the player stood against.
+ * Round 1 clamped the ridge crests to the stage horizon and measured
+ * the spawn view — and passed. Round 2 found why Jacob still saw
+ * the bug: the backdrop was painted THROUGH the main camera's hero
+ * transform, so the horizon's screen height was a function of the
+ * player's depth — y≈84 at spawn, but y≈227 (84% of the frame) at
+ * the world's far north edge (z=-12), where his save had him
+ * standing. The ridge ranges are anchored to that horizon, so they
+ * slid down the frame with it: measured on the shipped code at his
+ * conditions, ridge paint filled the lower middle of the frame, its
+ * base sat at the player's ankles, and the dog stood on the ridge
+ * line. His photo is that render.
  *
- * The fix (close-camera round): every ridge crest point sits at or
- * above the horizon, and MAIN_ZOOM 1.5 → 1.9 raised the main view's
- * horizon (y 116.5 → ≈84 at spawn) and grew the player (~74px →
- * ~94px, about a third of the frame).
+ * The round-2 fix: the main view's backdrop is painted in SCREEN
+ * space. The mountain ranges (ridgeHeightAt profiles) live in a
+ * fixed band at the very top of the frame, bases on
+ * MAIN_SKY_HORIZON, and the stage ground is re-anchored so its top
+ * edge lands on that same line at every player position.
  *
  * This test mounts the REAL SceneView with a transform-tracking
  * canvas stub (jsdom has no 2d context) and measures DEVICE-space
- * paint: where the ridge polygons actually land on screen versus the
- * horizon line the same transform gives, at spawn and at walked
- * positions. The rule it pins: ridge/backdrop silhouettes never
- * paint below the horizon line in the main view, and at spawn the
- * ridge band ends well above the player's head.
+ * paint. The rules it pins, at spawn and at the far north edge, by
+ * day, dusk and night:
+ *  - ridge paint NEVER goes below MAIN_SKY_HORIZON (+1px) — the
+ *    mountains occupy only the top band, wherever the player stands;
+ *  - the ground's top edge lands ON that line — below it is ground,
+ *    all the way to the player's feet;
+ *  - at spawn the band ends well above the player's head.
  */
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import SceneView, { MAIN_ANCHOR_Y, MAIN_ZOOM, mainFigureScale, stageFootY, STAGE_HORIZON } from './scene'
+import SceneView, { MAIN_ANCHOR_Y, MAIN_SKY_HORIZON, mainFigureScale } from './scene'
 import { createWorld } from './engine'
 import type { GameState } from './engine'
 
@@ -108,62 +119,82 @@ async function renderMain(world: GameState): Promise<Painted[]> {
 const RIDGE_COLORS: Record<string, string[]> = {
   day: ['#9dbfa9', '#6f9a8c', '#87ab97'],
   dusk: ['#8a6a80', '#5f5474', '#746482'],
+  night: ['#2a3c5e', '#1e2c44', '#2c405f'],
 }
 const GROUND_DAY = '#64914c'
 
-/** The horizon line's device y under the hero transform, for a player
- *  standing at playerZ — the same closed form mainProject encodes. */
-const horizonOnScreen = (playerZ: number) => MAIN_ANCHOR_Y + (STAGE_HORIZON - stageFootY(playerZ)) * MAIN_ZOOM
+function expectBandAndGround(frame: Painted[], phase: keyof typeof RIDGE_COLORS) {
+  const ridges = frame.filter(p => p.kind === 'poly' && RIDGE_COLORS[phase].includes(p.style))
+  expect(ridges.length).toBeGreaterThanOrEqual(3) // farFar, far, farSoft, across the settled frames
+  for (const r of ridges) {
+    /* the mountains occupy ONLY the top band — at any player depth */
+    expect(r.maxY, `ridge ${r.style} bottom vs the band line`).toBeLessThanOrEqual(MAIN_SKY_HORIZON + 1)
+    expect(r.minY, `ridge ${r.style} top`).toBeGreaterThanOrEqual(-1)
+  }
+  /* and the ground starts exactly at the band's base line, so below
+     the mountains is ground all the way to the player's feet */
+  const ground = frame.filter(p => p.kind === 'rect' && p.style === GROUND_DAY && p.maxX - p.minX > 300)
+  expect(ground.length).toBeGreaterThan(0)
+  expect(Math.min(...ground.map(g => g.minY))).toBeCloseTo(MAIN_SKY_HORIZON, 0)
+  return Math.max(...ridges.map(r => r.maxY))
+}
 
-describe('main camera: the ridges stay in the distance (close-camera round)', () => {
-  it('at spawn (clearing, dusk): no ridge paint below the horizon, and the band ends well above the player\u2019s head', async () => {
-    const world = createWorld('Ridge', 'Wanderer') // spawn (0, 3), 18:00 → dusk
+describe('main camera: the mountains stay at the top of the frame (composition round 2)', () => {
+  it('at spawn (clearing, midday — Jacob\u2019s photo conditions): band at the top, ground from the band line, band ends well above the player\u2019s head', async () => {
+    const world = createWorld('Ridge', 'Wanderer')
+    world.time = '13:50' // the photo's clock: midday, day phase
     const frame = await renderMain(world)
-    const horizon = horizonOnScreen(world.player.z)
-    expect(horizon).toBeCloseTo(84.1, 1) // was 116.5 at MAIN_ZOOM 1.5 — "much higher"
-    const ridges = frame.filter(p => p.kind === 'poly' && RIDGE_COLORS.dusk.includes(p.style))
-    expect(ridges.length).toBeGreaterThanOrEqual(3) // farFar, far, farSoft, across the settled frames
-    for (const r of ridges) {
-      expect(r.maxY, `ridge ${r.style} bottom vs horizon`).toBeLessThanOrEqual(horizon + 1)
-    }
+    const ridgeBottom = expectBandAndGround(frame, 'day')
     /* the player's head (30 native px over the anchor at the spawn
-       figure scale) clears the ridge band by a wide margin of open
-       ground and sky — nobody is standing on any mountains */
+       figure scale) clears the ridge band by a wide margin — and the
+       player himself is over 40% of the frame now */
     const headTop = MAIN_ANCHOR_Y - 30 * mainFigureScale(world.player.z)
-    const ridgeBottom = Math.max(...ridges.map(r => r.maxY))
     expect(ridgeBottom).toBeLessThan(headTop - 40)
-    /* and the ground really does start at that horizon line */
-    const ground = frame.filter(p => p.kind === 'rect' && p.style === GROUND_DAY && p.maxX - p.minX > 300)
-    expect(ground.length).toBeGreaterThan(0)
-    expect(Math.min(...ground.map(g => g.minY))).toBeCloseTo(horizon, 0)
+    expect(30 * mainFigureScale(world.player.z)).toBeGreaterThanOrEqual(0.4 * 270)
   }, 20000)
 
-  it('walked north in the clearing (standing with Mara, day): ridge paint still never crosses the horizon line', async () => {
+  it('at the far north edge (z=-12, midday): the SAME band — this is the position in Jacob\u2019s photo, where the old framing put ridge paint at y\u2248227', async () => {
+    const world = createWorld('Ridge', 'Wanderer')
+    world.time = '13:50'
+    world.player.z = -12 // the engine's own clamp: the farthest north a player can stand
+    const frame = await renderMain(world)
+    const ridgeBottom = expectBandAndGround(frame, 'day')
+    /* the band's base is ~176px above the player's feet: nobody
+       stands on a mountain, at the position where they used to */
+    expect(ridgeBottom).toBeLessThan(MAIN_ANCHOR_Y - 150)
+    /* and the far-edge player is still a presence, not a token */
+    expect(30 * mainFigureScale(-12)).toBeGreaterThan(0.35 * 270)
+  }, 20000)
+
+  it('standing with Mara (z=-7.2, midday): band and ground hold', async () => {
     const world = createWorld('Ridge', 'Wanderer')
     world.time = '12:00'
     world.player.x = 1.5
     world.player.z = -7.2
     const frame = await renderMain(world)
-    const horizon = horizonOnScreen(world.player.z)
-    const ridges = frame.filter(p => p.kind === 'poly' && RIDGE_COLORS.day.includes(p.style))
-    expect(ridges.length).toBeGreaterThanOrEqual(3)
-    for (const r of ridges) {
-      expect(r.maxY, `ridge ${r.style} bottom vs horizon`).toBeLessThanOrEqual(horizon + 1)
-    }
+    expectBandAndGround(frame, 'day')
   }, 20000)
 
-  it('on the road (day): ridge paint still never crosses the horizon line', async () => {
+  it('at spawn (dusk): band and ground hold in the dusk ranges', async () => {
+    const world = createWorld('Ridge', 'Wanderer') // 18:00 → dusk
+    const frame = await renderMain(world)
+    expectBandAndGround(frame, 'dusk')
+  }, 20000)
+
+  it('at spawn (night): band and ground hold in the night ranges', async () => {
+    const world = createWorld('Ridge', 'Wanderer')
+    world.time = '23:00'
+    const frame = await renderMain(world)
+    expectBandAndGround(frame, 'night')
+  }, 20000)
+
+  it('on the road (midday): band and ground hold', async () => {
     const world = createWorld('Ridge', 'Wanderer')
     world.time = '12:00'
     world.scene = 'road'
     world.player.x = 0
     world.player.z = -2
     const frame = await renderMain(world)
-    const horizon = horizonOnScreen(world.player.z)
-    const ridges = frame.filter(p => p.kind === 'poly' && RIDGE_COLORS.day.includes(p.style))
-    expect(ridges.length).toBeGreaterThanOrEqual(3)
-    for (const r of ridges) {
-      expect(r.maxY, `ridge ${r.style} bottom vs horizon`).toBeLessThanOrEqual(horizon + 1)
-    }
+    expectBandAndGround(frame, 'day')
   }, 20000)
 })

@@ -10,14 +10,18 @@ import { playerWeapon } from './engine'
  *    the Valheim / Grounded mould. It follows the player tightly: the
  *    player is big, anchored at screen centre in the lower foreground,
  *    and the world scrolls past them through the stage projection.
- *    Trees, the shack and the rune door tower past the horizon, a fog
- *    band sits on the horizon, and dark grass silhouettes frame the
- *    bottom corners. (It used to be a wide resting stage; Jacob asked
- *    for the close follow camera instead.)
- *  - SceneView (cine): the same diorama under a slow cinematic orbit. The
- *    PLAYER is the focal point 24/7 — the camera follows the player and
- *    the orbit sweeps the world's layers around them; it never wanders
- *    off on its own. It eases to a stop when a fight is active or an
+ *    Its backdrop is painted in screen space — the mountain ranges
+ *    live in a fixed band at the very top of the frame (composition
+ *    round 2) — a fog bank sits on that band's base line, and dark
+ *    grass silhouettes frame the bottom corners. (It used to be a
+ *    wide resting stage; Jacob asked for the close follow camera
+ *    instead.)
+ *  - SceneView (cine): the same diorama under a continuous cinematic
+ *    ORBIT — a full 360° revolution of the world's parallax layers
+ *    around the player, drone-style, one turn per ~24s. The PLAYER
+ *    is the focal point 24/7 — the camera follows the player and the
+ *    orbit revolves the layers around them; it never wanders off on
+ *    its own. It eases to a stop when a fight is active or an
  *    overlay is open, still framed on the player.
  *  - FirstPersonView: what the character sees, projected from the player's
  *    engine position and facing (facing is renderer view-state derived from
@@ -776,13 +780,16 @@ function nightEyesAlpha(time: number): number {
 }
 
 /** A far shape crosses the ridge line every minute or so — too distant to
- *  be anything the player could reach, gone before it can be studied. */
-function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number) {
+ *  be anything the player could reach, gone before it can be studied.
+ *  The line it crosses is the caller's horizon: the stage's for the
+ *  cinematic view, the main view's screen-space band base for the
+ *  hero camera. */
+function drawRidgeSilhouette(ctx: Ctx, time: number, W: number, camOff: number, horizonY: number = STAGE_HORIZON) {
   const cyc = time % 67
   if (cyc >= 24) return
   const p = cyc / 24
   const sx = -30 + p * (W + 60) + camOff
-  const sy = STAGE_HORIZON - 3 + Math.sin(p * Math.PI) * 2
+  const sy = horizonY - 3 + Math.sin(p * Math.PI) * 2
   const lp = Math.round(Math.sin(time * 5.2) * 1)
   ctx.fillStyle = 'rgba(10,14,22,0.8)'
   ctx.fillRect(Math.round(sx - 8), Math.round(sy - 6), 15, 5)            // body
@@ -840,16 +847,33 @@ export const CINE_FOLLOW_RATE = 0.09
 export function cineCamStep(camX: number, playerX: number): number {
   return camX + (playerX - camX) * animRate(CINE_FOLLOW_RATE)
 }
-/** The cinematic orbit: how fast the phase advances per frame, and
- *  the extra boost Jacob asked for on top of the global ×3 ("a much
- *  faster rotating camera for the cinematic box"). The phase drives
- *  the parallax sway and the breathing zoom AROUND the anchored
- *  player — the player stays the focal point; the world rotates
- *  around them. One full sway cycle took ~50s at the old rate
- *  (0.0021/frame); at 0.0021 × ANIM_SPEED × CINE_ORBIT_BOOST it
- *  takes ~5.5s — nine times faster. */
-export const CINE_ORBIT_RATE = 0.0021
-export const CINE_ORBIT_BOOST = 3
+/** The cinematic orbit (Jacob: "still is not doing a 360 pan around
+ *  like a drone or helicopter would around a major crash"). The old
+ *  orbit was a SWAY: sin(phase) pushed the parallax layers ±11px and
+ *  back — the world rocked, it never went AROUND. The orbit is now a
+ *  REVOLUTION: the phase is an angle that advances in ONE direction
+ *  at a constant rate, one full turn per CINE_ORBIT_PERIOD_S seconds
+ *  of real time, and every parallax layer drifts continuously with
+ *  it — far ridges crawl, the near treeline moves faster, the blurred
+ *  foreground sweeps fastest, all wrapping seamlessly because the
+ *  ridge profiles are functions of position (ridgeHeightAt), not
+ *  fixed polygons that slide off-frame. A gentle altitude bob and
+ *  the breathing zoom ride on the same angle. The player never
+ *  leaves the follow point: the orbit moves the world's layers and
+ *  the light, never the camera's anchor — a drone circling a subject
+ *  who stays centred in frame. The advance is dt-based (real
+ *  seconds), so the period is the period at any refresh rate. */
+export const CINE_ORBIT_PERIOD_S = 24
+/** Advance the orbit angle: vel eases the motion in and out around
+ *  pauses; at vel 1 the angle gains exactly 2π per period. */
+export const cineOrbitStep = (phase: number, vel: number, dt: number): number =>
+  phase + vel * dt * (Math.PI * 2 / CINE_ORBIT_PERIOD_S)
+/** Continuous one-direction drift (stage px) the orbit gives each
+ *  backdrop layer per radian of phase: depth sets the speed — the
+ *  far range barely moves, the near treeline travels ~3× farther
+ *  over one revolution, and the foreground layer (in the draw loop)
+ *  sweeps faster still. */
+export const ORBIT_DRIFT: [number, number, number] = [9, 18, 30]
 
 /* =========================================================================
  * Main camera — third person, close behind the player (Valheim /
@@ -885,33 +909,63 @@ export const MAIN_FOLLOW_RATE = 0.3
 export function mainCamStep(camX: number, playerX: number): number {
   return camX + (playerX - camX) * animRate(MAIN_FOLLOW_RATE)
 }
-/** The hero framing: the whole stage rendering is magnified by this
- *  much about the player, and the player's feet are pinned this far
- *  down the 270px frame — lower-centre foreground, head in the frame's
+/** The hero framing: the world rendering is magnified by this much
+ *  about the player, and the player's feet are pinned this far down
+ *  the 270px frame — lower-centre foreground, head in the frame's
  *  middle band, world rising behind and above them.
  *
- *  CLOSE-CAMERA ROUND (Jacob, playtesting the 1.5 framing: "even
- *  right when i start the game im already standing on the mountains,
- *  and the main camera is not a close ground view of the player. I
- *  need the horizon to be much higher"). Measured at spawn, he was
- *  right about the composition: the horizon sat at y=116.5 of 270
- *  (43% down the frame), the ridge ranges filled the top ~40% as a
- *  hard-edged backdrop wall, and the player stood ~74px tall on a
- *  shallow floor in front of it — a stage set, not ground you stand
- *  IN. In this framing the horizon's screen height is not a stage
- *  constant: it is MAIN_ANCHOR_Y − (stageFootY(playerZ) −
- *  STAGE_HORIZON) · MAIN_ZOOM, so ZOOM is the dial that raises it.
- *  At 1.9, at spawn: the horizon rises to y≈84 (31% down), the
- *  ground plane owns the lower ~69% of the frame, the player stands
- *  ~94px tall (~35% of the frame), and the ridge band compresses
- *  into the distance at the top — its bases on the horizon line,
- *  ~154px of open ground between that line and the player's feet.
- *  The price is the honest one: the frame shows ≈11.5 world units
- *  across (was ≈14.5), and a same-depth NPC leaves the frame at
- *  ≈5.7 units east/west — still well outside talking range (3.2u),
- *  which stays comfortably in frame. */
-export const MAIN_ZOOM = 1.9
+ *  COMPOSITION ROUND 2 (Jacob, with a photo of his laptop: "the
+ *  mountains are on the bottom, when they should be on the top…
+ *  the character is standing on mountains, but should never be
+ *  able"). The round-1 fix measured the spawn view and passed it —
+ *  but Jacob's save had him standing at the clearing's far north
+ *  edge, and there the OLD framing fell apart completely, measured
+ *  this round by rendering the shipped code at his conditions
+ *  (midday, z=-12): because the backdrop was painted THROUGH the
+ *  hero transform, the stage horizon's screen height was
+ *  MAIN_ANCHOR_Y − (stageFootY(playerZ) − STAGE_HORIZON) · ZOOM —
+ *  y≈84 at spawn, but y≈227 (84% down the frame) at z=-12. The
+ *  ridge ranges are anchored to that horizon, so they slid down
+ *  with it: at the north edge the mountain band filled the lower
+ *  middle of the frame, its base landed at the player's ankles,
+ *  the depth-shrunk player stood ~28% tall inside it, and the dog
+ *  stood squarely ON the ridge line. No clamp on the stage-space
+ *  backdrop can fix that — the backdrop's screen position was a
+ *  function of where the player stands.
+ *
+ *  So the main view's backdrop no longer goes through the hero
+ *  transform at all. It is painted in SCREEN space: sky, sun/moon,
+ *  clouds and the three ridge ranges live in a fixed band at the
+ *  very top of the frame, bases on MAIN_SKY_HORIZON, and below that
+ *  line the frame is ground — the stage ground is re-anchored so
+ *  its top edge lands exactly on the band's base at every player
+ *  position. Mountains at the top, world around the character,
+ *  feet on earth: a property of the frame, not of the position.
+ *  MAIN_ZOOM also rises 1.9 → 2.5 (Jacob: "still zoomed way out
+ *  and needs to be closer"), and the main view's figure depth scale
+ *  is compressed (mainStageScale) so the player stays big even at
+ *  the far edge of the world: ~128px at spawn (47% of the frame),
+ *  ~103px (38%) at the far north edge. The price is the honest one:
+ *  the frame shows ≈8.7 world units across, and a same-depth NPC
+ *  leaves the frame at ≈4.4 units east/west — still outside
+ *  talking range (3.2u), which stays in frame. */
+export const MAIN_ZOOM = 2.5
 export const MAIN_ANCHOR_Y = 238
+/** The main view's mountain band: the ridge ranges' bases sit on
+ *  this screen line and their crests rise above it — the top ~23%
+ *  of the frame is sky and distance, everything below the line is
+ *  the world the character stands in. Fixed in screen space, so no
+ *  player position can drag the mountains down the frame again. */
+export const MAIN_SKY_HORIZON = 62
+/** The main view's figure depth scale: the stage's honest range
+ *  (0.55 far → 1.19 near) shrank a far-edge player to a token —
+ *  28% of the frame at z=-12 under the old zoom, standing inside
+ *  the slid-down ridge band in Jacob's photo. The main camera is a
+ *  composed shot, so its depth range is compressed (0.86 far →
+ *  1.14 near): far figures still read smaller than near ones, but
+ *  nobody the camera follows shrinks away. The cinematic view keeps
+ *  the stage's own stageScale — its framing is the wide one. */
+export const mainStageScale = (z: number): number => 0.86 + (z + 12) * 0.01375
 /** Where the main camera puts a world point once its follow has
  *  converged (camX = the player's x): screen x, foot y, and the total
  *  figure draw scale at that depth. One projection for everything —
@@ -926,8 +980,12 @@ export function mainProject(viewW: number, x: number, z: number, camX: number, p
 }
 /** The main view's total draw scale for a figure standing at depth z —
  *  the reference truth every other view's distances are judged
- *  against (see the FP calibration below). */
-export const mainFigureScale = (z: number): number => stageScale(z) * STAGE_FIGURE * MAIN_ZOOM
+ *  against (see the FP calibration below). Since composition round 2
+ *  it runs on the main view's compressed depth scale (mainStageScale),
+ *  not the stage's — the FP law below was fitted against an older
+ *  main framing and is retained as an invariance record, not a live
+ *  fit; see its own comment. */
+export const mainFigureScale = (z: number): number => mainStageScale(z) * STAGE_FIGURE * MAIN_ZOOM
 
 /* =========================================================================
  * The stage projection — a camera ON the ground, not above it.
@@ -956,6 +1014,35 @@ export const mainFigureScale = (z: number): number => stageScale(z) * STAGE_FIGU
 export const STAGE_HORIZON = 178
 export const stageFootY = (z: number): number => STAGE_HORIZON + 6 + (z + 12) * 5.0
 export const stageScale = (z: number): number => 0.55 + (z + 12) * 0.032
+
+/* =========================================================================
+ * Ridge profiles — the mountain ranges are FUNCTIONS of position,
+ * not fixed polygons. Each layer's crest height at any x is a smooth
+ * value-noise swell between seeded segment peaks, defined for every
+ * x, positive everywhere (a crest is always ABOVE its horizon line,
+ * never below it — that is a property of the function, not a clamp
+ * applied after the fact). Two payoffs:
+ *  - The cinematic orbit can drift the layers in one direction
+ *    forever: sampling the same function at x + drift wraps
+ *    seamlessly, where sliding a fixed polygon ran out of mountain.
+ *  - The main camera paints its ranges from the same functions in
+ *    SCREEN space (see MAIN_SKY_HORIZON), so the band's position is
+ *    a property of the frame, not of where the player happens to
+ *    stand — the round-2 composition fix.
+ * ========================================================================= */
+export const RIDGE_SEG: [number, number, number] = [118, 86, 64]
+export const RIDGE_AMP: [number, number, number] = [30, 40, 20]
+export const RIDGE_MIN: [number, number, number] = [8, 5, 3]
+export function ridgeHeightAt(layer: number, x: number): number {
+  const seg = RIDGE_SEG[layer], amp = RIDGE_AMP[layer], min = RIDGE_MIN[layer]
+  const i = Math.floor(x / seg), f = (x - i * seg) / seg
+  const peak = (n: number) => {
+    const s = Math.sin(n * 127.1 + layer * 311.7) * 43758.5453
+    return min + (s - Math.floor(s)) * (amp - min)
+  }
+  const u = f * f * (3 - 2 * f) // smoothstep: crests join without corners
+  return peak(i) + (peak(i + 1) - peak(i)) * u
+}
 /* SPACING (Jacob: "there's a lot of distance between points in the
  * visual space but it's all squished together — I want it more spread
  * out and open. The game should feel big."). Measured, the squish was
@@ -965,21 +1052,24 @@ export const stageScale = (z: number): number => 0.55 + (z + 12) * 0.032
  * are 40-67px tall — everything stacked into one shallow band and the
  * clearing read as one tight diorama. The fix spreads BOTH axes:
  *  - WORLD_PX 18 → 22 (+22%): the main view's hero framing now maps
- *    22 · MAIN_ZOOM = 41.8px to a world unit horizontally (33px when
- *    MAIN_ZOOM was 1.5; 1.9 since the close-camera round — see
- *    MAIN_ZOOM); the stage shows ≈21.8 units across, the main view
- *    ≈11.5, the side views ≈12.
+ *    22 · MAIN_ZOOM = 55px to a world unit horizontally (27px in the
+ *    first hero framing at zoom 1.5, 41.8 at 1.9, 55 since
+ *    composition round 2 raised MAIN_ZOOM to 2.5 — see MAIN_ZOOM);
+ *    the stage shows ≈21.8 units across, the main view ≈8.7, the
+ *    side views ≈12.
  *  - stageFootY slope 3.55 → 5.0px per z-unit (+41%): depth points
- *    separate vertically — that same Mara↔Bramble gap is now 57px in
- *    the main view (45px at the old zoom) — and far feet still land
- *    6px under the horizon while near feet pass the bottom edge, so
- *    the band stays honest.
+ *    separate vertically — that same Mara↔Bramble gap is now 75px
+ *    in the main view (57px at zoom 1.9, ~32 before the spacing
+ *    round) — and far feet still land 6px under the horizon while
+ *    near feet pass the bottom edge, so the band stays honest.
  *  - stageScale's depth range widens (0.55 far → 1.19 near, was
  *    0.60 → 1.03): far figures shrink more, near figures grow more,
- *    so size itself argues distance.
+ *    so size itself argues distance. (The main view compresses this
+ *    range for its figures — mainStageScale — so its followed
+ *    player never shrinks to a token at the far edge.)
  * Bigness has a price and it is the right one: fewer landmarks share
  * the frame. In the main view a same-depth NPC leaves the frame at
- * ≈5.7 units east/west of the player (240px ÷ 41.8px) — well outside
+ * ≈4.4 units east/west of the player (240px ÷ 55px) — still outside
  * talking range (labels show under 3.2 units, and interaction
  * auto-approaches first), so anyone you can speak to is someone you
  * can see; the rest of the world is genuinely ELSEWHERE and scrolls
@@ -1354,21 +1444,18 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       actorsRef.current = rendered
       const playerR = rendered.get('player') ?? { x: w.player.x, z: w.player.z, walk: 0, moving: false }
 
-      /* cinematic orbit: phase advances only while unpaused, easing in/out.
-         The orbit is NOT part of the camera position — it is applied to the
-         parallax layers and the breathing zoom, below. */
+      /* cinematic orbit: the phase is an ANGLE that advances in one
+         direction only while unpaused, easing in/out — a full 360°
+         revolution per CINE_ORBIT_PERIOD_S (see cineOrbitStep). The
+         orbit is NOT part of the camera position — it drives the
+         parallax layers' continuous drift, the altitude bob and the
+         breathing zoom, below. The player stays on the follow point
+         and the world revolves around them, drone-style. */
       const cine = cineRef.current
       if (variant === 'cine') {
         cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03 * ANIM_SPEED
-        /* the orbit, much faster (Jacob): the global ×3 and the
-           orbit's own ×3 boost compound — one full sway of the
-           parallax layers and breathing zoom now takes ~5.5s
-           instead of ~50s. The phase still never enters the camera
-           position: the player stays on the follow point and the
-           world rotates around them. */
-        cine.phase += cine.vel * CINE_ORBIT_RATE * ANIM_SPEED * CINE_ORBIT_BOOST
+        cine.phase = cineOrbitStep(cine.phase, cine.vel, dt)
       } else { cine.vel = 0; cine.phase = 0 }
-      const orbitSway = variant === 'cine' ? Math.sin(cine.phase) : 0
       const zoom = variant === 'cine' ? 1 + 0.045 * Math.sin(cine.phase * 0.63 + 1.3) : 1
 
       /* camera: BOTH third-person views are glued to the player now. The
@@ -1383,97 +1470,190 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       else camRef.current.x = mainCamStep(camRef.current.x, playerR.x)
       const camX = camRef.current.x
 
-      ctx.save()
-      if (variant === 'main') {
-        /* the hero framing: magnify the stage rendering about the
-           player's stage position and re-anchor that point to
-           (centre, MAIN_ANCHOR_Y) — the player is pinned big in the
-           lower-centre foreground, and everything else (world, sky,
-           horizon) takes its place relative to them */
+      /* -- backdrop -- */
+      let cloudPts: Array<[number, number]> = []
+      /* Sample one ridge layer as a filled range whose crests ride
+         ABOVE baseY and whose base sits exactly ON it. The profile is
+         ridgeHeightAt — a function of position — so any horizontal
+         drift (camera parallax, the cinematic orbit) wraps seamlessly
+         instead of sliding a fixed polygon off the frame's edge. */
+      const drawRidgeLayer = (layer: number, baseY: number, off: number, color: string) => {
+        const pts: number[][] = [[-24, baseY]]
+        for (let sx = -24; sx <= W + 24; sx += 8) pts.push([sx, baseY - ridgeHeightAt(layer, sx / (W / VIEW_W) + off)])
+        pts.push([W + 24, baseY])
+        poly(ctx, pts, color)
+      }
+      /* the hero framing: magnify the world rendering about the
+         player's stage position and re-anchor that point to
+         (centre, MAIN_ANCHOR_Y) — the player is pinned big in the
+         lower-centre foreground, and the world takes its place
+         relative to them */
+      const heroOn = () => {
         const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
         ctx.translate(W / 2, MAIN_ANCHOR_Y); ctx.scale(MAIN_ZOOM, MAIN_ZOOM); ctx.translate(-px, -py)
-      } else if (zoom !== 1) {
-        const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
-        ctx.translate(px, py); ctx.scale(zoom, zoom); ctx.translate(-px, -py)
       }
-
-      /* -- backdrop (parallax 0.25) -- */
-      let cloudPts: Array<[number, number]> = []
-      const grad = ctx.createLinearGradient(0, 0, 0, H)
-      grad.addColorStop(0, pal.skyTop); grad.addColorStop((horizon - 3) / H, pal.skyLow); grad.addColorStop((horizon + 3) / H, pal.groundDark); grad.addColorStop(1, pal.groundDark)
-      ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
-      if (!interior) {
+      ctx.save()
+      if (variant === 'main' && !interior) {
+        /* THE MAIN BACKDROP IS PAINTED IN SCREEN SPACE (composition
+           round 2 — see MAIN_SKY_HORIZON). Sky, sun/moon, clouds and
+           the mountain ranges live in a fixed band at the very top of
+           the frame, bases on the band line; below it, a hazed ground
+           wash that the stage ground covers from exactly that line
+           down. The hero transform below applies to the WORLD —
+           ground, props, actors — never to the distance, so no player
+           position can drag the mountains down the frame or under
+           anyone's feet again. */
+        const band = MAIN_SKY_HORIZON
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, band)
+        skyGrad.addColorStop(0, pal.skyTop); skyGrad.addColorStop(1, pal.skyLow)
+        ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, W, band)
+        ctx.fillStyle = pal.ground; ctx.fillRect(0, band, W, H - band)
+        const wash = ctx.createLinearGradient(0, band, 0, band + 90)
+        wash.addColorStop(0, hexA(pal.skyLow, 0.45)); wash.addColorStop(1, hexA(pal.skyLow, 0))
+        ctx.fillStyle = wash; ctx.fillRect(0, band, W, 90)
         if (night) {
           const rnd = seeded(7)
-          for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * (horizon - 16), 1, 1, 'rgba(230,225,200,0.7)')
+          for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * (band - 14), 1, 1, 'rgba(230,225,200,0.7)')
           /* a few bright stars among the dim field, one with a sparkle cross */
-          for (let i = 0; i < 5; i++) rect(ctx, rnd() * W, rnd() * (horizon - 30), 2, 1, 'rgba(240,236,210,0.9)')
-          const sx2 = 40 + rnd() * (W - 80), sy2 = 18 + rnd() * 40
+          for (let i = 0; i < 5; i++) rect(ctx, rnd() * W, rnd() * (band - 26), 2, 1, 'rgba(240,236,210,0.9)')
+          const sx2 = 40 + rnd() * (W - 80), sy2 = 8 + rnd() * 22
           rect(ctx, sx2 - 2, sy2, 5, 1, 'rgba(240,236,210,0.35)'); rect(ctx, sx2, sy2 - 2, 1, 5, 'rgba(240,236,210,0.35)')
-          drawMoon(ctx, W - 82, 27, 7)
+          drawMoon(ctx, W - 82, 15, 7)
         } else if (phase === 'day') {
-          rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
-          rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
+          rect(ctx, W - 96, 6, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 2, 31, 31, 'rgba(255,237,181,0.10)')
+          rect(ctx, W - 92, 10, 15, 15, '#ffedb5'); rect(ctx, W - 96, 6, 8, 6, '#fff6d8')
           const rnd = seeded(11)
           for (let i = 0; i < 5; i++) {
-            const bx = rnd() * (W + 60) - 30, cy = 16 + rnd() * 42
+            const bx = rnd() * (W + 60) - 30, cy = 8 + rnd() * 30
             const cx = ((bx + time * 2.4) % (W + 90) + W + 90) % (W + 90) - 45
-            cloudPts.push([cx, cy])
             rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)')
             rect(ctx, cx + 18, cy - 5, 9, 2, 'rgba(250,248,238,0.85)')       // a third, smaller puff
             rect(ctx, cx + 3, cy + 3, 24, 1, 'rgba(120,140,160,0.30)')       // the cloud's shaded underside
           }
         } else {
-          /* dawn/dusk: the sun sits ON the horizon now — the camera is
-             down at ground level, so the day's ends happen at eye line */
-          rect(ctx, phase === 'dawn' ? 60 : W - 94, horizon - 24, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, horizon - 27, 7, 5, '#ffc79a')
+          /* dawn/dusk: the sun sits ON the band's base line — the
+             day's ends happen at the eye line of the distance */
+          rect(ctx, phase === 'dawn' ? 60 : W - 94, band - 13, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, band - 16, 7, 5, '#ffc79a')
         }
-        const off = -camX * WORLD_PX * 0.25 + orbitSway * 11
-        /* three receding ridge layers with haze between them — the distance
-           goes blue and quiet instead of stopping at one silhouette.
-           Their crests are anchored to the horizon: the far range rides
-           high in the sky, and the near treeline now sits ON the horizon
-           line, never below it. It used to dip 4–8px UNDER the line
-           (horizon + 6 / + 8 / + 4), which planted mountain silhouette
-           inside the ground band — in the main camera's hero framing
-           those dips magnified to ~12px of ridge below the horizon,
-           right where the eye expects open ground, and the spawn view
-           read as the player standing ON the mountains (Jacob's
-           report). The rule now, pinned by camera-ridge.test.tsx:
-           backdrop silhouettes live at or above the horizon; below the
-           line is ground, all the way to the player's feet. */
-        poly(ctx, [[0, horizon], [X(70) + off * 0.5, horizon - 44], [X(150) + off * 0.5, horizon - 20], [X(230) + off * 0.5, horizon - 48], [X(310) + off * 0.5, horizon - 22], [X(390) + off * 0.5, horizon - 40], [W, horizon - 30], [W, horizon]], pal.farFar)
-        const hz = ctx.createLinearGradient(0, horizon - 22, 0, horizon)
+        const par = -camX * WORLD_PX * 0.25
+        /* three receding ridge layers with haze between them — the
+           distance goes blue and quiet instead of stopping at one
+           silhouette. Their bases sit ON the band line and their
+           crests above it, by construction of the profile function:
+           mountain paint exists only inside the top band, and below
+           the line is ground, all the way to the player's feet. The
+           rule is pinned by camera-ridge.test.tsx. */
+        drawRidgeLayer(0, band, par * 0.5, pal.farFar)
+        const hz = ctx.createLinearGradient(0, band - 22, 0, band)
         hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
-        ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
-        poly(ctx, [[0, horizon], [X(60) + off, horizon - 30], [X(128) + off, horizon - 4], [X(196) + off, horizon - 38], [X(268) + off, horizon - 6], [X(338) + off, horizon - 32], [X(408) + off, horizon - 2], [W, horizon - 24], [W, horizon]], pal.far)
-        poly(ctx, [[0, horizon], [X(44) + off, horizon - 8], [X(110) + off, horizon - 2], [X(188) + off, horizon - 14], [X(262) + off, horizon - 3], [X(330) + off, horizon - 10], [X(404) + off, horizon - 2], [W, horizon - 8], [W, horizon]], pal.farSoft)
-        if (variant === 'main') {
-          /* Valheim's mist: a fog bank sitting ON the horizon in the
-             main camera — the distance goes soft and pale before it
-             reaches the treeline, so the midground stands out against
-             weather, not against a hard silhouette edge */
-          const fog = ctx.createLinearGradient(0, horizon - 54, 0, horizon + 18)
-          fog.addColorStop(0, hexA(pal.skyLow, 0)); fog.addColorStop(0.7, hexA(pal.skyLow, 0.34)); fog.addColorStop(1, hexA(pal.skyLow, 0))
-          ctx.fillStyle = fog; ctx.fillRect(-90, horizon - 54, W + 180, 72)
-        }
+        ctx.fillStyle = hz; ctx.fillRect(0, band - 22, W, 22)
+        drawRidgeLayer(1, band, par, pal.far)
+        drawRidgeLayer(2, band, par * 1.5, pal.farSoft)
+        /* Valheim's mist: a fog bank sitting ON the band's base line —
+           the distance goes soft and pale before it reaches the
+           treeline, so the midground stands out against weather, not
+           against a hard silhouette edge */
+        const fog = ctx.createLinearGradient(0, band - 40, 0, band + 14)
+        fog.addColorStop(0, hexA(pal.skyLow, 0)); fog.addColorStop(0.7, hexA(pal.skyLow, 0.34)); fog.addColorStop(1, hexA(pal.skyLow, 0))
+        ctx.fillStyle = fog; ctx.fillRect(0, band - 40, W, 54)
         if (w.scene === 'quarry') {
-          poly(ctx, [[0, horizon], [0, horizon - 56], [X(52), horizon - 38], [X(66), horizon]], '#6b6359')
-          poly(ctx, [[W, horizon], [W, horizon - 62], [W - X(56), horizon - 42], [W - X(72), horizon]], '#655d54')
+          poly(ctx, [[0, band], [0, band - 44], [52, band - 30], [66, band]], '#6b6359')
+          poly(ctx, [[W, band], [W, band - 48], [W - 56, band - 33], [W - 72, band]], '#655d54')
+        }
+        if (night && (w.scene === 'clearing' || w.scene === 'road')) {
+          /* the night treeline eyes, in the band at its base line */
+          const ea = nightEyesAlpha(time)
+          if (ea > 0.01) {
+            const ernd = seeded(900 + Math.floor(time / 23) * 17)
+            const ex = -11 + ernd() * 22, ey = band - 5 - ernd() * 3, second = ernd() > 0.55
+            const ex2 = -11 + ernd() * 22
+            ctx.fillStyle = `rgba(255,214,140,${(ea * 0.85).toFixed(3)})`
+            const esx = W / 2 + (ex - camX) * WORLD_PX * 0.9
+            ctx.fillRect(Math.round(esx - 3), Math.round(ey), 2, 2)
+            ctx.fillRect(Math.round(esx + 2), Math.round(ey), 2, 2)
+            if (second) {
+              const esx2 = W / 2 + (ex2 - camX) * WORLD_PX * 0.9
+              ctx.fillRect(Math.round(esx2 - 3), Math.round(ey + 2), 2, 2)
+              ctx.fillRect(Math.round(esx2 + 2), Math.round(ey + 2), 2, 2)
+            }
+          }
         }
         if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 4)
-        if (!night) drawRidgeSilhouette(ctx, time, W, off)
+        if (!night) drawRidgeSilhouette(ctx, time, W, par, band)
+        heroOn()
       } else {
-        rect(ctx, 0, 0, W, horizon + 30, '#202839')
-        const rnd = seeded(sceneSeed(w.scene))
-        for (let i = 0; i < 130; i++) rect(ctx, rnd() * W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
-        for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * (W - 60), cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
-        poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#171e2c')
+        if (variant === 'main') heroOn()
+        else if (zoom !== 1) {
+          const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
+          ctx.translate(px, py); ctx.scale(zoom, zoom); ctx.translate(-px, -py)
+        }
+        /* the cinematic drone's altitude: the backdrop breathes a
+           few px up and down on the orbit angle while the ground and
+           the player stay put — the horizon itself is alive */
+        const cineBob = variant === 'cine' && !interior ? Math.round(Math.sin(cine.phase) * 3.5) : 0
+        if (cineBob !== 0) ctx.translate(0, cineBob)
+        const grad = ctx.createLinearGradient(0, 0, 0, H)
+        grad.addColorStop(0, pal.skyTop); grad.addColorStop((horizon - 3) / H, pal.skyLow); grad.addColorStop((horizon + 3) / H, pal.groundDark); grad.addColorStop(1, pal.groundDark)
+        ctx.fillStyle = grad; ctx.fillRect(-90, -70, W + 180, H + 140)
+        if (!interior) {
+          if (night) {
+            const rnd = seeded(7)
+            for (let i = 0; i < 42; i++) rect(ctx, rnd() * W, rnd() * (horizon - 16), 1, 1, 'rgba(230,225,200,0.7)')
+            /* a few bright stars among the dim field, one with a sparkle cross */
+            for (let i = 0; i < 5; i++) rect(ctx, rnd() * W, rnd() * (horizon - 30), 2, 1, 'rgba(240,236,210,0.9)')
+            const sx2 = 40 + rnd() * (W - 80), sy2 = 18 + rnd() * 40
+            rect(ctx, sx2 - 2, sy2, 5, 1, 'rgba(240,236,210,0.35)'); rect(ctx, sx2, sy2 - 2, 1, 5, 'rgba(240,236,210,0.35)')
+            drawMoon(ctx, W - 82, 27, 7)
+          } else if (phase === 'day') {
+            rect(ctx, W - 96, 14, 23, 23, 'rgba(255,237,181,0.22)'); rect(ctx, W - 100, 10, 31, 31, 'rgba(255,237,181,0.10)')
+            rect(ctx, W - 92, 18, 15, 15, '#ffedb5'); rect(ctx, W - 96, 14, 8, 6, '#fff6d8')
+            const rnd = seeded(11)
+            for (let i = 0; i < 5; i++) {
+              const bx = rnd() * (W + 60) - 30, cy = 16 + rnd() * 42
+              const cx = ((bx + time * 2.4) % (W + 90) + W + 90) % (W + 90) - 45
+              cloudPts.push([cx, cy])
+              rect(ctx, cx, cy, 30, 3, 'rgba(250,248,238,0.85)'); rect(ctx, cx + 7, cy - 3, 16, 3, 'rgba(250,248,238,0.85)')
+              rect(ctx, cx + 18, cy - 5, 9, 2, 'rgba(250,248,238,0.85)')       // a third, smaller puff
+              rect(ctx, cx + 3, cy + 3, 24, 1, 'rgba(120,140,160,0.30)')       // the cloud's shaded underside
+            }
+          } else {
+            /* dawn/dusk: the sun sits ON the horizon now — the camera is
+               down at ground level, so the day's ends happen at eye line */
+            rect(ctx, phase === 'dawn' ? 60 : W - 94, horizon - 24, 13, 13, '#ffb37a'); rect(ctx, phase === 'dawn' ? 57 : W - 97, horizon - 27, 7, 5, '#ffc79a')
+          }
+          /* the orbit's continuous drift: each layer's profile is
+             sampled at x + its own drift — far layers crawl, near
+             layers travel — in ONE direction, forever, around the
+             pinned player (see ORBIT_DRIFT). Camera parallax rides
+             on the same offsets. */
+          const off = -camX * WORLD_PX * 0.25 + (variant === 'cine' ? cine.phase * ORBIT_DRIFT[1] : 0)
+          drawRidgeLayer(0, horizon, -camX * WORLD_PX * 0.25 * 0.5 + (variant === 'cine' ? cine.phase * ORBIT_DRIFT[0] : 0), pal.farFar)
+          const hz = ctx.createLinearGradient(0, horizon - 22, 0, horizon)
+          hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
+          ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
+          drawRidgeLayer(1, horizon, off, pal.far)
+          drawRidgeLayer(2, horizon, -camX * WORLD_PX * 0.25 * 1.5 + (variant === 'cine' ? cine.phase * ORBIT_DRIFT[2] : 0), pal.farSoft)
+          if (w.scene === 'quarry') {
+            poly(ctx, [[0, horizon], [0, horizon - 56], [X(52), horizon - 38], [X(66), horizon]], '#6b6359')
+            poly(ctx, [[W, horizon], [W, horizon - 62], [W - X(56), horizon - 42], [W - X(72), horizon]], '#655d54')
+          }
+          if (phase === 'day' || phase === 'dusk') drawBirds(ctx, time, W, -camX * 4)
+          if (!night) drawRidgeSilhouette(ctx, time, W, off)
+        } else {
+          rect(ctx, 0, 0, W, horizon + 30, '#202839')
+          const rnd = seeded(sceneSeed(w.scene))
+          for (let i = 0; i < 130; i++) rect(ctx, rnd() * W, rnd() * (horizon + 24), 14 + rnd() * 22, 1, 'rgba(120,135,165,0.10)')
+          for (let i = 0; i < 7; i++) { const cx = 30 + rnd() * (W - 60), cy = 26 + rnd() * 90; rect(ctx, cx, cy, 2, 9 + rnd() * 8, '#6fb3e8'); rect(ctx, cx - 1, cy + 3, 4, 2, '#a8d4f5') }
+          poly(ctx, [[X(196), horizon + 26], [X(196), 52], [X(240), 34], [X(284), 52], [X(284), horizon + 26]], '#171e2c')
+        }
+        if (cineBob !== 0) ctx.translate(0, -cineBob)
       }
 
       /* -- eyes in the dark treeline (ambience only — nothing lives there
-            that the engine knows about; it is the night looking back) -- */
-      if (night && !interior && (w.scene === 'clearing' || w.scene === 'road')) {
+            that the engine knows about; it is the night looking back).
+            The main view draws its own in its screen-space backdrop;
+            this stage-space pair serves the cinematic view. -- */
+      if (night && !interior && variant !== 'main' && (w.scene === 'clearing' || w.scene === 'road')) {
         const ea = nightEyesAlpha(time)
         if (ea > 0.01) {
           const ernd = seeded(900 + Math.floor(time / 23) * 17)
@@ -1498,82 +1678,98 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             are thin faint smears and only open out toward the viewer's
             feet. Uniform patches spread over the whole plane was the
             plan-view tell of the old aerial read. -- */
-      rect(ctx, 0, horizon, W, H - horizon, pal.ground)
+      /* The ground's top edge, in stage coordinates. For the
+         cinematic view (and interiors) it is the stage horizon, as
+         always. For the main view it is SOLVED from the frame: the
+         stage y that the hero transform lands exactly on the
+         screen-space mountain band's base line (MAIN_SKY_HORIZON),
+         whatever the player's depth — so the painted ground meets
+         the painted distance at the same screen line everywhere,
+         and the ground texture below is keyed to that edge. */
+      const groundTop = variant === 'main' && !interior
+        ? stageFootY(playerR.z) + (MAIN_SKY_HORIZON - MAIN_ANCHOR_Y) / MAIN_ZOOM
+        : horizon
+      rect(ctx, 0, groundTop, W, H - groundTop, pal.ground)
       if (variant === 'main') {
         /* ground perspective in the main camera: the band falls away
            from the viewer — a breath of light at the horizon, deepening
            to the darkest, richest ground at the bottom edge where the
            camera stands, so the terrain reads as receding ground and
            not a lit strip */
-        const gg = ctx.createLinearGradient(0, horizon, 0, H)
+        const gg = ctx.createLinearGradient(0, groundTop, 0, H)
         gg.addColorStop(0, hexA(pal.groundLight, 0.12)); gg.addColorStop(0.45, hexA(pal.ground, 0)); gg.addColorStop(1, hexA(pal.groundDark, 0.40))
-        ctx.fillStyle = gg; ctx.fillRect(-90, horizon, W + 180, H - horizon)
+        ctx.fillStyle = gg; ctx.fillRect(-90, groundTop, W + 180, H - groundTop)
       }
       {
         const prnd = seeded(sceneSeed(w.scene) + 7)
         for (let i = 0; i < 11; i++) {
-          const px2 = prnd() * W, py2 = horizon + 10 + prnd() * (H - horizon - 14)
-          const depthT = (py2 - horizon) / (H - horizon)
+          const px2 = prnd() * W, py2 = groundTop + 10 + prnd() * (H - groundTop - 14)
+          const depthT = (py2 - groundTop) / (H - groundTop)
           ctx.fillStyle = hexA(prnd() > 0.5 ? pal.groundLight : pal.groundDark, 0.04 + depthT * 0.10)
           ctx.beginPath(); ctx.ellipse(px2, py2, 10 + depthT * 46, 1.5 + depthT * 6, 0, 0, Math.PI * 2); ctx.fill()
         }
         if (interior) {
-          for (let gx = 0; gx < W; gx += 34) rect(ctx, gx, horizon, 1, H - horizon, 'rgba(10,12,20,0.16)')
-          for (let gy = horizon + 16; gy < H; gy += 18) rect(ctx, 0, gy, W, 1, 'rgba(10,12,20,0.16)')
+          for (let gx = 0; gx < W; gx += 34) rect(ctx, gx, groundTop, 1, H - groundTop, 'rgba(10,12,20,0.16)')
+          for (let gy = groundTop + 16; gy < H; gy += 18) rect(ctx, 0, gy, W, 1, 'rgba(10,12,20,0.16)')
         }
       }
       for (const [ccx] of cloudPts) {
         ctx.fillStyle = 'rgba(20,26,20,0.07)'
-        ctx.beginPath(); ctx.ellipse(ccx + 30, horizon + 34, 54, 8, 0, 0, Math.PI * 2); ctx.fill()
+        ctx.beginPath(); ctx.ellipse(ccx + 30, groundTop + 34, 54, 8, 0, 0, Math.PI * 2); ctx.fill()
       }
       {
         const rnd = seeded(sceneSeed(w.scene) + 3)
         for (let i = 0; i < 300; i++) {
-          const gx = rnd() * W, gy = horizon + 5 + rnd() * (H - horizon - 8)
+          const gx = rnd() * W, gy = groundTop + 5 + rnd() * (H - groundTop - 8)
           /* speckle compresses with depth too: single pixels up by the
              horizon, two-pixel flecks down by the viewer's feet — and
              every ninth fleck is a dirt clod, wider and darker, so the
              ground has grain at two sizes, not one */
           if (i % 9 === 0) { rect(ctx, gx, gy, 3, 1, pal.groundDark); continue }
-          rect(ctx, gx, gy, (gy - horizon) / (H - horizon) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
+          rect(ctx, gx, gy, (gy - groundTop) / (H - groundTop) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
-          poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, horizon + 6], [X(240) - camX * WORLD_PX, horizon + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
-          poly(ctx, [[X(240) - camX * WORLD_PX, H], [X(247) - camX * WORLD_PX, H], [X(244) - camX * WORLD_PX, horizon + 6], [X(242) - camX * WORLD_PX, horizon + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, groundTop + 6], [X(240) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+          poly(ctx, [[X(240) - camX * WORLD_PX, H], [X(247) - camX * WORLD_PX, H], [X(244) - camX * WORLD_PX, groundTop + 6], [X(242) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
         }
         if (w.scene === 'quarry') {
           ctx.fillStyle = 'rgba(30,26,22,0.20)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, horizon + 32, 120, 17, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, groundTop + 32, 120, 17, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, horizon + 32, 88, 11, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, groundTop + 32, 88, 11, 0, 0, Math.PI * 2); ctx.fill()
           /* gravel beds: grey speckle and a few two-tone stones */
           const grnd = seeded(sceneSeed(w.scene) + 31)
           for (let i = 0; i < 90; i++) {
-            const gx = grnd() * W, gy = horizon + 8 + grnd() * (H - horizon - 12)
+            const gx = grnd() * W, gy = groundTop + 8 + grnd() * (H - groundTop - 12)
             rect(ctx, gx, gy, 2, 1, ['#8d8478', '#6b6359', '#9a9184'][i % 3])
           }
           for (let i = 0; i < 7; i++) {
-            const gx = grnd() * W, gy = horizon + 16 + grnd() * (H - horizon - 24)
+            const gx = grnd() * W, gy = groundTop + 16 + grnd() * (H - groundTop - 24)
             rect(ctx, gx, gy, 4, 2, '#7d7468'); rect(ctx, gx, gy, 4, 1, '#968c7e')
           }
         }
       }
 
       /* -- props + actors in one y-sorted pass -- */
+      /* the depth scale figures and props are drawn at: the main
+         view uses its compressed range (mainStageScale — nobody the
+         hero camera follows shrinks to a token at the far edge);
+         the cinematic view keeps the stage's own honest range */
+      const figScale = (z: number): number => variant === 'main' ? mainStageScale(z) : stageScale(z)
       type Drawable = { z: number; draw: () => void }
       const layers: Drawable[] = []
       const P = (x: number, z: number) => ({ sx: projX(x, camX, 1), fy: footY(z) })
       if (w.scene === 'clearing' || w.scene === 'road') {
-        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); atScale(sx, fy, stageScale(SHACK_POS[1]), () => drawShack(ctx, sx, fy, night)) } })
+        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); atScale(sx, fy, figScale(SHACK_POS[1]), () => drawShack(ctx, sx, fy, night)) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
-        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); atScale(sx, fy, stageScale(tz), () => drawTree(ctx, sx, fy, ts, night)) } })
+        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); atScale(sx, fy, figScale(tz), () => drawTree(ctx, sx, fy, ts, night)) } })
         for (let i = 0; i < 10; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight); rect(ctx, sx + 1, fy - 3, 1, 3, pal.groundDark); rect(ctx, sx + 4, fy - 2, 1, 2, pal.groundDark) } }) }
       }
       if (w.scene === 'quarry') {
-        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); atScale(sx, fy, stageScale(pz), () => drawPillar(ctx, sx, fy, ph, pb)) } })
-        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); atScale(sx, fy, stageScale(WINCH_POS[1]), () => drawWinch(ctx, sx, fy)) } })
+        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); atScale(sx, fy, figScale(pz), () => drawPillar(ctx, sx, fy, ph, pb)) } })
+        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); atScale(sx, fy, figScale(WINCH_POS[1]), () => drawWinch(ctx, sx, fy)) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
-          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); atScale(sx, fy, stageScale(SCARF_POS[1]), () => drawScarf(ctx, sx, fy, time)) } })
+          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); atScale(sx, fy, figScale(SCARF_POS[1]), () => drawScarf(ctx, sx, fy, time)) } })
         }
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * WORLD_PX * 0.74
@@ -1588,10 +1784,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
       if (w.scene === 'lower-passage') {
-        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); atScale(sx, fy, stageScale(DOOR_POS[1]), () => drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night)) } })
+        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); atScale(sx, fy, figScale(DOOR_POS[1]), () => drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night)) } })
       }
       if (w.scene === 'deep-chamber') {
-        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); atScale(sx, fy, stageScale(ALTAR_POS[1]), () => drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet'))) } })
+        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); atScale(sx, fy, figScale(ALTAR_POS[1]), () => drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet'))) } })
       }
 
       for (const a of actors) {
@@ -1601,7 +1797,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           layers.push({
             z: a.z, draw: () => {
               const sx = projX(a.x, camX, 1), fy = footY(a.z)
-              atScale(sx, fy, stageScale(a.z), () => drawCorpse(ctx, sx, fy, a.kind === 'dog' ? 'dog' : a.kind === 'boar' ? 'boar' : a.kind === 'bramble' ? 'bush' : 'person'))
+              atScale(sx, fy, figScale(a.z), () => drawCorpse(ctx, sx, fy, a.kind === 'dog' ? 'dog' : a.kind === 'boar' ? 'boar' : a.kind === 'bramble' ? 'bush' : 'person'))
             },
           })
           continue
@@ -1635,7 +1831,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             /* rim light: the phase's key colour on the lit edge — cool
                moonlight at night, gold at the day's ends, sky by day */
             const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
-            const drawFigure = () => atScale(sx, figY, stageScale(az), () => {
+            const drawFigure = () => atScale(sx, figY, figScale(az), () => {
               if (a.kind === 'bramble') drawBramble(ctx, sx, figY, bob)
               else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : r.walk, pw?.flip ?? false)
               else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, r.moving ? r.walk : 0)
@@ -1653,7 +1849,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             if (flashing) {
               /* the hit lands HERE: a red beat over the figure the
                  frame its health dropped */
-              const fs = stageScale(az) * STAGE_FIGURE
+              const fs = figScale(az) * STAGE_FIGURE
               ctx.fillStyle = 'rgba(255,64,40,0.36)'
               ctx.fillRect(Math.round(sx - 8 * fs), Math.round(figY - 33 * fs), Math.round(16 * fs), Math.round(33 * fs))
             }
@@ -1662,7 +1858,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
                  are drawn at STAGE_FIGURE now, so a fixed offset would
                  land mid-body */
               const topNative = a.kind === 'dog' ? 17 : a.kind === 'boar' ? 16 : a.kind === 'bramble' ? 28 : 31
-              const labelY = figY - Math.round(topNative * stageScale(az) * STAGE_FIGURE * (a.yielding ? 0.68 : 1)) - 3
+              const labelY = figY - Math.round(topNative * figScale(az) * STAGE_FIGURE * (a.yielding ? 0.68 : 1)) - 3
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, labelY + 1)
               ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, labelY)
@@ -1743,7 +1939,18 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           }
         }
         try { ctx.filter = 'blur(2px)' } catch { /* older engines: unblurred band is acceptable */ }
-        ctx.drawImage(fg, variant === 'cine' ? Math.round(orbitSway * -9) : 0, 6)
+        if (variant === 'cine') {
+          /* the orbit's nearest layer: the foreground silhouettes
+             sweep past the lens continuously in the orbit's one
+             direction — ~440px per revolution, the fastest layer —
+             tiled by drawing the band twice so the sweep wraps
+             seamlessly instead of rocking back and forth */
+          const fgShift = Math.floor((cine.phase * 70) % W)
+          ctx.drawImage(fg, -fgShift, 6)
+          if (fgShift > 0) ctx.drawImage(fg, W - fgShift, 6)
+        } else {
+          ctx.drawImage(fg, 0, 6)
+        }
         try { ctx.filter = 'none' } catch { /* noop */ }
       }
 
@@ -1902,13 +2109,19 @@ export function drawViewmodel(ctx: Ctx, W: number, H: number, kind: 'blade' | 'b
  * changed. The regression tests pin the agreement.
  *
  * RETAINED AS FITTED (close-camera round): MAIN_ZOOM has since risen
- * 1.5 → 1.9 — Jacob asked for the centre camera closer, with a much
- * higher horizon — so the centre view now stands closer than the
- * framing this law was fitted to. This law is deliberately NOT
+ * 1.5 → 1.9 → 2.5 and the centre view's figures moved to a compressed
+ * depth scale (mainStageScale) — Jacob kept asking for the centre
+ * camera closer — so the centre view now stands much closer than
+ * the framing this law was fitted to. This law is deliberately NOT
  * re-fitted: the first-person view stays pixel-for-pixel what it was
- * (that round was scoped to the centre display), and the tests now
+ * (those rounds were scoped to the centre display), and the tests
  * pin fpScale/fpGroundY against the 1.5-era main law they were
- * calibrated to, as an invariance record. */
+ * calibrated to, as an invariance record. FP's own backdrop never
+ * had the round-2 bug, either: its ridge crests all sit above
+ * FP_HORIZON and every FP actor stands at fpGroundY, on the ground
+ * side of that line — verified against Jacob's photo, where the FP
+ * mountains sit mid-frame, which is where a standing person sees
+ * distant ranges. */
 export const FP_FOCAL = 100
 export const fpHalfFov = (): number => Math.atan((SIDE_W / 2) / FP_FOCAL)
 export const FP_HORIZON = 116
