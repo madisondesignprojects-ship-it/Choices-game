@@ -280,8 +280,42 @@ const gestureOnly = (t: string): boolean =>
   /\bwave\b|\bpoint\b|\bwhisper\b/.test(t) &&
   !/talk|speak|ask|tell|question|greet|hello|hail|chat|converse|\bsay\b|apologize|threaten|offer/.test(t)
 
+/** Convert a small, explicit set of everyday phrasings into verbs the
+ * existing rules engine already understands. This is local and deterministic:
+ * it changes wording only, never targets, permissions, or outcomes. */
+const normalizeCommonCommandPhrases = (value: string): string => {
+ let text = value
+ const replacements: Array<[RegExp, string]> = [
+  [/\\b(?:get closer|get near|walk up|go over|head over|come over)\\s+(?:to\\s+)?/gi, 'approach '],
+  [/\\bmake my way (?:over )?to\\b/gi, 'approach'],
+  [/\\bmove towards?\\b/gi, 'approach'],
+  [/\\b(?:walking|walked|running|moving|sneaking)\\s+(?:towards?|to|up to)\\b/gi, 'approach'],
+  [/\\b(?:take a closer look at|take a look at|have a look at|check out)\\b/gi, 'examine'],
+  [/\\b(?:catch my breath|take a break|do nothing)\\b/gi, 'rest'],
+  [/\\b(?:say hello to|introduce myself to|start a conversation with|have a conversation with|speak with|chat with)\\b/gi, 'talk to'],
+  [/\\b(?:talking|speaking|chatting)\\s+(?:to|with)\\b/gi, 'talk to'],
+  [/\\b(?:examining|inspecting|investigating|studying|searching|checking)\\b/gi, 'examine'],
+  [/\\basking\\b/gi, 'ask'],
+  [/\\btaking\\b/gi, 'take'],
+  [/\\bpicking\\s+up\\b/gi, 'pick up'],
+  [/\\bgrabbing\\b/gi, 'grab'],
+  [/\\bopening\\b/gi, 'open'],
+  [/\\busing\\b/gi, 'use'],
+  [/\\battacking\\b/gi, 'attack'],
+  [/\\bstriking\\b/gi, 'strike'],
+  [/\\bresting\\b/gi, 'rest'],
+  [/\\bsleeping\\b/gi, 'sleep'],
+  [/\\bwaiting\\b/gi, 'wait'],
+  [/\\bfollowing\\b/gi, 'follow'],
+  [/\\btravell?ing\\b/gi, 'travel'],
+  [/\\bleaving\\b/gi, 'leave'],
+ ]
+ for (const [pattern, replacement] of replacements) text = text.replace(pattern, replacement)
+ return text
+}
+
 function resolveScenarioCore(raw:string,current:GameState):Resolution{
- const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(input.toLowerCase());
+ const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(normalizeCommonCommandPhrases(input.toLowerCase()));
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
  const intent=interpretPlayerIntent(input,getIntentWorldEntities(s));
