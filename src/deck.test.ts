@@ -268,6 +268,53 @@ describe('deck derivation coverage', () => {
     expect(commands(chamber())).toContain('go back')
     expect(commands(chamber())).toContain('approach the altar')
   })
+
+  /* The condensing (Jacob, over his annotated screenshot of a
+   * clearing grid numbered to 12: "if we can help it, there
+   * shouldn't be 12 actions to choose"). The ambient tail folds
+   * into two shared boxes — EXPLORE (investigate / look / search
+   * / climb) and PASS TIME (rest / wait, which also retires the
+   * screenshot's two identical moon buttons) — and the top level
+   * becomes a tight set of boxes. Nothing is removed: the
+   * flattened command set still carries every ambient command,
+   * and the coverage battery above resolves each one through the
+   * extra layer. */
+  it('the top level is a tight set of boxes — 8 at the clearing, 7 at the quarry', () => {
+    const topLabels = (w: GameState) => deriveDeckActions(w).entries.map(e => e.label)
+    expect(topLabels(spawn())).toEqual([
+      'Enter the Shack', 'Attack', 'Approach', 'Gather',
+      'Your Pack', 'Travel', 'Explore', 'Pass Time',
+    ])
+    expect(topLabels(quarryFresh())).toEqual([
+      'Approach', 'Attack', 'Gather', 'Your Pack',
+      'Take the Road', 'Explore', 'Pass Time',
+    ])
+  })
+
+  it('the ambient acts live inside Explore and Pass Time — folded, not removed', () => {
+    expect(groupChildren(spawn(), 'Explore').map(a => a.command))
+      .toEqual(['investigate', 'look around', 'search', 'climb'])
+    expect(groupChildren(spawn(), 'Pass Time').map(a => a.command))
+      .toEqual(['rest', 'wait'])
+    /* the flattened set — what the coverage battery executes —
+       still carries every ambient command exactly once */
+    const cmds = commands(spawn())
+    for (const c of ['investigate', 'look around', 'search', 'climb', 'rest', 'wait']) {
+      expect(cmds.filter(x => x === c).length, c).toBe(1)
+    }
+    /* indoors there is no climbing for a view, and the shack's
+       whole top level is three boxes */
+    expect(groupChildren(insideShack(), 'Explore').map(a => a.command))
+      .toEqual(['investigate', 'look around', 'search'])
+    expect(deriveDeckActions(insideShack()).entries.map(e => e.label))
+      .toEqual(['Leave the Shack', 'Explore', 'Pass Time'])
+    /* once everything here is investigated, Investigate leaves
+       the Explore box — the box itself stays */
+    const done = spawn()
+    done.investigated = INVESTIGABLES.filter(i => i.scenes.includes('clearing')).map(i => i.id)
+    expect(groupChildren(done, 'Explore').map(a => a.command))
+      .toEqual(['look around', 'search', 'climb'])
+  })
 })
 
 describe('deck map derivation', () => {

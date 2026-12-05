@@ -73,32 +73,78 @@ const KIND_ICONS: Record<DeckAction['kind'], string> = {
 }
 const GROUP_ICONS: Record<string, string> = {
   'Approach': 'approach', 'Attack': 'attack', 'Gather': 'gather', 'Your Pack': 'pack', 'Travel': 'travel', 'Throw': 'spark',
+  'Explore': 'eye', 'Pass Time': 'moon',
 }
 const groupIconName = (entry: DeckGroup): string =>
   GROUP_ICONS[entry.label] ?? (entry.children.some(c => c.kind === 'talk') ? 'talk' : 'compass')
 
 /** Display positions for the deck's parchment map (viewBox
- * 300×300 — see the map's own note in style.css: the sheet is
+ * 300×330 — see the map's own note in style.css: the sheet is
  * designed natively at the shape its panel actually has, after
  * rounds in which a wrong-shaped drawing was stretched by
  * preserveAspectRatio="none" and every circle became a pancake.
- * The panel stands SQUARE now, beside the event log, so the
- * sheet is square too). deck.ts still owns the honest data —
- * which places are known, visited, current, and which travel
- * command a click dispatches — but the drawing is a picture, not
- * a node diagram: a meadow in the west, the eastbound track
- * drawn as a road, the quarry as a worked pit in the east, and
- * below a full-width cutaway of worked earth, the passage and
- * chamber under the quarry, laid out proportionally to deck.ts's
- * own MAP_PLACES geography (clearing west, road centre, quarry
- * east; the shaft below the quarry, the chamber below the
- * passage). lx/ly are label anchor points. */
+ * The panel stands beside the event log, squarish and — since
+ * the narration box shrank — a little taller than it is wide,
+ * so the sheet is 300×330 now). deck.ts still owns the honest
+ * data — which places are known, visited, current, and which
+ * travel command a click dispatches — but the drawing is a
+ * picture, not a node diagram: a meadow in the west, the
+ * eastbound track drawn as a road, the quarry as a terraced pit
+ * in the east, and below a full-width cutaway of graded earth,
+ * the passage and chamber under the quarry, laid out
+ * proportionally to deck.ts's own MAP_PLACES geography
+ * (clearing west, road centre, quarry east; the shaft below
+ * the quarry, the chamber below the passage). lx/ly are label
+ * anchor points. */
 const MAP_ART: Record<string, { x: number; y: number; lx: number; ly: number }> = {
-  'clearing': { x: 58, y: 74, lx: 58, ly: 102 },
-  'road': { x: 152, y: 88, lx: 152, ly: 116 },
-  'quarry': { x: 240, y: 58, lx: 240, ly: 20 },
-  'lower-passage': { x: 226, y: 208, lx: 186, ly: 212 },
-  'deep-chamber': { x: 248, y: 254, lx: 248, ly: 284 },
+  'clearing': { x: 56, y: 72, lx: 56, ly: 106 },
+  'road': { x: 150, y: 88, lx: 150, ly: 122 },
+  'quarry': { x: 238, y: 54, lx: 238, ly: 18 },
+  'lower-passage': { x: 222, y: 224, lx: 164, ly: 228 },
+  'deep-chamber': { x: 246, y: 276, lx: 246, ly: 310 },
+}
+
+/* The map's trees, drawn one by one (Jacob has asked for a
+ * richer map three times — this pass answers with variation,
+ * not a stamped glyph): three silhouettes — the layered pine,
+ * the round pine, the low bush — at varied scales, each with
+ * its own shadow, scattered over the meadow, along the track,
+ * and thickening into the thicket south of the road. */
+const MAP_TREES: Array<{ x: number; y: number; v: 'pine' | 'round' | 'bush'; s: number }> = [
+  { x: 24, y: 46, v: 'pine', s: 1 }, { x: 88, y: 38, v: 'pine', s: 0.9 },
+  { x: 18, y: 94, v: 'round', s: 1 }, { x: 96, y: 104, v: 'pine', s: 1.05 },
+  { x: 42, y: 28, v: 'round', s: 0.85 }, { x: 80, y: 118, v: 'bush', s: 1 },
+  { x: 28, y: 120, v: 'pine', s: 0.8 }, { x: 106, y: 62, v: 'round', s: 0.9 },
+  { x: 64, y: 20, v: 'pine', s: 0.7 }, { x: 128, y: 108, v: 'pine', s: 0.8 },
+  { x: 176, y: 62, v: 'round', s: 0.75 },
+  { x: 108, y: 130, v: 'bush', s: 0.7 }, { x: 124, y: 136, v: 'bush', s: 0.65 },
+  { x: 198, y: 126, v: 'bush', s: 0.7 }, { x: 214, y: 132, v: 'bush', s: 0.6 },
+  { x: 234, y: 120, v: 'pine', s: 0.7 },
+  { x: 148, y: 44, v: 'round', s: 0.7 }, { x: 36, y: 140, v: 'bush', s: 0.75 },
+  { x: 246, y: 140, v: 'bush', s: 0.65 },
+]
+
+function MapTree({ x, y, v, s }: { x: number; y: number; v: 'pine' | 'round' | 'bush'; s: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`} className="map-tree">
+      <ellipse cx="0" cy="1.2" rx="5.2" ry="1.5" className="map-tree-shadow" />
+      <rect x="-0.9" y="-3.2" width="1.8" height="3.6" className="map-tree-trunk" />
+      {v === 'pine' && <>
+        <path d="M-5.2 -1.5 L0 -10.5 L5.2 -1.5 Z" className="map-tree-a" />
+        <path d="M-4.1 -6.5 L0 -14.5 L4.1 -6.5 Z" className="map-tree-b" />
+        <path d="M-2.8 -11 L0 -17.5 L2.8 -11 Z" className="map-tree-c" />
+      </>}
+      {v === 'round' && <>
+        <ellipse cx="0" cy="-8" rx="5.6" ry="6.6" className="map-tree-a" />
+        <ellipse cx="-1.6" cy="-10.2" rx="3" ry="3.4" className="map-tree-c" />
+      </>}
+      {v === 'bush' && <>
+        <circle cx="-3" cy="-2.8" r="3" className="map-tree-a" />
+        <circle cx="3.1" cy="-2.6" r="3.2" className="map-tree-b" />
+        <circle cx="0" cy="-5.4" r="3.6" className="map-tree-c" />
+      </>}
+    </g>
+  )
 }
 
 const standingTierWord = (standing: number) =>
@@ -194,8 +240,15 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
     return () => { accelerateRef.current = () => {} }
   }, [accelerateRef])
 
+  /* The row's order is Jacob's, from his annotated screenshot:
+   * the stone face stands at the LEFT now, the spoken text in the
+   * middle, and the face's old home at the right end belongs to
+   * the world-status box App renders after this component. */
   return (
     <>
+      <div className="deck-narrator">
+        <NarratorFace speaking={speaking} />
+      </div>
       <div className="deck-narration-body">
         <p className="deck-scene">
           {shown}
@@ -203,10 +256,31 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
         </p>
         {situation && <p className="deck-situation">{situation}</p>}
       </div>
-      <div className="deck-narrator">
-        <NarratorFace speaking={speaking} />
-      </div>
     </>
+  )
+}
+
+/** The world-status box: the panel that took the narrator's old
+ * home at the right end of the narration row (Jacob: the face
+ * moves left "so there's room for another box where it previously
+ * was" — and when the slot existed, he decided its content:
+ * WORLD STATUS). A finished panel, live from the world state on
+ * every render: where you stand, the day, the time, and the
+ * sky's phase. The phase line is the honest weather readout —
+ * the engine simulates no separate weather; the light the sim
+ * itself paints (dawn, morning, dusk, night) IS the world's sky
+ * state, and phaseOf names it from the same clock everything
+ * else reads. Nothing here is decoration: each line is derived
+ * from the state the player is standing in. */
+function WorldStatusBox({ world }: { world: GameState }) {
+  return (
+    <div className="deck-worldbox" aria-label="World status">
+      <span className="worldbox-place">{isInsideShack(world) ? 'Inside the Shack' : sceneName(world.scene)}</span>
+      <span className="worldbox-rule" aria-hidden="true" />
+      <span className="worldbox-day">DAY {world.day}</span>
+      <span className="worldbox-time">{world.time}</span>
+      <span className="worldbox-phase">{phaseOf(world.time)}</span>
+    </div>
   )
 }
 
@@ -650,12 +724,18 @@ export default function App() {
       </div>
       <div className="dash-zone">
         <section className="deck">
-          {/* The NARRATION BOX rides directly under the sim, taller
-           * than the thin band it replaces (Jacob: higher, bigger,
-           * closer to the pictures): the spoken text is aligned
-           * LEFT, and on the RIGHT sits the narrator — a carved
+          {/* The NARRATION BOX rides directly under the sim,
+           * SHORTER than it grew last round (Jacob, over his
+           * annotated screenshot — an X across the tall box: he
+           * does not want the textbox "that vertically long"; the
+           * height it gives back belongs to the SELECTIONS below).
+           * The row is three-part now: the narrator — a carved
            * stone face with orange light hovering around it, whose
-           * mouth moves while the reveal speaks the words. It
+           * mouth moves while the reveal speaks the words — stands
+           * at the LEFT; the spoken text fills the middle; and the
+           * face's old home at the right end is the framed
+           * world-status box, its content decided by Jacob (place,
+           * day/time, the sky's phase — see WorldStatusBox). It
            * still dictates and never asks; the panels below spend
            * what height remains. */}
           <aside
@@ -667,6 +747,7 @@ export default function App() {
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerateDialogueRef.current() } }}
           >
             <NarrationBox text={message} scene={world.scene} combat={!!world.combat} situation={situation} accelerateRef={accelerateDialogueRef} />
+            <WorldStatusBox world={world} />
           </aside>
 
           <div className="deck-grid">
@@ -741,79 +822,166 @@ export default function App() {
 
           <aside className="deck-side">
             <div className="deck-mapbox">
-              <svg className="deck-map" viewBox="0 0 300 300" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
+              <svg className="deck-map" viewBox="0 0 300 330" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
                 <defs>
-                  <radialGradient id="map-parchment" cx="42%" cy="30%" r="90%">
-                    <stop offset="0%" stopColor="#ecd9ab" />
-                    <stop offset="62%" stopColor="#ddc48f" />
-                    <stop offset="100%" stopColor="#c3a26a" />
+                  <radialGradient id="map-parchment" cx="42%" cy="28%" r="95%">
+                    <stop offset="0%" stopColor="#f0deb2" />
+                    <stop offset="55%" stopColor="#e2cb96" />
+                    <stop offset="82%" stopColor="#cfb478" />
+                    <stop offset="100%" stopColor="#bb9a5e" />
                   </radialGradient>
-                  <linearGradient id="map-strata" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#8a7350" />
-                    <stop offset="100%" stopColor="#5d4830" />
+                  <radialGradient id="map-vignette" cx="50%" cy="46%" r="72%">
+                    <stop offset="62%" stopColor="#7a5a28" stopOpacity="0" />
+                    <stop offset="88%" stopColor="#7a5a28" stopOpacity="0.13" />
+                    <stop offset="100%" stopColor="#5d421c" stopOpacity="0.3" />
+                  </radialGradient>
+                  <linearGradient id="map-depth" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#180e05" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#180e05" stopOpacity="0.38" />
                   </linearGradient>
                 </defs>
-                <rect x="0" y="0" width="300" height="300" fill="url(#map-parchment)" />
-                <rect x="6" y="6" width="288" height="288" className="map-frame" />
-                {/* the worked earth below: a cutaway band across the
-                    whole sheet's foot, where the shaft goes down */}
-                <rect x="8" y="150" width="284" height="144" fill="url(#map-strata)" opacity="0.55" />
-                <rect x="8" y="149" width="284" height="2.5" fill="#7c5f2c" opacity="0.55" />
-                <path d="M8 176 L292 173 M8 204 L292 201 M8 232 L292 229 M8 260 L292 257" className="map-strata-line" />
-                {/* parchment grain: a seeded scatter of fibre flecks
-                    and faint stains, so the sheet reads as a sheet */}
-                {[[30, 20], [70, 14], [120, 24], [180, 16], [250, 12], [284, 32], [20, 138], [64, 128], [112, 140], [164, 132], [214, 142], [282, 132], [140, 52], [96, 20], [200, 96], [36, 64]].map(([gx, gy], i) => (
+                <rect x="0" y="0" width="300" height="330" fill="url(#map-parchment)" />
+                {/* parchment age: fibre flecks, stains, a few hair
+                    fibres — the sheet is old paper, not a printout */}
+                {[[30, 20], [70, 14], [120, 24], [180, 16], [250, 12], [284, 32], [20, 138], [64, 128], [112, 140], [164, 132], [214, 142], [282, 132], [140, 52], [96, 20], [200, 96], [36, 64], [150, 30], [230, 36], [44, 84], [268, 66], [88, 148], [176, 148], [16, 40], [290, 96], [134, 70], [58, 44], [206, 20]].map(([gx, gy], i) => (
                   <circle key={`grain-${i}`} cx={gx} cy={gy} r={i % 3 === 0 ? 1.1 : 0.7} className="map-grain" />
                 ))}
                 <ellipse cx="120" cy="26" rx="26" ry="7" className="map-stain" />
                 <ellipse cx="52" cy="140" rx="18" ry="5" className="map-stain" />
-                {/* the clearing's meadow and its trees */}
-                <ellipse cx="58" cy="74" rx="48" ry="36" className="map-meadow" />
-                {[[30, 48], [84, 44], [24, 92], [92, 100], [44, 34], [76, 112], [30, 116], [100, 66]].map(([tx, ty]) => (
-                  <g key={`${tx}-${ty}`} transform={`translate(${tx} ${ty})`} className="map-tree">
-                    <path d="M0 3 L4.5 -6 L9 3 Z" />
-                    <path d="M4.5 3 L4.5 6" />
-                  </g>
+                <ellipse cx="238" cy="146" rx="22" ry="5" className="map-stain" />
+                <ellipse cx="282" cy="52" rx="7" ry="17" className="map-stain" />
+                <path d="M24 58 l7 -2 M262 88 l8 1 M96 152 l7 2 M188 44 l6 -3" className="map-fibre" />
+                <rect x="0" y="0" width="300" height="330" fill="url(#map-vignette)" />
+                {/* ---------- the surface ---------- */}
+                {/* the clearing's meadow: layered light — a lit
+                    heart, a worn darker skirtside — not one flat
+                    green ellipse */}
+                <ellipse cx="56" cy="72" rx="52" ry="38" className="map-meadow" />
+                <ellipse cx="47" cy="62" rx="34" ry="23" className="map-meadow-light" />
+                <ellipse cx="74" cy="88" rx="30" ry="17" className="map-meadow-dark" />
+                {/* worn earth first, where feet and wheels have
+                    beaten the grass down along the road's line */}
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-worn" />
+                {/* the eastbound track as a road: dark edges, worn
+                    surface, two wheel ruts, the dashed centre last */}
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-road-edge" />
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-road" />
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-rut" transform="translate(0 -2.3)" />
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-rut" transform="translate(0 2.3)" />
+                <path d="M56 72 C 98 92, 120 96, 150 88 C 182 80, 210 64, 238 54" className="map-road-line" />
+                {/* the direct trail to the quarry, faint over it all */}
+                <path d="M56 72 C 128 38, 188 28, 238 46" className="map-trail" />
+                {/* the trees, one by one */}
+                {MAP_TREES.map((t, i) => <MapTree key={`tree-${i}`} {...t} />)}
+                {/* boulders: two faces each, lit and shadowed */}
+                <g className="map-boulder">
+                  <path d="M190 108 L197 97 L205 103 L203 111 L193 112 Z" className="map-boulder-light" />
+                  <path d="M197 97 L205 103 L203 111 L198 108 Z" className="map-boulder-dark" />
+                </g>
+                <g className="map-boulder">
+                  <path d="M268 100 L274 93 L280 99 L278 105 L270 106 Z" className="map-boulder-light" />
+                  <path d="M274 93 L280 99 L278 105 L273 102 Z" className="map-boulder-dark" />
+                </g>
+                <path d="M114 106 L119 100 L124 105 L122 109 L116 109 Z" className="map-boulder-light" />
+                {/* the quarry: a terraced pit — five benches of
+                    worked stone stepping down to a dark core, a lit
+                    rim on the weather side, shadow in the lee */}
+                <polygon points="196,22 262,18 286,42 276,84 212,92 188,50" className="map-pit-1" />
+                <polygon points="206,30 256,27 274,46 265,76 220,83 199,50" className="map-pit-2" />
+                <polygon points="216,38 250,36 262,50 255,68 226,73 209,51" className="map-pit-3" />
+                <polygon points="224,45 246,44 254,53 248,63 230,66 218,53" className="map-pit-4" />
+                <polygon points="230,50 243,49 248,55 243,60 232,61 227,55" className="map-pit-5" />
+                <path d="M196 22 L262 18 L286 42" className="map-pit-rim" />
+                <path d="M265 76 L220 83 L199 50" className="map-pit-shade" />
+                {/* the benches are WORKED stone, not turned on a
+                    lathe: a ledge shadow under two bench lips, and
+                    cut blocks left sitting on the benches */}
+                <path d="M209 51 L226 73 L255 68" className="map-pit-ledge" />
+                <path d="M218 53 L230 66 L248 63" className="map-pit-ledge" />
+                <polygon points="238,32 244,31 245,35 239,36" className="map-pit-chip" />
+                <polygon points="216,58 221,57 222,61 217,62" className="map-pit-chip" />
+                <polygon points="252,52 257,52 257,56 252,56" className="map-pit-chip" />
+                {/* the ground climbs to the pit: contour strokes,
+                    and the scree it has spilled below itself */}
+                <path d="M200 96 Q238 86 278 96" className="map-contour" />
+                <path d="M208 108 Q240 99 272 108" className="map-contour" />
+                <path d="M216 119 Q242 112 266 119" className="map-contour" />
+                {[[222, 96, 1.3], [234, 100, 1.8], [248, 95, 1.1], [260, 99, 1.5], [228, 108, 0.9], [244, 110, 1.4], [256, 107, 1], [216, 102, 1.2], [266, 90, 0.8], [238, 90, 1], [252, 118, 1.3], [226, 117, 0.9], [262, 116, 1.1], [240, 122, 0.8]].map(([sx, sy, sr], i) => (
+                  <circle key={`scree-${i}`} cx={sx} cy={sy} r={sr} className="map-scree" />
                 ))}
-                {/* a thicket south of the track — smaller, denser marks */}
-                {[[108, 124], [124, 130], [196, 122], [210, 128]].map(([tx, ty]) => (
-                  <g key={`thicket-${tx}-${ty}`} transform={`translate(${tx} ${ty}) scale(0.72)`} className="map-tree">
-                    <path d="M0 3 L4.5 -6 L9 3 Z" />
-                    <path d="M4.5 3 L4.5 6" />
-                  </g>
+                {/* a proper compass rose, south-east where the
+                    sheet has room for it */}
+                <g className="map-rose">
+                  <circle cx="270" cy="124" r="12.5" className="map-rose-ring" />
+                  <path d="M270 113 L273 121 L281 118 L275 124 L281 130 L273 127 L270 135 L267 127 L259 130 L265 124 L259 118 L267 121 Z" className="map-rose-star" />
+                  <circle cx="270" cy="124" r="1.7" className="map-rose-dot" />
+                  <text x="270" y="107" className="map-rose-n">N</text>
+                </g>
+                {/* ---------- the cutaway ---------- */}
+                {/* graded earth: five bands of strata, darker with
+                    depth, wavy seams between them, speckled stone */}
+                <rect x="8" y="158" width="284" height="33" className="map-strata-1" />
+                <rect x="8" y="191" width="284" height="33" className="map-strata-2" />
+                <rect x="8" y="224" width="284" height="33" className="map-strata-3" />
+                <rect x="8" y="257" width="284" height="33" className="map-strata-4" />
+                <rect x="8" y="290" width="284" height="32" className="map-strata-5" />
+                <path d="M8 191 Q 80 187 150 191 T 292 191" className="map-strata-seam" />
+                <path d="M8 224 Q 80 220 150 224 T 292 224" className="map-strata-seam" />
+                <path d="M8 257 Q 80 253 150 257 T 292 257" className="map-strata-seam" />
+                <path d="M8 290 Q 80 286 150 290 T 292 290" className="map-strata-seam" />
+                <rect x="8" y="157" width="284" height="2.5" fill="#7c5f2c" opacity="0.55" />
+                {[[40, 176], [120, 182], [210, 170], [270, 184], [60, 208], [160, 214], [250, 206], [36, 240], [140, 248], [230, 238], [80, 272], [190, 282], [260, 268], [110, 304], [220, 306], [92, 196], [24, 222], [196, 232], [52, 262], [168, 266], [284, 246], [128, 288], [30, 300]].map(([sx, sy], i) => (
+                  <circle key={`speck-${i}`} cx={sx} cy={sy} r="1.1" className="map-speck" />
                 ))}
-                {/* the direct trail to the quarry, faint over the road */}
-                <path d="M58 74 C 130 40, 190 30, 240 50" className="map-trail" />
-                {/* the eastbound track, drawn as a road — dark edges
-                    first, the worn surface over them, the dashed
-                    centre line last */}
-                <path d="M58 74 C 100 92, 122 96, 152 88 C 184 80, 212 66, 240 58" className="map-road-edge" />
-                <path d="M58 74 C 100 92, 122 96, 152 88 C 184 80, 212 66, 240 58" className="map-road" />
-                <path d="M58 74 C 100 92, 122 96, 152 88 C 184 80, 212 66, 240 58" className="map-road-line" />
-                {/* the quarry: a worked pit of nested stone */}
-                <polygon points="200,28 258,24 280,44 270,80 216,88 194,52" className="map-pit-outer" />
-                <polygon points="210,36 252,33 266,48 258,72 222,78 206,52" className="map-pit-mid" />
-                <polygon points="220,43 246,41 255,50 248,64 226,67 216,52" className="map-pit-core" />
-                <path d="M196 108 L203 98 L210 108 Z M272 104 L278 95 L284 104 Z" className="map-rock" />
-                {/* hill shading rising toward the pit, and the scree
-                    spilled below it — contour strokes, not decoration
-                    pasted on: they say the ground climbs here */}
-                <path d="M204 100 Q240 92 276 100" className="map-contour" />
-                <path d="M212 112 Q240 105 268 112" className="map-contour" />
-                {[[224, 94], [236, 97], [252, 93], [262, 96], [242, 101]].map(([sx, sy], i) => (
-                  <circle key={`scree-${i}`} cx={sx} cy={sy} r={1.4} className="map-scree" />
-                ))}
-                {/* underground links: the shaft down, the tunnel on */}
+                {/* stone inside the stone: darker and lighter
+                    inclusions bedded in the bands, and hairline
+                    cracks running down the deep ones — the cutaway
+                    is rock, not stacked planks */}
+                <ellipse cx="86" cy="206" rx="13" ry="4.5" className="map-rock-in" />
+                <ellipse cx="238" cy="272" rx="15" ry="5" className="map-rock-in" />
+                <ellipse cx="52" cy="282" rx="10" ry="4" className="map-rock-in" />
+                <ellipse cx="172" cy="238" rx="11" ry="4" className="map-rock-in-light" />
+                <ellipse cx="118" cy="172" rx="9" ry="3.4" className="map-rock-in-light" />
+                <path d="M148 258 L146 272 L149 284" className="map-crack" />
+                <path d="M64 226 L66 238 L63 250" className="map-crack" />
+                <path d="M262 292 L260 304 L263 314" className="map-crack" />
+                {/* ember veins in the deep rock — the orange glass
+                    runs in seams down here, glowing against the dark */}
+                <path d="M118 306 C 152 292, 182 296, 208 276" className="map-vein-glow" />
+                <path d="M118 306 C 152 292, 182 296, 208 276" className="map-vein" />
+                <path d="M176 294 C 192 282, 202 264, 206 248" className="map-vein-glow" />
+                <path d="M176 294 C 192 282, 202 264, 206 248" className="map-vein" />
+                <path d="M26 276 C 48 268, 62 256, 70 240" className="map-vein-glow" />
+                <path d="M26 276 C 48 268, 62 256, 70 240" className="map-vein" />
+                <path d="M38 234 C 68 224, 94 226, 116 212" className="map-vein-glow" />
+                <path d="M38 234 C 68 224, 94 226, 116 212" className="map-vein" />
+                <circle cx="208" cy="276" r="1.7" className="map-glint" />
+                <circle cx="70" cy="240" r="1.4" className="map-glint" />
+                <circle cx="38" cy="234" r="1.3" className="map-glint" />
+                {/* the way down and along: shaft lines from the
+                    honest route data, a bored tunnel at the
+                    passage, the vaulted chamber at the bottom */}
                 {MAP_EDGES.filter(([a]) => a === 'quarry' || a === 'lower-passage').map(([a, b]) => {
                   const na = MAP_ART[a], nb = MAP_ART[b]
                   return <line key={`${a}-${b}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="map-shaft" />
                 })}
-                {/* the chamber's vault and its orange-glass glint */}
-                <path d="M230 266 L230 250 Q248 236 266 250 L266 266 Z" className="map-vault" />
-                <path d="M248 233 L249.8 238.2 L255 240 L249.8 241.8 L248 247 L246.2 241.8 L241 240 L246.2 238.2 Z" className="map-glint" />
-                <circle cx="248" cy="240" r="2.4" className="map-glint" />
-                <text x="272" y="22" className="map-compass">N</text>
-                <path d="M272 25 L269.5 32 L272 30.4 L274.5 32 Z" className="map-compass-arrow" />
+                <rect x="184" y="213" width="76" height="22" rx="10" className="map-tunnel" />
+                <path d="M190 231 L254 231" className="map-tunnel-floor" />
+                <path d="M220 294 L220 270 Q246 250 272 270 L272 294 Z" className="map-vault" />
+                <ellipse cx="246" cy="284" rx="17" ry="9" className="map-chamber-glow" />
+                <rect x="243" y="274" width="6" height="20" className="map-door-slit" />
+                <path d="M246 257 L247.8 262.2 L253 264 L247.8 265.8 L246 271 L244.2 265.8 L239 264 L244.2 262.2 Z" className="map-glint" />
+                <circle cx="246" cy="264" r="2.2" className="map-glint" />
+                {/* depth itself, drawn: the deeper the sheet goes,
+                    the darker the earth reads */}
+                <rect x="8" y="158" width="284" height="164" fill="url(#map-depth)" />
+                {/* ---------- the frame ---------- */}
+                <rect x="2.5" y="2.5" width="295" height="325" className="map-frame-outer" />
+                <rect x="8" y="8" width="284" height="314" className="map-frame" />
+                <path d="M8 3.5 L12.5 8 L8 12.5 L3.5 8 Z" className="map-corner" />
+                <path d="M292 3.5 L296.5 8 L292 12.5 L287.5 8 Z" className="map-corner" />
+                <path d="M8 317.5 L12.5 322 L8 326.5 L3.5 322 Z" className="map-corner" />
+                <path d="M292 317.5 L296.5 322 L292 326.5 L287.5 322 Z" className="map-corner" />
                 {mapNodes.map(node => {
                   const art = MAP_ART[node.id]
                   if (!art) return null
@@ -829,7 +997,7 @@ export default function App() {
                       {node.state === 'current' && <circle cx={art.x} cy={art.y} r={9} className="map-pulse" />}
                       <circle cx={art.x} cy={art.y} r={4.4} className="map-dot" />
                       {node.state === 'current' && <path d={`M ${art.x} ${art.y - 16} L ${art.x + 3.6} ${art.y - 11.5} L ${art.x} ${art.y - 7} L ${art.x - 3.6} ${art.y - 11.5} Z`} className="map-here" />}
-                      <text x={art.lx} y={art.ly} className={`map-label${under ? ' under' : ''}`}>{node.name}</text>
+                      <text x={art.lx} y={art.ly} className={`map-label${under ? ' under' : ''}`}>{node.name.toUpperCase()}</text>
                     </g>
                   )
                 })}

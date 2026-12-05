@@ -341,25 +341,32 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    rail as a counted LEADS button — see .rail-leads above — and the
    full text lives in the Journal overlay it opens.) */
 
-/* The NARRATION BOX — what HAPPENING grew into (Jacob: higher,
-   bigger, closer to the sim; a face that speaks it). It sits
-   almost flush under the pictures (the deck's 2px top margin is
-   the only seam) as a tall box in its own right: the spoken text
-   aligned LEFT, revealing letter by letter, and on the RIGHT the
-   narrator — a carved stone face with orange light hovering
-   around it, its mouth moving while the words are spoken
-   (scene.tsx's NarratorFace, driven by the same reveal state as
-   the letters and the voice). It still DICTATES and never asks;
-   the engine's situational line rides under the spoken text in
-   smaller italic. Its height is a real share of the deck now
-   (144px — it grew 16px this round so the borderless narrator
-   could stand bigger in it), and the panel row below takes the
-   rest — the budget test in smoke.test.tsx spells out what that
-   leaves the OPTIONS list at each size that matters. */
+/* The NARRATION BOX — what HAPPENING grew into. It sits almost
+   flush under the pictures (the deck's 2px top margin is the
+   only seam), and its height has swung twice at Jacob's word:
+   up to 144px when he asked for it higher and bigger with the
+   stone narrator's face in it, then back DOWN when his
+   annotated screenshot crossed the tall box out — "I don't
+   want the textbox to be that vertically long" — and pointed
+   the freed height at the SELECTIONS below. It stands 104px
+   now: the honest minimum for three lines of spoken text, the
+   situational line under them, and the face as large as the
+   box allows. The row is three-part: the narrator — a carved
+   stone face with orange light hovering around it, its mouth
+   moving while the words are spoken (scene.tsx's NarratorFace,
+   driven by the same reveal state as the letters and the
+   voice) — at the LEFT; the spoken text, aligned left and
+   revealing letter by letter, in the middle; and at the RIGHT,
+   where the face used to stand, a framed world-status box
+   (placeholder content — see .deck-worldbox). It still
+   DICTATES and never asks. The budget test in smoke.test.tsx
+   spells out what the 104px leaves the OPTIONS list at each
+   size that matters: the shrink repaid the desktop button the
+   144px box had eaten, and one more. */
 .deck-happening {
-  flex: 0 0 auto; min-height: 144px;
-  display: flex; align-items: stretch; gap: 16px;
-  padding: 10px 14px; cursor: pointer;
+  flex: 0 0 auto; min-height: 104px;
+  display: flex; align-items: stretch; gap: 14px;
+  padding: 8px 12px; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .deck-happening:focus-visible { outline: 1px solid rgba(230, 217, 184, 0.55); outline-offset: 2px; }
@@ -370,23 +377,52 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   scrollbar-width: thin; scrollbar-color: #4c3a22 transparent;
   padding-top: 2px;
 }
-/* The narrator's place at the box's right edge: NO border, no
- * frame, no shrine niche (Jacob: "get rid of the border around
- * the narrator, make him bigger") — the stone face simply stands
- * in the box's dark, borderless, at 124px: it fills the box's
- * full inner height, and the carving inside the canvas is painted
- * through a ×1.28 lens (scene.tsx) so the head itself is half
- * again the size it read in his photo. The glow around him is
- * his own painted halo now, not a CSS shadow. */
+/* The narrator's place at the box's LEFT edge (he stood at the
+ * right until Jacob moved him left to free that end): NO border,
+ * no frame, no shrine niche (Jacob: "get rid of the border
+ * around the narrator, make him bigger") — the stone face
+ * simply stands in the box's dark, borderless, at 88px: the
+ * box is 104px tall now, so 88px is its full inner height, and
+ * the carving inside the canvas is painted through a ×1.36
+ * lens (scene.tsx) so the head keeps its presence at the
+ * smaller display. The glow around him is his own painted halo,
+ * not a CSS shadow. */
 .deck-narrator {
-  flex: 0 0 124px; min-width: 0;
+  flex: 0 0 88px; min-width: 0;
   display: flex; align-items: center; justify-content: center;
 }
 .narrator-face {
-  display: block; width: 124px; height: 124px;
+  display: block; width: 88px; height: 88px;
   border: none; box-shadow: none;
   image-rendering: pixelated; image-rendering: crisp-edges;
 }
+/* The world-status box: the framed panel in the face's old
+ * home at the narration row's right end — a similar footprint
+ * (124px) to the one the narrator vacated. Its content is
+ * DECIDED (Jacob confirmed it: world status) — a finished
+ * readout of place, day, time and the sky's phase, live from
+ * the world state, set in the deck's own rustic language:
+ * wood, brass, a hairline rule under the place name, mono
+ * figures for the clock. */
+.deck-worldbox {
+  flex: 0 0 124px; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: linear-gradient(180deg, #2b2115, #1e1710);
+  border: 2px solid #4c3a22; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830;
+  padding: 6px 8px; text-align: center;
+}
+.worldbox-place {
+  font-family: var(--serif); font-size: 12.5px; font-weight: 700;
+  letter-spacing: .6px; color: #efe3c2; line-height: 1.15;
+}
+.worldbox-rule {
+  display: block; width: 62%; height: 1px; margin: 4px 0 3px;
+  background: linear-gradient(90deg, transparent, #8a6a35 22%, #c8a75a 50%, #8a6a35 78%, transparent);
+}
+.worldbox-day { font-family: var(--mono); font-size: 9px; letter-spacing: 1.6px; color: #a99e86; }
+.worldbox-time { font-family: var(--mono); font-size: 15px; font-weight: 700; color: #e8b34b; line-height: 1.1; }
+.worldbox-phase { font-size: 11px; font-style: italic; color: #a99e86; }
 .deck-scene {
   white-space: pre-line; margin: 0;
   font-size: 15.5px; line-height: 1.45; color: #e6d9b8;
@@ -584,38 +620,80 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    NATIVELY at the panel's true shape, and the map test in
    smoke.test.tsx recomputes the panel aspect from this
    stylesheet's own numbers and fails if the two drift apart
-   again. The sheet's shape has followed the panel's twice now:
-   460×84 when the panel was a wide strip, and 300×300 (aspect
-   1.0) now that the panel stands square beside the log — within
-   ~8% of the desktop panel's true aspect and ~2% of the iPad's,
-   so the residual fill-stretch is a nudge, not a distortion. */
+   again. The sheet's shape has followed the panel's three times
+   now: 460×84 when the panel was a wide strip, 300×300 when it
+   stood square beside the log, and 300×330 (aspect ≈0.91) now
+   that the shrunken narration box leaves the panel row taller
+   than wide — within ~4% of the desktop panel's true aspect
+   (≈306×322) and ~8% of the iPad's (≈238×282), so the residual
+   fill-stretch is a nudge, not a distortion. */
 .deck-mapbox { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .deck-map { display: block; width: 100%; height: 100%; }
-/* The parchment map: a drawn sheet in the wooden frame — meadow,
-   road, worked pit, and the cutaway below — not a node diagram.
-   Labels are dark ink on parchment; the player's marker is the one
-   amber thing on the sheet. */
+/* The parchment map, third drawing of it — a serious art pass
+   (Jacob has asked three times): aged paper with fibres and
+   stains under a vignette, a meadow in layered light, a road
+   with ruts and worn edges, trees drawn one by one in three
+   silhouettes, a terraced quarry with a lit rim, a compass
+   rose, a double-ruled frame with corner diamonds, and below,
+   strata graded by depth with ember veins glowing in the rock.
+   Labels are letter-spaced ink with a parchment halo; the
+   player's marker is the one amber thing on the sheet. */
 .map-frame { fill: none; stroke: #8a6a35; stroke-width: 1.1; }
+.map-frame-outer { fill: none; stroke: #6e5626; stroke-width: 2; }
+.map-corner { fill: #8a6a35; }
 .map-grain { fill: #b3925a; opacity: .35; }
 .map-stain { fill: #c8ab72; opacity: .28; }
-.map-meadow { fill: #77894a; opacity: .38; }
-.map-tree path { fill: #4c6030; stroke: #3c4c24; stroke-width: .5; }
+.map-fibre { stroke: #a5854e; stroke-width: .7; opacity: .5; fill: none; }
+.map-meadow { fill: #77894a; opacity: .36; }
+.map-meadow-light { fill: #9db06a; opacity: .3; }
+.map-meadow-dark { fill: #5f7439; opacity: .24; }
+.map-worn { fill: none; stroke: #9a7c46; stroke-width: 13; stroke-linecap: round; opacity: .22; }
 .map-trail { fill: none; stroke: #a5854e; stroke-width: 1.1; stroke-dasharray: 4 3; opacity: .75; }
-.map-road-edge { fill: none; stroke: #7c5f2c; stroke-width: 9.5; stroke-linecap: round; opacity: .55; }
-.map-road { fill: none; stroke: #b99b5e; stroke-width: 7; stroke-linecap: round; opacity: .85; }
+.map-road-edge { fill: none; stroke: #7c5f2c; stroke-width: 10; stroke-linecap: round; opacity: .55; }
+.map-road { fill: none; stroke: #c2a468; stroke-width: 7.5; stroke-linecap: round; opacity: .9; }
+.map-rut { fill: none; stroke: #7c5f2c; stroke-width: 1.1; opacity: .55; }
 .map-road-line { fill: none; stroke: #8a6a35; stroke-width: 1; stroke-dasharray: 5 4; }
+.map-tree-shadow { fill: rgba(58, 48, 18, .28); }
+.map-tree-trunk { fill: #5d4630; }
+.map-tree-a { fill: #476331; }
+.map-tree-b { fill: #527539; }
+.map-tree-c { fill: #5f8443; }
+.map-boulder-light { fill: #8d877b; stroke: #6a655b; stroke-width: .6; }
+.map-boulder-dark { fill: #6a655b; }
 .map-contour { fill: none; stroke: #8a6a35; stroke-width: .8; opacity: .45; }
-.map-scree { fill: #6e695f; opacity: .8; }
-.map-pit-outer { fill: #9a958c; stroke: #6e695f; stroke-width: 1; }
-.map-pit-mid { fill: #76716a; stroke: #5b564e; stroke-width: .8; }
-.map-pit-core { fill: #4c463f; stroke: #38332c; stroke-width: .8; }
-.map-rock { fill: #7b766c; stroke: #57534b; stroke-width: .7; }
-.map-strata-line { stroke: #4a3823; stroke-width: 1; opacity: .5; }
+.map-scree { fill: #7a6a4f; opacity: .85; }
+.map-pit-1 { fill: #b3a48c; stroke: #87765a; stroke-width: 1; }
+.map-pit-2 { fill: #9a8a70; stroke: #74644a; stroke-width: .9; }
+.map-pit-3 { fill: #7f7057; stroke: #5d5040; stroke-width: .8; }
+.map-pit-4 { fill: #63553e; stroke: #473b2a; stroke-width: .8; }
+.map-pit-5 { fill: #453723; stroke: #2c2113; stroke-width: .8; }
+.map-pit-ledge { fill: none; stroke: rgba(30, 22, 12, .35); stroke-width: 1.1; }
+.map-pit-chip { fill: rgba(40, 30, 16, .3); stroke: none; }
+.map-pit-rim { fill: none; stroke: #e8dcc0; stroke-width: 1.1; opacity: .6; }
+.map-pit-shade { fill: none; stroke: rgba(20, 16, 10, .3); stroke-width: 1.6; }
+.map-rose-ring { fill: none; stroke: #7c5f2c; stroke-width: .9; opacity: .85; }
+.map-rose-star { fill: #8a6a35; opacity: .9; }
+.map-rose-dot { fill: #5d4830; }
+.map-rose-n { fill: #5d4830; font-family: var(--serif); font-size: 8.5px; font-weight: 700; text-anchor: middle; }
+.map-strata-1 { fill: #8a7350; }
+.map-strata-2 { fill: #7a6244; }
+.map-strata-3 { fill: #69523a; }
+.map-strata-4 { fill: #57452e; }
+.map-strata-5 { fill: #46351f; }
+.map-strata-seam { fill: none; stroke: rgba(40, 28, 14, .5); stroke-width: 1.2; }
+.map-speck { fill: rgba(30, 20, 10, .5); }
+.map-rock-in { fill: rgba(28, 18, 8, .3); }
+.map-rock-in-light { fill: rgba(240, 220, 180, .13); }
+.map-crack { fill: none; stroke: rgba(22, 14, 6, .45); stroke-width: .8; }
+.map-vein { fill: none; stroke: #ff9a3c; stroke-width: 1.7; opacity: .95; }
+.map-vein-glow { fill: none; stroke: rgba(255, 154, 60, .32); stroke-width: 5; }
 .map-shaft { stroke: #e6d9b8; stroke-width: 1.3; stroke-dasharray: 3.5 2.5; opacity: .8; }
-.map-vault { fill: #3a3129; stroke: #241c12; stroke-width: 1; }
+.map-tunnel { fill: #2c2318; stroke: #150e07; stroke-width: 1; }
+.map-tunnel-floor { stroke: rgba(230, 217, 184, .25); stroke-width: 1; }
+.map-vault { fill: #372b1c; stroke: #17100a; stroke-width: 1; }
+.map-chamber-glow { fill: rgba(255, 154, 60, .18); }
+.map-door-slit { fill: #100b06; }
 .map-glint { fill: #ff9a3c; opacity: .95; }
-.map-compass { fill: #5d4830; font-family: var(--serif); font-size: 11px; font-weight: 700; text-anchor: middle; }
-.map-compass-arrow { fill: #5d4830; }
 .map-hit { fill: transparent; }
 .map-dot { fill: #6b4d22; stroke: #efe3c2; stroke-width: 1.1; }
 .map-node.state-known .map-dot { fill: #e8d5a5; stroke: #8a6a35; }
@@ -624,13 +702,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 @keyframes mapPulse { 0% { opacity: .8; } 100% { opacity: .15; } }
 .map-here { fill: #e8b34b; stroke: #6b4d22; stroke-width: .7; }
 .map-label {
-  fill: #5d4830; font-family: var(--serif); font-size: 10.5px; font-weight: 600;
-  text-anchor: middle; letter-spacing: .2px;
+  fill: #5d4830; font-family: var(--serif); font-size: 9.5px; font-weight: 600;
+  text-anchor: middle; letter-spacing: .14em;
+  paint-order: stroke; stroke: rgba(238, 220, 175, .8); stroke-width: 3px; stroke-linejoin: round;
 }
 /* Underground labels sit ON the dark strata band, so they are set
  * in pale parchment ink — the old sheet's dark-ink labels were
- * printed on the dark band and simply vanished into it. */
-.map-label.under { fill: #e6d9b8; }
+ * printed on the dark band and simply vanished into it. Their
+ * halo is dark earth instead of parchment. */
+.map-label.under { fill: #e6d9b8; stroke: rgba(24, 16, 8, .7); }
 .map-node.state-current .map-label { fill: #7c5410; font-weight: 700; }
 .map-node.clickable { cursor: pointer; }
 .deck-logbox { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 9px 10px; }
@@ -805,10 +885,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   .deck-mapbox { padding: 0; }
   /* Short screens compress the narration box hard — the face
    * shrinks to a token and the box gives its height back to the
-   * panels, as it did when it was a band. */
+   * panels, as it did when it was a band. The world-status box
+   * compresses with it: narrower, and the phase line yields. */
   .deck-happening { padding: 5px 8px; gap: 9px; min-height: 60px; }
   .deck-narrator { flex-basis: 52px; }
   .narrator-face { width: 52px; height: 52px; }
+  .deck-worldbox { flex-basis: 92px; padding: 4px 5px; }
+  .worldbox-place { font-size: 10.5px; }
+  .worldbox-time { font-size: 12px; }
+  .worldbox-phase { display: none; }
   .deck-scene { font-size: 13px; }
   .deck-situation { font-size: 12px; }
   .deck-you { padding: 7px 8px; }

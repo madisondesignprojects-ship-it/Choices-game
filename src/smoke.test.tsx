@@ -1016,16 +1016,17 @@ describe('dashboard smoke pass', () => {
     expect(deck!.querySelector('.deck-heading')).toBeNull()
     expect(deck!.querySelector('.deck-map')!.getAttribute('preserveAspectRatio')).toBe('none')
 
-    /* deck buttons are the only input there is: Investigate opens
-       the engine's own picker as buttons, and picking a target runs
-       the command through the submit pipeline. */
-    await act(async () => { buttonByText('Investigate')!.click() })
+    /* deck buttons are the only input there is: Investigate —
+       folded into the Explore box with the other ambient acts —
+       opens the engine's own picker as buttons, and picking a
+       target runs the command through the submit pipeline. */
+    await submitAction('Investigate')
     const dragPick = buttonByText('the drag marks')
     expect(dragPick).not.toBeUndefined()
     await act(async () => { dragPick!.click() })
     expect(document.body.textContent).toContain('drag marks')
     /* …and an investigated thing leaves the picker for good. */
-    await act(async () => { buttonByText('Investigate')!.click() })
+    await submitAction('Investigate')
     expect(buttonByText('the drag marks')).toBeUndefined()
     /* the picker is a real choice, not a trap: Not Now lets the
        eyes move on and the ordinary deck returns (buttons-only
@@ -1107,11 +1108,14 @@ describe('deck layout: the options are on the surface, not buried', () => {
 
     const options = document.querySelector('.deck-actions')!
     const buttons = [...options.querySelectorAll('.deck-list > .deck-action, .deck-list > .deck-group > .deck-action')]
-    /* At spawn the derivation offers a full first screen of choices
-       (enter, two people, investigate, gather, pack, travel, look,
-       search, climb, rest, wait) — they must be right there in the
-       OPTIONS panel, not behind the narration. */
-    expect(buttons.length).toBeGreaterThanOrEqual(8)
+    /* At spawn the derivation offers a tight first screen of
+       boxes — exactly eight: Enter the Shack, Attack, Approach,
+       Gather, Your Pack, Travel, Explore, Pass Time — the ambient
+       acts (investigate, look, search, climb, rest, wait) folded
+       inside the last two, every one of them still one open away.
+       They must be right there in the OPTIONS panel, not behind
+       the narration. */
+    expect(buttons.length).toBe(8)
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
     expect(options.querySelector('.deck-scene')).toBeNull()
     /* buttons only: no text field in OPTIONS, or anywhere else */
@@ -1148,19 +1152,17 @@ describe('deck layout: the options are on the surface, not buried', () => {
        the OPTIONS list gets what's left of the deck after the
        NARRATION BOX takes its share off the top and the panel's
        own FIXED chrome (padding + the slim title row) comes out.
-       The narration box is no longer the slim band it was: Jacob
-       asked for it higher, bigger, with the stone narrator's face
-       in it — it stands 144px tall now (60px under the
-       short-screen rules; it grew from 128 this round so the
-       narrator could stand borderless at 124px inside it, while
-       the box itself moved up almost flush under the sim — deck
-       top margin 8→2), and this test states HONESTLY what
-       that costs the button list at each size: the floors below
-       are the real computed counts, not the old band's numbers
-       carried forward. */
+       The narration box SHRANK this round: Jacob put an X across
+       the 144px box on his annotated screenshot — he does not
+       want the textbox "that vertically long" — so it stands
+       104px now (60px under the short-screen rules), the honest
+       minimum that still fits two to three lines of text beside
+       an 88px face, and the 40px it gave back went to the
+       SELECTIONS below. The floors below are the real computed
+       counts at each size, stated plainly. */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
     const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
-    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 144
+    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 104
     const narrationShortH = num(/\.deck-happening \{ padding: 5px 8px; gap: 9px; min-height: (\d+)px/, 'short narration box height') // 60
     const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
     const budget = (shellH: number, simPct: number, deckMargins: number, chrome: number, pitch: number) => {
@@ -1170,22 +1172,21 @@ describe('deck layout: the options are on the surface, not buried', () => {
     }
     /* desktop 1440×900: sim 50%, deck margins 14 (2 top + 12
        bottom — the top margin shrank so the narration box rides
-       flush under the sim), chrome = narration 144 + the deck's
+       flush under the sim), chrome = narration 104 + the deck's
        10px gap + OPTIONS chrome ≈40 (padding 18 + title row
-       ≈22) = 194, button pitch ≈42 (36px + 6px gap) → 5
-       visible. The floor is 5 with NO slack left: the taller
-       narration box (128→144) ate the button of slack the old
-       layout had, and the flush margin only repaid 6 of its
-       16px. Stated plainly. */
-    expect(budget(900, simDesktop, 14, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(5)
+       ≈22) = 154, button pitch ≈42 (36px + 6px gap) → 6
+       visible: the shrink repaid the button the tall box ate
+       last round, and one more besides. */
+    expect(budget(900, simDesktop, 14, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(6)
     /* iPad landscape 1180×820: same chrome, touch pitch ≈50
-       (44px + 6px) → 4 visible, and the floor is exactly that:
-       the taller box and the flush margin net out to the same
-       4 the iPad had — no button gained, none lost, no slack. */
+       (44px + 6px) → 4 visible — the iPad's taller pitch spends
+       the freed height without crossing a whole-button line:
+       no button gained, none lost, stated plainly. */
     expect(budget(820, simDesktop, 14, narrationH + 10 + 40, 50)).toBeGreaterThanOrEqual(4)
     /* phone landscape 844×390: sim 42%, deck margins 10, chrome =
-       narration 60 (short rules) + gap 10 + OPTIONS padding 12 +
-       title ≈22 = 104, pitch ≈39 (34px + 5px) → 3 visible */
+       narration 60 (short rules, unchanged) + gap 10 + OPTIONS
+       padding 12 + title ≈22 = 104, pitch ≈39 (34px + 5px) →
+       3 visible */
     expect(budget(390, simShort, 10, narrationShortH + 10 + 34, shortButton + 5)).toBeGreaterThanOrEqual(3)
   })
 })
@@ -1415,10 +1416,16 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
     const face = host.querySelector('.deck-happening .narrator-face')
     expect(face).not.toBeNull()
-    /* Text left, face right: the face's container is the box's
-     * last element, after the narration body. */
+    /* Face LEFT, text middle, world status right (Jacob's
+     * annotated screenshot: the face moves left so another box
+     * can stand where it was): the face's container is the row's
+     * FIRST element, and the world-status box — the face's old
+     * home — is its last, live with the world's own facts. */
     const box = host.querySelector('.deck-happening')!
-    expect(box.lastElementChild?.className).toContain('deck-narrator')
+    expect(box.firstElementChild?.className).toContain('deck-narrator')
+    expect(box.lastElementChild?.className).toContain('deck-worldbox')
+    expect(box.querySelector('.worldbox-place')?.textContent).toContain('Clearing')
+    expect(box.querySelector('.worldbox-day')?.textContent).toBe('DAY 1')
     let sawSpeaking = face!.getAttribute('data-speaking') === 'true'
     const deadline = Date.now() + 12000
     while (Date.now() < deadline && face!.getAttribute('data-speaking') !== 'false') {
@@ -1466,9 +1473,10 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
      * row height, from the deck budget: shell minus sim share,
      * margins, narration box, gap). The first sheet missed by
      * ~180%; the panoramic sheet fit its strip; this square one
-     * (300×300, aspect 1.0) sits within ~8% of the desktop panel
-     * (306×282, aspect ≈1.08) and ~2% of the iPad's (238×242,
-     * aspect ≈0.98). */
+     * (300×330, aspect ≈0.91) sits within ~7% of the desktop
+     * panel (aspect ≈0.97, taller now that the narration box
+     * shrank and the panel row grew) and ~8% of the iPad's
+     * (aspect ≈0.84). */
     const appSrc = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
     const vb = /className="deck-map" viewBox="0 0 (\d+) (\d+)"/.exec(appSrc)!
     const viewAspect = Number(vb[1]) / Number(vb[2])

@@ -434,7 +434,9 @@ export const EMBER = {
 
 /* ---------- the narrator ----------
  * A carved stone face — an ancient ruin idol, not a person — that
- * speaks the narration from the right side of the narration box.
+ * speaks the narration from the left side of the narration box
+ * (it stood at the right until Jacob moved it left to free that
+ * end for the world-status box).
  * Orange light hovers around it (the game's orange-glass motif:
  * wisps in slow orbit and a halo that brightens while it speaks),
  * its eyes carry the same ember glint, and its mouth articulates
@@ -471,14 +473,19 @@ export function paintNarratorFace(ctx: Ctx, tMs: number, speaking: boolean) {
   ctx.beginPath(); ctx.ellipse(60, 58, 46, 48, 0, 0, Math.PI * 2); ctx.fill()
   ctx.fillStyle = `rgba(${EMBER.glow},${(glow * 0.3).toFixed(3)})`
   ctx.beginPath(); ctx.ellipse(60, 58, 31, 33, 0, 0, Math.PI * 2); ctx.fill()
-  /* The carving is painted BIG now (Jacob: no border around him,
+  /* The carving is painted BIG (Jacob: no border around him,
    * and bigger): every rect of the idol goes through R, a lens
-   * that scales the carving ×1.28 about the face's centre, so the
+   * that scales the carving about the face's centre, so the
    * head fills its canvas instead of sitting small in the alcove.
-   * The alcove and the halo above are NOT lensed — they are the
-   * room and the light, not the carving. */
+   * The lens is ×1.36 now: the narration box shrank (144→104px)
+   * and the face's display with it (124→88px), so the carving
+   * grows within the canvas to keep the head's presence — the
+   * chin still lands inside the frame, the shoulders still run
+   * off its foot as they always have. The alcove and the halo
+   * above are NOT lensed — they are the room and the light, not
+   * the carving. */
   const R = (x: number, y: number, w: number, h: number, c: string) =>
-    rect(ctx, 60 + (x - 60) * 1.28, 57 + (y - 57) * 1.28, w * 1.28, h * 1.28, c)
+    rect(ctx, 60 + (x - 60) * 1.36, 57 + (y - 57) * 1.36, w * 1.36, h * 1.36, c)
   /* shoulders and neck — the idol rises out of the box's dark */
   R(36, 100, 48, 14, STONE.shadow)
   R(36, 100, 48, 3, STONE.base)

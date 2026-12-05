@@ -475,9 +475,6 @@ export function deriveDeckActions(world: GameState): DeckModel {
       if (entry) entries.push(entry)
     }
   }
-  if (investigablesHere(world).length > 0) {
-    entries.push({ label: 'Investigate', command: 'investigate', kind: 'investigate' })
-  }
   if (!isInsideShack(world)) {
     const gather = gatherGroup(world)
     if (gather) entries.push(gather)
@@ -485,13 +482,36 @@ export function deriveDeckActions(world: GameState): DeckModel {
     if (pack) entries.push(pack)
     entries.push(...travelEntries(world))
   }
-  entries.push({ label: 'Look Around', command: 'look around', kind: 'misc' })
-  entries.push({ label: 'Search the Area', command: 'search', kind: 'misc' })
-  if (!isInsideShack(world) && world.scene !== 'lower-passage' && world.scene !== 'deep-chamber') {
-    entries.push({ label: 'Climb for a Better View', command: 'climb', kind: 'misc' })
+  /* The ambient tail, folded hard (Jacob, over his annotated
+   * screenshot of a clearing grid numbered to 12: "if we can help
+   * it, there shouldn't be 12 actions to choose"). The verbs that
+   * merely take stock of where you stand — Investigate itself,
+   * looking, searching, climbing for a view — share one EXPLORE
+   * box, and the verbs that let the hours pass share one PASS
+   * TIME box (which also retires the screenshot's duplicate moon
+   * buttons: Rest and Wait wore the same face as separate boxes).
+   * Nothing is removed: every command stays exactly as reachable
+   * as it was, one box deeper, and the coverage battery still
+   * resolves each one through the extra layer. The top level at
+   * the clearing drops 12 → 8 (Enter, Attack, Approach, Gather,
+   * Pack, Travel, Explore, Pass Time); at the quarry, 11 → 7. */
+  const explore: DeckAction[] = []
+  if (investigablesHere(world).length > 0) {
+    explore.push({ label: 'Investigate', command: 'investigate', kind: 'investigate' })
   }
-  entries.push({ label: 'Rest', command: 'rest', kind: 'rest' })
-  entries.push({ label: 'Wait', command: 'wait', kind: 'rest' })
+  explore.push({ label: 'Look Around', command: 'look around', kind: 'misc' })
+  explore.push({ label: 'Search the Area', command: 'search', kind: 'misc' })
+  if (!isInsideShack(world) && world.scene !== 'lower-passage' && world.scene !== 'deep-chamber') {
+    explore.push({ label: 'Climb for a Better View', command: 'climb', kind: 'misc' })
+  }
+  entries.push({ label: 'Explore', kind: 'group', children: explore })
+  entries.push({
+    label: 'Pass Time', kind: 'group',
+    children: [
+      { label: 'Rest', command: 'rest', kind: 'rest' },
+      { label: 'Wait', command: 'wait', kind: 'rest' },
+    ],
+  })
   /* Approaches collapse LAST, across the whole list — scene things
    * and people alike — so the group lands where the first approach
    * of any kind sits (see collapseApproaches). */
