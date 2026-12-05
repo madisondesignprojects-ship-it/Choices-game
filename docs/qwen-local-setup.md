@@ -1,65 +1,88 @@
-# Local Qwen command interpreter
+# Hosted Qwen command interpreter
 
-Wayward World can optionally use Qwen to rewrite unclear player commands before the deterministic game resolver tries them. The model does **not** change the world or decide whether an action succeeds.
+Wayward World uses a remote Qwen model for command-language recovery. Players do **not** install Ollama, download a model, or run a local server. The browser sends unclear commands to a Cloudflare Worker, which calls Cloudflare-hosted Qwen and returns a normalized command. The existing deterministic game engine remains authoritative and decides whether the action is possible.
 
-This first integration runs Qwen locally through [Ollama](https://ollama.com/). It is free to run after downloading the model, but it uses the computer's RAM/CPU/GPU. It is not a hosted AI service: each player who wants the feature needs Ollama and the model installed on the same computer as the browser.
-
-## 1. Install Ollama and download Qwen
-
-Install Ollama from https://ollama.com/download, then open a terminal and run:
-
-```powershell
-ollama pull qwen3.5:4b
-```
-
-The model download is approximately 3–4 GB. The exact download size can vary by quantization and model revision.
-
-You can verify the model works with:
-
-```powershell
-ollama run qwen3.5:4b
-```
-
-Type a test message, then enter `/bye` to exit.
-
-## 2. Allow Wayward World's website origin
-
-The game is hosted at:
+## Architecture
 
 ```text
-https://madisondesignprojects-ship-it.github.io
+Any browser/device
+      |
+      | rejected player command + current game context
+      v
+Cloudflare Worker (this repository: worker/index.ts)
+      |
+      v
+Cloudflare Workers AI: @cf/qwen/qwen3.8-27b
+      |
+      | normalized command only
+      v
+Browser's deterministic game resolver
+      |
+      v
+Validated game-state change
 ```
 
-Ollama allows local origins by default. Since the game page is hosted on GitHub Pages, add that exact origin to Ollama's `OLLAMA_ORIGINS` setting. Do not use `*`; that would allow every website you visit to send requests to your local Ollama server.
+The model cannot mutate saves, inventory, NPC state, combat state, or world state. Its output is treated as a suggestion and is passed back through the same deterministic resolver.
 
-**Windows:** Quit Ollama from the system tray. Open Windows' Environment Variables settings and add a user variable:
+## One-time owner setup
 
-- Name: `OLLAMA_ORIGINS`
-- Value: `https://madisondesignprojects-ship-it.github.io,http://localhost:5173`
+### 1. Create a Cloudflare account
 
-Then reopen Ollama. The localhost origin is included for local Vite development.
+Create or sign in to a Cloudflare account at https://dash.cloudflare.com/. Workers AI and Workers are managed from this account.
 
-If you prefer to start Ollama from PowerShell for a temporary session, use:
+### 2. Add deployment credentials to GitHub
 
-```powershell
-$env:OLLAMA_ORIGINS="https://madisondesignprojects-ship-it.github.io,http://localhost:5173"
-ollama serve
+Create a Cloudflare API token using the **Edit Cloudflare Workers** template. Give it access to the account that will host the Worker.
+
+In the GitHub repository, open **Settings → Secrets and variables → Actions** and add these repository secrets:
+
+- `CLOUDFLARE_API_TOKEN`: the Cloudflare API token
+- `CLOUDFLARE_ACCOUNT_ID`: the account ID shown on the Cloudflare dashboard
+
+Do not put either value in source code, a public GitHub file, or the browser build.
+
+### 3. Deploy the command API
+
+In GitHub, open **Actions → Deploy Wayward World Command API → Run workflow**.
+
+The workflow deploys the Worker configured in `wrangler.jsonc`. It uses Cloudflare's AI binding, so the browser never receives a Cloudflare credential. The Worker also restricts browser origins to the Wayward World GitHub Pages origin and local development, limits request size, and applies a per-IP request throttle.
+
+After deployment, Cloudflare shows a URL similar to:
+
+```text
+https://wayward-world-command.YOUR-SUBDOMAIN.workers.dev
 ```
 
-**macOS/Linux:** Set the same `OLLAMA_ORIGINS` value in the environment used to launch the Ollama service, then restart Ollama. See Ollama's official FAQ for platform-specific instructions: https://docs.ollama.com/faq
+### 4. Connect GitHub Pages to the Worker
 
-## 3. Enable it in the game
+In GitHub, return to **Settings → Secrets and variables → Actions → Variables** and create this repository variable:
 
-1. Open Wayward World in a desktop browser on the same computer running Ollama.
-2. Open **Menu → Settings**.
-3. Turn on **Local Qwen AI**.
+- Name: `WAYWARD_COMMAND_API_URL`
+- Value: the Worker URL from step 3, without a trailing slash and without `/interpret`
 
-The game first tries its existing deterministic resolver. Only if that rejects the command does it ask local Qwen to clarify the wording and retry. If Ollama is unavailable, times out, or returns an uncertain interpretation, the original rejection is kept and the game continues normally.
+Then open **Actions → Publish GitHub Pages → Run workflow**. The Pages build injects this public endpoint URL into the browser app. It is not a secret.
 
-## Important limitations
+Once this is set, any device opening the published game uses the same hosted command interpreter. Players do not configure anything.
 
-- The first AI-assisted command can take longer while the model loads.
-- This local connection is intended for desktop browsers. Browser local-network permissions or HTTP/CORS restrictions may prevent some browsers from connecting to Ollama.
-- The model runs on the computer opening the game. It will not make Qwen available to other players online.
-- Do not expose Ollama's port 11434 to the public internet. It has no authentication by default.
-- This integration is an initial interpreter layer. It improves wording recovery, but it does not yet make every game mechanic or every possible command available.
+## Cost and limits
+
+Cloudflare Workers has a free plan and Workers AI has a daily free allocation, but this should not be treated as unlimited free inference. The current Qwen 3.8 27B model page publishes token-based rates (check the live model and pricing pages before opening the game widely):
+
+- Model: https://developers.cloudflare.com/workers-ai/models/qwen3.8-27b/
+- Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
+
+The Worker throttles requests to reduce accidental or abusive usage. This is an approximate per-location limit, not a strict global quota. Review Cloudflare usage before sharing the game broadly.
+
+## Local development
+
+The frontend can run without the AI endpoint; rejected commands simply use the normal game response. To test AI locally, set `VITE_COMMAND_API_URL` to the deployed Worker URL before running Vite. The Worker allows `http://localhost:5173` for this purpose.
+
+## Troubleshooting
+
+- **AI assistance never activates:** confirm the GitHub Actions variable `WAYWARD_COMMAND_API_URL` exists, then rerun the GitHub Pages publish workflow.
+- **CORS / origin error:** open the game from the official GitHub Pages origin. Only the listed origins are allowed.
+- **429 response:** the Worker request throttle was reached; wait briefly and retry.
+- **503 response:** Cloudflare's model service may be temporarily unavailable. The game falls back to its normal resolver response.
+- **Model output rejected:** the Worker returns no usable command, and the game does not execute an AI-invented action.
+
+This is the first hosted integration. It improves wording tolerance but does not make unsupported game mechanics magically available; new verbs and interactions still need corresponding deterministic engine support.
