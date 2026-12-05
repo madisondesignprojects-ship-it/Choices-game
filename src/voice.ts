@@ -1,7 +1,9 @@
 type VoiceStyle = { pitch: number; speed: number; color: number; name: string }
 
 const STYLES: Record<string, VoiceStyle> = {
-  bush: { pitch: 1.22, speed: 1.08, color: 0.72, name: 'bush' },
+  bush: { pitch: 1.28, speed: 1.12, color: 0.78, name: 'bush' },
+  mara: { pitch: 1.12, speed: 0.98, color: 0.64, name: 'mara' },
+  derren: { pitch: 0.82, speed: 0.88, color: 0.42, name: 'derren' },
   village: { pitch: 1.04, speed: 0.96, color: 0.58, name: 'village' },
   night: { pitch: 0.88, speed: 0.82, color: 0.34, name: 'night' },
   quarry: { pitch: 0.82, speed: 0.9, color: 0.28, name: 'quarry' },
@@ -47,19 +49,8 @@ function audioContext() {
 function syllablesFor(word: string) {
   const letters = word.toLowerCase().replace(/[^a-z']/g, '')
   if (!letters) return []
-  const chunks: string[] = []
-  let chunk = ''
-  for (let i = 0; i < letters.length; i++) {
-    chunk += letters[i]
-    const vowel = /[aeiouy]/.test(letters[i])
-    const nextVowel = i + 1 < letters.length && /[aeiouy]/.test(letters[i + 1])
-    if (vowel && !nextVowel && chunk.length >= 2) {
-      chunks.push(chunk)
-      chunk = ''
-    }
-  }
-  if (chunk) chunks.push(chunk)
-  return chunks.slice(0, 7)
+  const chunks = letters.match(/[^aeiouy]*[aeiouy]+[^aeiouy]*/g) ?? [letters]
+  return chunks.filter(Boolean).slice(0, 7)
 }
 
 function speakSyllable(ctx: AudioContext, syllable: string, start: number, style: VoiceStyle, index: number, token: number) {
@@ -100,7 +91,8 @@ export function playVoice(text: string, scene = 'field', combat = false) {
   if (!ctx) return
   stopVoice()
   const token = playbackToken
-  const styleKey = combat ? 'combat' : /shack|bush|clearing/i.test(text) && scene === 'clearing' ? 'bush' : scene
+  const namedSpeaker = /old bramble|the bush's branches|the bush rustles|the bush watches/i.test(text) || /^oh, good\./i.test(text) ? 'bush' : /mara venn|\bmara\b/i.test(text) ? 'mara' : /derren holt|\bderren\b/i.test(text) ? 'derren' : null
+  const styleKey = combat ? 'combat' : namedSpeaker ?? scene
   const style = STYLES[styleKey] ?? STYLES.field
   const words = text.split(/\s+/)
   let cursor = ctx.currentTime + 0.045
