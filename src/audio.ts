@@ -289,9 +289,11 @@ class WaywardAudio {
       this.modeStartedAt = this.ctx.currentTime
       this.step = 0
       this.cinematicActive = false
-      this.cinematicGain.gain.cancelScheduledValues(now)
-      this.cinematicGain.gain.setValueAtTime(this.cinematicGain.gain.value, now)
-      this.cinematicGain.gain.linearRampToValueAtTime(0, now + 4)
+      if (this.cinematicGain) {
+        this.cinematicGain.gain.cancelScheduledValues(now)
+        this.cinematicGain.gain.setValueAtTime(this.cinematicGain.gain.value, now)
+        this.cinematicGain.gain.linearRampToValueAtTime(0, now + 4)
+      }
       if (this.musicGain) {
         this.musicGain.gain.cancelScheduledValues(now)
         this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now)
