@@ -25,7 +25,7 @@ export type PlayerIntent = {
 }
 
 const patterns: Array<[IntentAction, RegExp]> = [
-  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get near|walk up|go over|head over|come over|make my way|move toward)\b/i],
+  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get near|walk up|go over|head over|come over|make my way|move toward|flee|escape|retreat|withdraw|back away)\b/i],
   ['interact', /\b(talk|speak|ask|tell|greet|hello|hail|question|interrogate|chat|converse|address|inquire|threaten|apologize|offer|help|persuade|convince|say hello|introduce myself|start a conversation|have a conversation|speak with|chat with)\b/i],
   ['inspect', /\b(inspect|examine|investigate|study|look at|look|observe|search|read|check|listen|peer|scan|take a look|have a look|take a closer look|check out|find out|learn about)\b/i],
   ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still|catch my breath|take a break|do nothing)\b/i],
@@ -98,7 +98,7 @@ const fuzzyThreshold = (tokenLength: number): number => (tokenLength >= 7 ? 2 : 
  * exact patterns above. Multiword phrases ("pick up", "stay quiet")
  * stay exact-only; fuzzy matching works one token at a time. */
 const actionVerbs: Array<[IntentAction, string[]]> = [
-  ['move', ['walk', 'move', 'run', 'sneak', 'creep', 'approach', 'step', 'head', 'go', 'come', 'visit', 'follow']],
+  ['move', ['walk', 'move', 'run', 'sneak', 'creep', 'approach', 'step', 'head', 'go', 'come', 'visit', 'follow', 'flee', 'escape', 'retreat', 'withdraw']],
   ['interact', ['talk', 'speak', 'ask', 'tell', 'greet', 'hello', 'hail', 'question', 'interrogate', 'chat', 'converse', 'address', 'inquire', 'threaten', 'apologize', 'offer', 'help', 'persuade', 'convince']],
   ['inspect', ['inspect', 'examine', 'investigate', 'study', 'look', 'observe', 'search', 'read', 'check', 'listen', 'peer', 'scan']],
   ['take', ['take', 'collect', 'grab', 'retrieve', 'loot']],
@@ -164,6 +164,12 @@ const fuzzyEntityIn = (text: string, entities: IntentEntity[]): IntentEntity | n
 
 type ActionMatch = { action: IntentAction; index: number; order: number }
 
+/** A nearby negation cancels an action candidate instead of turning it into an instruction. */
+const isNegatedAction = (text: string, index: number): boolean => {
+  const prefix = text.slice(Math.max(0, index - 48), index)
+  return /\\b(?:don't|dont|do not|doesn't|does not|didn't|did not|can't|cannot|won't|will not|wouldn't|would not|never|rather not|prefer not to|not to)\\b(?:\\s+\\w+){0,3}\\s+$/i.test(prefix)
+}
+
 const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionMatch[] => {
   const matches: ActionMatch[] = []
   patterns.forEach(([action, pattern], order) => {
@@ -193,7 +199,7 @@ const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionM
       matchedActions.add(chosen.action)
     }
   }
-  return matches.sort((a, b) => a.index - b.index || a.order - b.order)
+  return matches.filter(match => !isNegatedAction(text, match.index)).sort((a, b) => a.index - b.index || a.order - b.order)
 }
 
 /** Resolve common inflected verb forms locally before typo matching.
@@ -272,6 +278,7 @@ export function interpretPlayerIntent(raw: string, entities: IntentEntity[] = []
   if (/\bwithout\s+(?:being seen|making noise|hurting)/i.test(text)) constraints.push('avoid-detection-or-harm')
   if (/\bif possible|if I can|if it is safe/i.test(text)) constraints.push('conditional')
   if (/\bnot\s+to\s+(?:hurt|harm|kill)/i.test(text)) constraints.push('avoid-harm')
+  if (/\b(?:don't|dont|do not|doesn't|does not|didn't|did not|can't|cannot|won't|will not|wouldn't|would not|never|rather not|prefer not to|not to)\b.{0,48}\b(?:attack|fight|stab|slash|strike|swing)\b/i.test(text)) constraints.push('avoid-combat')
   const confidence = action === 'unknown' ? 0.15
     : target === 'unknown' && !entityId ? 0.58
     : 0.9
