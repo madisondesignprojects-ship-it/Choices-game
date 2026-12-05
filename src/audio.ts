@@ -122,17 +122,21 @@ class WaywardAudio {
     osc.start(start); osc.stop(start + duration + 0.03)
   }
 
-  private note(freq: number, start: number, duration: number, gain: number, kind: 'string' | 'harp' | 'flute' = 'string') {
+  private note(freq: number, start: number, duration: number, gain: number, kind: 'string' | 'harp' | 'flute' | 'bell' = 'string') {
     if (!this.ctx || !this.musicGain) return
     const filter = this.ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = kind === 'harp' ? 2600 : kind === 'flute' ? 1750 : 1050
+    filter.frequency.value = kind === 'harp' ? 3000 : kind === 'flute' ? 2100 : kind === 'bell' ? 4200 : 1250
     filter.Q.value = 0.45
     filter.connect(this.musicGain)
     if (kind === 'harp') {
       this.tone(freq, start, duration, gain, 'triangle', filter)
       this.tone(freq * 2.002, start, duration * 0.34, gain * 0.16, 'sine', filter)
       this.tone(freq * 3.01, start, duration * 0.16, gain * 0.035, 'sine', filter)
+    } else if (kind === 'bell') {
+      this.tone(freq, start, duration, gain, 'sine', filter)
+      this.tone(freq * 2.76, start, duration * 0.42, gain * 0.22, 'sine', filter, 2)
+      this.tone(freq * 4.08, start, duration * 0.2, gain * 0.07, 'sine', filter, -3)
     } else if (kind === 'flute') {
       this.tone(freq, start, duration, gain, 'sine', filter)
       this.tone(freq * 2, start, duration * 0.76, gain * 0.07, 'triangle', filter, 3)
@@ -143,13 +147,18 @@ class WaywardAudio {
     }
   }
 
-  private chord(root: number, start: number, length: number, intensity = 1) {
-    const intervals = [0, 7, 12]
-    for (const interval of intervals) this.note(110 * Math.pow(2, (root + interval) / 12), start, length, 0.010 * intensity, 'string')
-    const arpeggio = [0, 7, 12, 7, 3, 7, 12, 7]
+  private chord(root: number, start: number, length: number, intensity = 1, minor = false) {
+    const third = minor ? 3 : 4
+    const sixth = minor ? 8 : 9
+    const intervals = [0, third, 7, 12, sixth]
+    for (const [index, interval] of intervals.entries()) {
+      const level = index === 0 ? 0.010 : index === 1 ? 0.0065 : index === 4 ? 0.0035 : 0.007
+      this.note(110 * Math.pow(2, (root + interval) / 12), start, length, level * intensity, 'string')
+    }
+    const arpeggio = [0, 7, 12, 7, third, 7, 14, 7]
     for (let i = 0; i < arpeggio.length; i++) {
       const interval = arpeggio[(i + this.step) % arpeggio.length]
-      this.note(220 * Math.pow(2, (root + interval) / 12), start + i * 0.16, 0.9, 0.018 * intensity, 'harp')
+      this.note(220 * Math.pow(2, (root + interval) / 12), start + i * 0.18, 1.05, 0.016 * intensity, 'harp')
     }
   }
 
@@ -176,13 +185,13 @@ class WaywardAudio {
     osc.start(start); osc.stop(start + duration + 0.04)
   }
 
-  private cinematicChord(root: number, start: number, length: number, intensity = 1) {
+  private cinematicChord(root: number, start: number, length: number, intensity = 1, minor = false) {
     // Open fifths, octaves and added ninths give the cue a wide, suspended feel.
     const base = 55 * Math.pow(2, root / 12)
-    const intervals = [0, 7, 12, 14, 19]
+    const intervals = [0, minor ? 3 : 4, 7, 12, 14, 19]
     for (const [index, interval] of intervals.entries()) {
       const freq = base * Math.pow(2, interval / 12)
-      const level = (index === 0 ? 0.024 : index === 1 ? 0.017 : 0.013) * intensity
+      const level = (index === 0 ? 0.024 : index === 1 ? 0.011 : index === 2 ? 0.017 : 0.012) * intensity
       this.cinematicVoice(freq, start, length, level, 'sawtooth', -5)
       this.cinematicVoice(freq * 2, start, length * 0.96, level * 0.27, 'triangle', 5)
     }
@@ -192,7 +201,7 @@ class WaywardAudio {
   private cinematicSequence(mode: MusicMode, root: number, now: number, beat: number, beatInBar: number, bar: number) {
     if (!this.ctx || !this.cinematicGain) return
     if (beatInBar === 0) {
-      this.cinematicChord(root, now, beat * 4.15, mode === 'night' ? 0.82 : 1)
+      this.cinematicChord(root, now, beat * 4.15, mode === 'night' ? 0.82 : 1, mode === 'night' || mode === 'dungeon' || mode === 'quarry' || mode === 'combat')
       const bass = 41.2 * Math.pow(2, root / 12)
       this.cinematicVoice(bass, now, beat * 3.8, 0.044, 'sine')
       this.cinematicVoice(bass * 2, now, beat * 3.5, 0.018, 'triangle', 3)
@@ -250,19 +259,22 @@ class WaywardAudio {
     const root = progression[(bar + arrangementOffset) % progression.length]
     const minor = mode === 'night' || mode === 'dungeon' || mode === 'quarry' || mode === 'combat'
     const scale = minor ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14]
-    const motifs = [
-      [0, 2, 4, 2, 1, 3, 4, 3],
-      [4, 3, 1, 3, 5, 4, 2, 1],
-      [0, 3, 5, 4, 2, 4, 6, 4],
-      [2, 4, 3, 1, 0, 2, 5, 3],
-    ]
-    const motif = motifs[this.trackIndex % motifs.length]
+    const motifs: Record<MusicMode, number[][]> = {
+      title: [[0, 2, 4, 2, 1, 3, 4, 3], [4, 3, 1, 3, 5, 4, 2, 1], [0, 3, 5, 4, 2, 4, 6, 4], [2, 4, 3, 1, 0, 2, 5, 3]],
+      field: [[0, 2, 4, 5, 4, 2, 1, 2], [4, 5, 6, 4, 2, 4, 3, 1], [0, 3, 4, 6, 5, 4, 2, 1], [2, 4, 5, 3, 1, 2, 4, 2]],
+      night: [[0, 2, 4, 3, 1, 3, 2, 0], [4, 3, 5, 4, 2, 1, 3, 2], [0, 3, 5, 6, 4, 3, 2, 1], [2, 4, 3, 5, 4, 2, 1, 0]],
+      village: [[0, 2, 3, 4, 2, 1, 2, 0], [4, 3, 2, 4, 5, 4, 2, 1], [0, 2, 4, 3, 5, 4, 2, 0], [2, 4, 5, 4, 2, 3, 1, 0]],
+      quarry: [[0, 2, 4, 3, 1, 2, 4, 2], [4, 3, 2, 1, 3, 4, 2, 0], [0, 3, 4, 2, 5, 4, 2, 1], [2, 4, 3, 5, 3, 2, 1, 0]],
+      dungeon: [[0, 2, 3, 5, 3, 2, 1, 0], [4, 3, 1, 2, 4, 3, 2, 1], [0, 3, 5, 4, 2, 1, 3, 2], [2, 4, 3, 1, 2, 3, 1, 0]],
+      combat: [[0, 2, 4, 3, 1, 3, 5, 4], [4, 3, 2, 4, 5, 3, 2, 1], [0, 3, 5, 4, 2, 4, 6, 5], [2, 4, 3, 5, 4, 2, 1, 0]],
+    }
+    const motif = motifs[mode][this.trackIndex % motifs[mode].length]
     const phraseIndex = (bar * 2 + beatInBar + this.trackIndex * 2) % motif.length
     const octaveLift = this.trackIndex === 2 ? 1.5 : this.trackIndex === 3 ? 0.5 : 1
     const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : 392) * octaveLift * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
 
     // Harmonic bed and eight-note harp figure begin once per bar, not on every beat.
-    if (beatInBar === 0) this.chord(root, now, beat * 4, mode === 'combat' ? 1.35 : mode === 'night' ? 0.78 : 1)
+    if (beatInBar === 0) this.chord(root, now, beat * 4, mode === 'combat' ? 1.25 : mode === 'night' ? 0.82 : 1, minor)
 
     // A clear, singable melody carries across the bar with breathing room.
     if (beatInBar !== 3 || bar % 2 === 0) {
@@ -281,6 +293,11 @@ class WaywardAudio {
     if (mode !== 'combat' && beatInBar === 2 && bar % 2 === 0) {
       const accent = 660 * Math.pow(2, (root + 12) / 12)
       this.note(accent, now + 0.08, beat * 1.2, mode === 'night' ? 0.004 : 0.006, 'harp')
+    }
+    if ((mode === 'field' || mode === 'night' || mode === 'village' || mode === 'title') && beatInBar === 3 && bar % 4 === 3) {
+      const replyDegree = [4, 6, 5, 2][(bar + this.trackIndex) % 4]
+      const reply = (mode === 'night' ? 294 : 392) * Math.pow(2, (root + scale[replyDegree]) / 12)
+      this.note(reply, now + 0.06, beat * 2.8, mode === 'night' ? 0.004 : 0.0055, 'bell')
     }
     // Let each arrangement breathe, then rotate to a new musical movement.
     // The old phrase is faded before the new one begins; no abrupt hard cut.
