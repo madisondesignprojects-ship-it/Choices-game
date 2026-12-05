@@ -286,11 +286,22 @@ const gestureOnly = (t: string): boolean =>
 const normalizeCommonCommandPhrases = (value: string): string => {
  let text = value
  const replacements: Array<[RegExp, string]> = [
+  [/\b(?:have a look around|take a look around|survey the area|look over the area)\b/gi, 'look around'],
+  [/\b(?:check|look in|open) my (?:bag|pack|inventory|belongings)\b/gi, 'check my gear'],
+  [/\bwhat am i carrying\b/gi, 'check my gear'],
   [/\b(?:get closer|get near|walk up|go over|head over|come over)\s+(?:to\s+)?/gi, 'approach '],
   [/\bmake my way (?:over )?to\b/gi, 'approach'],
   [/\bmove towards?\b/gi, 'approach'],
   [/\b(?:walking|walked|running|moving|sneaking)\s+(?:towards?|to|up to)\b/gi, 'approach'],
-  [/\b(?:take a closer look at|take a look at|have a look at|check out)\b/gi, 'examine'],
+  [/\b(?:take a closer look at|get a closer look at|take a look at|have a look at|check out|take a peek at)\b/gi, 'examine'],
+  [/\b(?:speak|chat|converse) with\b/gi, 'talk to'],
+  [/\b(?:scoop up|pick)\s+(.{1,48}?)\s+up\b/gi, 'pick up $1'],
+  [/\bhand\s+(.{1,48}?)\s+over\s+to\b/gi, 'give $1 to'],
+  [/\bpass\s+(.{1,48}?)\s+to\b/gi, 'give $1 to'],
+  [/\boffer\s+(?!help\b)(.{1,48}?)\s+to\b/gi, 'give $1 to'],
+  [/\b(?:put|place|slot)\s+(.{1,48}?)\s+(?:into|in)\s+(?:the\s+)?/gi, 'insert $1 into '],
+  [/\bbrace myself\b/gi, 'defend'],
+  [/\bstrike back\b/gi, 'strike'],
   [/\b(?:catch my breath|take a break|do nothing)\b/gi, 'rest'],
   [/\b(?:say hello to|introduce myself to|start a conversation with|have a conversation with|speak with|chat with)\b/gi, 'talk to'],
   [/\b(?:talking|speaking|chatting)\s+(?:to|with)\b/gi, 'talk to'],
@@ -318,7 +329,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  const input=raw.trim(),s:GameState=structuredClone(current),t=correctCommonTypos(normalizeCommonCommandPhrases(input.toLowerCase()));
  if(!input)return reject(s,"Write what your character attempts before submitting.");
  if(input.length>320)return reject(s,"Keep a scenario under 320 characters so the action stays clear.");
- const intent=interpretPlayerIntent(input,getIntentWorldEntities(s));
+ const intent=interpretPlayerIntent(normalizeCommonCommandPhrases(input),getIntentWorldEntities(s));
  if(/destroy the world|kill everyone|become god|instantly teleport|rewrite reality|summon an army|i win|skip to the end/.test(t))return reject(s,"That outcome is far beyond your character's current abilities and the world's established rules.");
  const intentNpc=intent.entityId?s.npcs.find(npc=>npc.id===intent.entityId):undefined;
  if(intentNpc&&intentNpc.alive===false){
@@ -1543,7 +1554,7 @@ function resolveSingle(raw: string, current: GameState): Resolution {
   // Combat owns resolution while a fight is live: no exploration
   // auto-approach, and movement is a tactical choice per turn.
   if (current.combat) return resolveScenarioCore(raw, current)
-  const intent = interpretPlayerIntent(raw.trim(), getIntentWorldEntities(current))
+  const intent = interpretPlayerIntent(normalizeCommonCommandPhrases(raw.trim()), getIntentWorldEntities(current))
   const entityId = intent.entityId
   const radius = entityId ? INTERACTION_RADIUS[entityId] : undefined
   const scenes = entityId ? ENTITY_SCENES[entityId] : undefined
