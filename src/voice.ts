@@ -1,0 +1,127 @@
+type VoiceStyle = { pitch: number; speed: number; color: number; name: string }
+
+const STYLES: Record<string, VoiceStyle> = {
+  bush: { pitch: 1.22, speed: 1.08, color: 0.72, name: 'bush' },
+  village: { pitch: 1.04, speed: 0.96, color: 0.58, name: 'village' },
+  night: { pitch: 0.88, speed: 0.82, color: 0.34, name: 'night' },
+  quarry: { pitch: 0.82, speed: 0.9, color: 0.28, name: 'quarry' },
+  dungeon: { pitch: 0.76, speed: 0.78, color: 0.22, name: 'dungeon' },
+  combat: { pitch: 1.12, speed: 1.2, color: 0.48, name: 'combat' },
+  field: { pitch: 1, speed: 1, color: 0.52, name: 'field' },
+}
+
+let context: AudioContext | null = null
+let enabled = true
+let masterVolume = 0.62
+let activeNodes: AudioNode[] = []
+let timers: number[] = []
+let playbackToken = 0
+
+export function setVoiceEnabled(value: boolean) {
+  enabled = value
+  if (!value) stopVoice()
+}
+
+export function setVoiceVolume(value: number) {
+  masterVolume = Math.max(0, Math.min(1, value))
+}
+
+export function stopVoice() {
+  playbackToken++
+  timers.forEach(window.clearTimeout)
+  timers = []
+  activeNodes.forEach(node => {
+    try { node.disconnect() } catch { /* already disconnected */ }
+  })
+  activeNodes = []
+}
+
+function audioContext() {
+  const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!AudioContextClass) return null
+  if (!context) context = new AudioContextClass()
+  if (context.state === 'suspended') void context.resume()
+  return context
+}
+
+function syllablesFor(word: string) {
+  const letters = word.toLowerCase().replace(/[^a-z']/g, '')
+  if (!letters) return []
+  const chunks: string[] = []
+  let chunk = ''
+  for (let i = 0; i < letters.length; i++) {
+    chunk += letters[i]
+    const vowel = /[aeiouy]/.test(letters[i])
+    const nextVowel = i + 1 < letters.length && /[aeiouy]/.test(letters[i + 1])
+    if (vowel && !nextVowel && chunk.length >= 2) {
+      chunks.push(chunk)
+      chunk = ''
+    }
+  }
+  if (chunk) chunks.push(chunk)
+  return chunks.slice(0, 7)
+}
+
+function speakSyllable(ctx: AudioContext, syllable: string, start: number, style: VoiceStyle, index: number, token: number) {
+  if (token !== playbackToken) return
+  const vowel = (syllable.match(/[aeiouy]/)?.[0] ?? 'a')
+  const vowelOffsets: Record<string, number> = { a: 0, e: 4, i: 7, o: -3, u: -6, y: 5 }
+  const base = 255 * style.pitch * Math.pow(2, ((vowelOffsets[vowel] + ((index % 3) - 1) * 1.7) / 12))
+  const duration = Math.min(0.105, 0.052 + syllable.length * 0.009)
+  const gain = ctx.createGain()
+  const filter = ctx.createBiquadFilter()
+  const osc = ctx.createOscillator()
+  const overtone = ctx.createOscillator()
+  const end = start + duration
+  filter.type = 'lowpass'
+  filter.frequency.setValueAtTime(1100 + style.color * 1300, start)
+  filter.Q.value = 0.7
+  osc.type = 'triangle'
+  osc.frequency.setValueAtTime(base, start)
+  osc.frequency.exponentialRampToValueAtTime(Math.max(80, base * (0.91 + style.color * 0.12)), end)
+  overtone.type = 'sine'
+  overtone.frequency.setValueAtTime(base * (2.02 + style.color * 0.18), start)
+  overtone.frequency.exponentialRampToValueAtTime(base * 1.6, end)
+  gain.gain.setValueAtTime(0.0001, start)
+  gain.gain.linearRampToValueAtTime((0.012 + style.color * 0.008) * masterVolume, start + 0.012)
+  gain.gain.exponentialRampToValueAtTime(0.0001, end)
+  osc.connect(filter)
+  overtone.connect(filter)
+  filter.connect(gain)
+  gain.connect(ctx.destination)
+  osc.start(start); overtone.start(start)
+  osc.stop(end + 0.01); overtone.stop(end + 0.01)
+  activeNodes.push(osc, overtone, filter, gain)
+}
+
+export function playVoice(text: string, scene = 'field', combat = false) {
+  if (!enabled || !text.trim() || typeof window === 'undefined') return
+  const ctx = audioContext()
+  if (!ctx) return
+  stopVoice()
+  const token = playbackToken
+  const styleKey = combat ? 'combat' : /shack|bush|clearing/i.test(text) && scene === 'clearing' ? 'bush' : scene
+  const style = STYLES[styleKey] ?? STYLES.field
+  const words = text.split(/\s+/)
+  let cursor = ctx.currentTime + 0.045
+  let syllableIndex = 0
+  words.forEach((word, wordIndex) => {
+    const parts = syllablesFor(word)
+    if (!parts.length) {
+      cursor += /[.!?]/.test(word) ? 0.22 : 0.08
+      return
+    }
+    parts.forEach((part, partIndex) => {
+      speakSyllable(ctx, part, cursor, style, syllableIndex++, token)
+      cursor += (0.065 + Math.min(0.035, part.length * 0.006)) / style.speed
+    })
+    if (/[.!?]$/.test(word)) cursor += 0.18
+    else if (/[,;:]$/.test(word)) cursor += 0.1
+    else if (wordIndex < words.length - 1) cursor += 0.025
+  })
+  // Keep the synth from retaining old nodes indefinitely after a long line.
+  const cleanup = window.setTimeout(() => {
+    if (token === playbackToken) activeNodes = []
+  }, Math.max(250, (cursor - ctx.currentTime) * 1000 + 250))
+  timers.push(cleanup)
+}
