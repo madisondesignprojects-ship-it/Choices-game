@@ -303,6 +303,25 @@ describe('Wayward World engine', () => {
     expect(result.state.player.z).toBeLessThan(3)
   })
 
+  it('normalizes everyday movement phrasing locally', () => {
+    for (const command of ['I want to get closer to the bush', 'I am walking toward the bush', 'I make my way over to the bush']) {
+      const world = createWorld('Rowan', 'Wanderer')
+      const result = resolveScenario(command, world)
+      expect(result.accepted, command).toBe(true)
+      expect(result.state.player.z).toBeLessThan(world.player.z)
+    }
+  })
+
+  it('normalizes conversational speech and rest phrasing locally', () => {
+    const world = createWorld('Rowan', 'Wanderer')
+    const conversation = resolveScenario('I am talking to the bush', world)
+    expect(conversation.accepted).toBe(false)
+    expect(conversation.message).toMatch(/too far away/i)
+
+    const rest = resolveScenario('I take a break', world)
+    expect(rest.accepted).toBe(true)
+  })
+
   it('moves the player to the eastbound track when they travel', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I head down the road', world)
