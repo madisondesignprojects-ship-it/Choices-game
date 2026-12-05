@@ -148,4 +148,24 @@ describe('typo tolerance', () => {
     expect(intent.action).toBe('inspect')
     expect(intent.entityId).toBeNull()
   })
+
+  it('understands ordinary conversational movement phrasing', () => {
+    expect(interpretPlayerIntent('I want to get closer to Mara', registry).action).toBe('move')
+    expect(interpretPlayerIntent('I walk up to the bush', registry).target).toBe('bramble')
+    expect(interpretPlayerIntent('I make my way over to Derren', registry).target).toBe('derren')
+  })
+
+  it('understands conversational inspection and rest phrasing', () => {
+    expect(interpretPlayerIntent('I take a closer look at the quarry', registry).action).toBe('inspect')
+    expect(interpretPlayerIntent('I check out the winch', registry).target).toBe('winch')
+    expect(interpretPlayerIntent('I need to catch my breath').action).toBe('rest')
+    expect(interpretPlayerIntent('I take a break').action).toBe('rest')
+  })
+
+  it('recognizes common inflected verb forms', () => {
+    expect(interpretPlayerIntent('I am walking toward Mara', registry).action).toBe('move')
+    expect(interpretPlayerIntent('I am running toward the quarry', registry).action).toBe('move')
+    expect(interpretPlayerIntent('I am talking to Derren', registry).action).toBe('interact')
+    expect(interpretPlayerIntent('I am taking the blue scarf', registry).action).toBe('take')
+  })
 })
