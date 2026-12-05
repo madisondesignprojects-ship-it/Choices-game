@@ -352,7 +352,15 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-scene {
   white-space: pre-line; margin: 0;
   font-size: 15.5px; line-height: 1.4; color: #e6d9b8;
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.deck-scene:focus-visible { outline: 1px solid rgba(230, 217, 184, 0.55); outline-offset: 3px; }
+.type-caret {
+  display: inline-block; margin-left: 1px; color: #d7bd83;
+  animation: dialogue-caret 0.8s steps(2, start) infinite;
+}
+@keyframes dialogue-caret { to { visibility: hidden; } }
 .deck-situation { margin: 1px 0 0; font-size: 13px; line-height: 1.35; color: #a99e86; font-style: italic; }
 
 /* OPTIONS — the choices panel. Its height is spent on buttons:
