@@ -25,7 +25,7 @@ export type PlayerIntent = {
 }
 
 const patterns: Array<[IntentAction, RegExp]> = [
-  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get near|walk up|go over|head over|come over|make my way|move toward|flee|escape|retreat|withdraw|back away)\b/i],
+  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get me closer|get near|walk up|go over|head over|come over|make my way|move toward|flee|escape|retreat|withdraw|back away)\b/i],
   ['interact', /\b(talk|speak|ask|tell|greet|hello|hail|question|interrogate|chat|converse|address|inquire|threaten|apologize|offer|help|persuade|convince|say hello|introduce myself|start a conversation|have a conversation|speak with|chat with)\b/i],
   ['inspect', /\b(inspect|examine|investigate|study|look at|look|observe|search|read|check|listen|peer|scan|take a look|have a look|take a closer look|check out|find out|learn about)\b/i],
   ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still|catch my breath|take a break|do nothing)\b/i],
@@ -232,12 +232,14 @@ const inflectedVerb = (token: string): { action: IntentAction; order: number } |
 
 const findEntityIn = (text: string, entities: IntentEntity[]): IntentEntity | null => {
   const normalizedText = ' ' + normalizeWords(text) + ' '
-  const exact = [...entities]
-    .sort((a, b) => Math.max(b.name.length, ...(b.aliases ?? []).map(alias => alias.length)) - Math.max(a.name.length, ...(a.aliases ?? []).map(alias => alias.length)))
-    .find(entity => [entity.name, ...(entity.aliases ?? [])].some(alias =>
-      normalizedText.includes(' ' + normalizeWords(alias) + ' ')
-    )) ?? null
-  return exact ?? fuzzyEntityIn(text, entities)
+  const exactMatches = entities.flatMap(entity =>
+    [entity.name, ...(entity.aliases ?? [])]
+      .map(alias => normalizeWords(alias))
+      .filter(alias => alias.length > 0)
+      .map(alias => ({ entity, alias, index: normalizedText.indexOf(' ' + alias + ' ') }))
+      .filter(match => match.index >= 0)
+  ).sort((a, b) => a.index - b.index || b.alias.length - a.alias.length)
+  return exactMatches[0]?.entity ?? fuzzyEntityIn(text, entities)
 }
 
 const targetFor = (entity: IntentEntity | null, text: string): IntentTarget => {
