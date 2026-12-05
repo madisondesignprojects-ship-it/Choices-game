@@ -178,7 +178,7 @@ const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionM
   const entityWords = new Set(entities.flatMap(entity => [entity.name, ...(entity.aliases ?? [])].flatMap(word => normalizeWords(word).split(' '))))
   for (const tokenMatch of text.toLowerCase().matchAll(/[a-z]+/g)) {
     const token = tokenMatch[0]
-    if (token.length < 4 || inflectedVerb(token) || entityWords.has(token) || contentWords.has(token)) continue
+    if (token.length < 4 || verbAction.has(token) || entityWords.has(token) || contentWords.has(token)) continue
     let best: { action: IntentAction; order: number } | null = null
     let bestDist = Infinity, secondDist = Infinity
     for (const [verb, info] of verbAction) {
