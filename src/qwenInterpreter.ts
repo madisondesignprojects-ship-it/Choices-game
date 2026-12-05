@@ -1,23 +1,15 @@
 import type { GameState } from './engine'
 
-const OLLAMA_CHAT_URL = 'http://127.0.0.1:11434/api/chat'
-const MODEL = 'qwen3.5:4b'
+// Set by the GitHub Pages build from the repository variable
+// WAYWARD_COMMAND_API_URL. The URL is public; no provider secret belongs here.
+const COMMAND_API_URL = (import.meta as ImportMeta & {
+  env?: Record<string, string | undefined>
+}).env?.VITE_COMMAND_API_URL?.replace(/\/$/, '') ?? ''
 
 type Interpretation = {
   command: string
   confidence: number
   needsClarification: boolean
-}
-
-const responseSchema = {
-  type: 'object',
-  properties: {
-    command: { type: 'string' },
-    confidence: { type: 'number' },
-    needsClarification: { type: 'boolean' },
-  },
-  required: ['command', 'confidence', 'needsClarification'],
-  additionalProperties: false,
 }
 
 function gameContext(world: GameState) {
@@ -58,68 +50,39 @@ function gameContext(world: GameState) {
 }
 
 /**
- * Uses a locally running Ollama instance to translate a player's wording
- * into a clearer command for the deterministic scenario resolver.
- * The model never receives permission to mutate game state or decide outcomes.
- * Returns null when Ollama is unavailable or the interpretation is uncertain.
+ * Sends rejected wording to Wayward World's hosted Qwen service.
+ * The service only returns a normalized command. The local deterministic
+ * resolver still validates and executes every action.
  */
 export async function interpretWithQwen(raw: string, world: GameState): Promise<string | null> {
+  if (!COMMAND_API_URL || raw.length > 320) return null
+
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 12000)
+  const timeout = window.setTimeout(() => controller.abort(), 15000)
 
   try {
-    const response = await fetch(OLLAMA_CHAT_URL, {
+    const response = await fetch(`${COMMAND_API_URL}/interpret`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        stream: false,
-        think: false,
-        format: responseSchema,
-        options: { temperature: 0.1, num_predict: 180 },
-        messages: [
-          {
-            role: 'system',
-            content: [
-              'You are the command-language interpreter for Wayward World, a deterministic fantasy RPG.',
-              'Translate the player\'s wording into one clear command that the existing game engine can understand.',
-              'Correct spelling, typos, grammar, shorthand, speech-to-text errors, and indirect phrasing.',
-              'Preserve the player\'s actual intent. Do not add actions, targets, items, motives, or outcomes they did not request.',
-              'Use only characters, creatures, and objects present in the supplied game context. Prefer their exact displayed names.',
-              'Keep a compound command only when the player clearly requested multiple actions.',
-              'Use direct game verbs when possible: walk, move, run, sneak, approach, follow, talk, ask, threaten, inspect, look at, take, grab, give, use, open, unlock, pull, push, attack, stab, strike, defend, block, parry, dodge, cast, heal, rest, sleep, wait, travel, or leave.',
-              'Do not narrate what happens. Do not claim an action succeeds. The game engine decides whether it is possible.',
-              'If the intent or target is genuinely ambiguous, return an empty command and set needsClarification to true.',
-              'Return only the requested JSON object.',
-            ].join(' '),
-          },
-          {
-            role: 'user',
-            content: JSON.stringify({
-              playerCommand: raw,
-              currentGameContext: gameContext(world),
-            }),
-          },
-        ],
+        command: raw,
+        context: gameContext(world),
       }),
     })
 
     if (!response.ok) return null
-    const payload = await response.json() as { message?: { content?: string } }
-    if (!payload.message?.content) return null
-
-    const parsed = JSON.parse(payload.message.content) as Partial<Interpretation>
+    const parsed = await response.json() as Partial<Interpretation>
     if (parsed.needsClarification || typeof parsed.command !== 'string') return null
+
     const command = parsed.command.trim()
     const confidence = typeof parsed.confidence === 'number' ? parsed.confidence : 0
     if (!command || command.length > 320 || confidence < 0.65) return null
     return command
   } catch {
-    // Ollama is optional. Network, CORS, timeout, and model errors all fall
-    // through to the existing deterministic parser without blocking play.
+    // The game remains playable if the hosted AI is offline or unreachable.
     return null
   } finally {
-    clearTimeout(timeout)
+    window.clearTimeout(timeout)
   }
 }
