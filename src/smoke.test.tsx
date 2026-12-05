@@ -122,15 +122,20 @@ describe('main camera — third person, close behind the player (Valheim / Groun
     expect(mainCamStep(0, 10)).toBeCloseTo(10 * animRate(MAIN_FOLLOW_RATE), 10)
   })
 
-  it('the player is BIG — about a quarter of the frame — and the world towers past the horizon', () => {
+  it('the player is BIG — about a third of the frame — the horizon sits MUCH higher, and the world towers past it', () => {
     const PERSON_NATIVE_H = 30 // drawPerson, foot to hood top
     const player = mainProject(VIEW_W, 0, 3, 0, 3)
     const playerH = PERSON_NATIVE_H * player.figureScale
-    expect(playerH).toBeGreaterThanOrEqual(60) // the stage framing gave ~44px
-    expect(playerH / VIEW_H).toBeGreaterThan(0.22)
+    expect(playerH).toBeGreaterThanOrEqual(90) // ~74px at the old 1.5 zoom; the stage framing gave ~44px
+    expect(playerH / VIEW_H).toBeGreaterThan(0.3) // roughly a third of the frame (close-camera round)
     expect(player.fy - playerH).toBeGreaterThan(120) // head in frame, in the middle band
-    /* the horizon line itself, on screen, under the hero framing */
+    /* the horizon line itself, on screen, under the hero framing:
+       Jacob — "I need the horizon to be much higher." At MAIN_ZOOM
+       1.5 it sat at y=116.5 (43% down the frame) and the ridge wall
+       owned the top of the picture; at 1.9 it sits at y≈84 (31%). */
     const horizonScreen = MAIN_ANCHOR_Y + (STAGE_HORIZON - stageFootY(3)) * MAIN_ZOOM
+    expect(horizonScreen).toBeCloseTo(84.1, 1)
+    expect(horizonScreen).toBeLessThan(VIEW_H * 0.32)
     /* a clearing tree (canopy apex 42 native over its foot, size 1.15,
        at z=-6) rises well past the horizon into the sky — the world
        is tall against the player, Grounded-style */
@@ -161,34 +166,36 @@ describe('spacing + world speed + detail (spread-out round)', () => {
      spacing — points that are far apart in the world rendered
      squished together; he wants them spread out, the game BIG. */
   it('spacing: a world unit is worth more screen, on both axes', () => {
-    /* horizontally: 22px per unit on the stage, 33px through the
-       main camera's hero framing (was 18 / 27) */
+    /* horizontally: 22px per unit on the stage, 41.8px through the
+       main camera's hero framing (was 18 / 27, then 33 at zoom 1.5) */
     expect(WORLD_PX).toBe(22)
-    expect(WORLD_PX * MAIN_ZOOM).toBe(33)
+    expect(WORLD_PX * MAIN_ZOOM).toBeCloseTo(41.8, 1)
     /* depth was the real squish: the stageFootY slope is the px a
-       z-unit buys vertically — 3.55 → 5.0 on the stage, 7.5 through
-       the main framing */
+       z-unit buys vertically — 3.55 → 5.0 on the stage, 9.5 through
+       the main framing at zoom 1.9 */
     expect((stageFootY(0) - stageFootY(-6)) / 6).toBeCloseTo(5.0, 5)
     /* Mara (z=-7.2) and Bramble (z=-1.2) stand six depth-units apart
        in the clearing: in the main view their feet now separate by
-       45px (was ~32) — more than a figure's width of open ground */
+       57px (was 45 at zoom 1.5, ~32 before that) — open ground
+       between them, not a stack */
     const mara = mainProject(VIEW_W, 1.5, -7.2, 0, 3)
     const bramble = mainProject(VIEW_W, 2.6, -1.2, 0, 3)
-    expect(Math.abs(bramble.fy - mara.fy)).toBeCloseTo(45, 1)
+    expect(Math.abs(bramble.fy - mara.fy)).toBeCloseTo(57, 1)
     /* and size itself argues distance: the depth scale range widened */
     expect(stageScale(-12)).toBeCloseTo(0.55, 5) // far, was 0.60
     expect(stageScale(8)).toBeCloseTo(1.19, 2) // near, was ≈1.03
   })
 
   it('spacing: bigness costs landmarks in frame — but never anyone you can talk to', () => {
-    /* a same-depth NPC leaves the main frame between 7 and 8 units
-       east of the player (240px ÷ 33px ≈ 7.3): the world is big and
-       most of it is elsewhere. Talking range is far inside that —
+    /* a same-depth NPC leaves the main frame between 5 and 6 units
+       east of the player (240px ÷ 41.8px ≈ 5.7 — the close-camera
+       round's zoom narrowed the window from ≈7.3): the world is big
+       and most of it is elsewhere. Talking range is far inside that —
        name labels show under 3.2 units — so anyone in conversation
        range is well inside the frame. */
-    expect(mainProject(VIEW_W, 6, 3, 0, 3).sx).toBeLessThan(VIEW_W) // 6 units east: on screen
-    expect(mainProject(VIEW_W, 8, 3, 0, 3).sx).toBeGreaterThan(VIEW_W) // 8 units east: genuinely elsewhere
-    expect(mainProject(VIEW_W, 3.2, 3, 0, 3).sx).toBeLessThan(VIEW_W * 0.75) // talking range sits comfortably in frame
+    expect(mainProject(VIEW_W, 5, 3, 0, 3).sx).toBeLessThan(VIEW_W) // 5 units east: on screen
+    expect(mainProject(VIEW_W, 6, 3, 0, 3).sx).toBeGreaterThan(VIEW_W) // 6 units east: genuinely elsewhere
+    expect(mainProject(VIEW_W, 3.2, 3, 0, 3).sx).toBeLessThan(VIEW_W * 0.8) // talking range sits comfortably in frame
   })
 
   it('world speed: actors stride at FP pace, and the main camera settles like the FP facing', () => {
@@ -541,28 +548,45 @@ describe('cross-view distance agreement (FP calibrated to the main view)', () =>
      read "much farther" in first person. FP's depth law (2.7 / fwd,
      a true pinhole falloff) was replaced by one fitted to the main
      view's figure scale; these tests pin the AGREEMENT across a
-     range of distances, not one tuned point. */
+     range of distances, not one tuned point.
+   *
+   * CLOSE-CAMERA ROUND UPDATE: the main camera has since moved
+   * closer (MAIN_ZOOM 1.5 → 1.9, Jacob: the centre camera was not
+   * close enough and the horizon had to be much higher). That round
+   * was scoped to the centre display, so FP's law was NOT re-fitted —
+   * the first-person view is pixel-for-pixel what it was. These
+   * tests therefore now pin fpScale/fpGroundY against the law they
+   * were fitted to (the 1.5-zoom main figure scale), as an
+   * invariance record for FP, plus one assertion that the main view
+   * really did move by exactly the zoom ratio. */
   const PLAYER_START_Z = 3 // createWorld spawn: (0, 3) in the clearing
+  const FIT_ZOOM = 1.5 // the MAIN_ZOOM in force when FP was calibrated
+  const fittedFigureScale = (z: number) => stageScale(z) * STAGE_FIGURE * FIT_ZOOM
 
-  it('FP object size tracks the main view within ±10% from 2 to 14 units', () => {
+  it('the main view moved closer by exactly the zoom ratio; FP did not move', () => {
+    expect(mainFigureScale(PLAYER_START_Z) / fittedFigureScale(PLAYER_START_Z)).toBeCloseTo(MAIN_ZOOM / FIT_ZOOM, 5)
+    expect(MAIN_ZOOM).toBe(1.9)
+  })
+
+  it('FP object size still tracks the main-view law it was fitted to, within ±10% from 2 to 14 units', () => {
     for (const d of [2, 3, 4.8, 6, 8, 10, 12, 14]) {
-      const ratio = fpScale(d) / mainFigureScale(PLAYER_START_Z - d)
+      const ratio = fpScale(d) / fittedFigureScale(PLAYER_START_Z - d)
       expect(ratio, `size at ${d} units`).toBeGreaterThan(0.9)
       expect(ratio, `size at ${d} units`).toBeLessThan(1.1)
     }
   })
 
-  it('the shack from the start reads the same distance in both views', () => {
+  it('the shack from the start reads the same distance against the fitted law', () => {
     /* the shack stands at z=-1.8 — 4.8 units ahead of the spawn */
-    const ratio = fpScale(4.8) / mainFigureScale(-1.8)
+    const ratio = fpScale(4.8) / fittedFigureScale(-1.8)
     expect(ratio).toBeGreaterThan(0.95)
     expect(ratio).toBeLessThan(1.05)
   })
 
-  it('FP feet land where the main view puts them, within ±30% from 3 to 12 units', () => {
+  it('FP feet still land where the fitted main-view law puts them, within ±30% from 3 to 12 units', () => {
     for (const d of [3, 4.8, 6, 8, 10, 12]) {
       const fpBelow = fpGroundY(d) - FP_HORIZON
-      const mainBelow = (stageFootY(PLAYER_START_Z - d) - STAGE_HORIZON) * MAIN_ZOOM
+      const mainBelow = (stageFootY(PLAYER_START_Z - d) - STAGE_HORIZON) * FIT_ZOOM
       const ratio = fpBelow / mainBelow
       expect(ratio, `feet at ${d} units`).toBeGreaterThan(0.7)
       expect(ratio, `feet at ${d} units`).toBeLessThan(1.3)

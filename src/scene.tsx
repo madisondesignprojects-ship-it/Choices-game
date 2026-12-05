@@ -870,8 +870,8 @@ export const CINE_ORBIT_BOOST = 3
  *  - THE WORLD TOWERS. MAIN_ZOOM enlarges everything around the
  *    anchor, so trees, the shack, pillars and the rune door rise well
  *    past the horizon into the sky, large against a player who is
- *    himself ~25% of the frame height — Grounded's small-person-in-a-
- *    giant-world read, at readable size.
+ *    himself ~a third of the frame height — Grounded's small-person-
+ *    in-a-giant-world read, at readable size.
  *  - HONEST POSITIONS. The transform is one uniform map of the stage
  *    rendering, so every actor and prop keeps exactly the screen
  *    position the stage projection gives it relative to the player —
@@ -888,8 +888,29 @@ export function mainCamStep(camX: number, playerX: number): number {
 /** The hero framing: the whole stage rendering is magnified by this
  *  much about the player, and the player's feet are pinned this far
  *  down the 270px frame — lower-centre foreground, head in the frame's
- *  middle band, world rising behind and above them. */
-export const MAIN_ZOOM = 1.5
+ *  middle band, world rising behind and above them.
+ *
+ *  CLOSE-CAMERA ROUND (Jacob, playtesting the 1.5 framing: "even
+ *  right when i start the game im already standing on the mountains,
+ *  and the main camera is not a close ground view of the player. I
+ *  need the horizon to be much higher"). Measured at spawn, he was
+ *  right about the composition: the horizon sat at y=116.5 of 270
+ *  (43% down the frame), the ridge ranges filled the top ~40% as a
+ *  hard-edged backdrop wall, and the player stood ~74px tall on a
+ *  shallow floor in front of it — a stage set, not ground you stand
+ *  IN. In this framing the horizon's screen height is not a stage
+ *  constant: it is MAIN_ANCHOR_Y − (stageFootY(playerZ) −
+ *  STAGE_HORIZON) · MAIN_ZOOM, so ZOOM is the dial that raises it.
+ *  At 1.9, at spawn: the horizon rises to y≈84 (31% down), the
+ *  ground plane owns the lower ~69% of the frame, the player stands
+ *  ~94px tall (~35% of the frame), and the ridge band compresses
+ *  into the distance at the top — its bases on the horizon line,
+ *  ~154px of open ground between that line and the player's feet.
+ *  The price is the honest one: the frame shows ≈11.5 world units
+ *  across (was ≈14.5), and a same-depth NPC leaves the frame at
+ *  ≈5.7 units east/west — still well outside talking range (3.2u),
+ *  which stays comfortably in frame. */
+export const MAIN_ZOOM = 1.9
 export const MAIN_ANCHOR_Y = 238
 /** Where the main camera puts a world point once its follow has
  *  converged (camX = the player's x): screen x, foot y, and the total
@@ -944,18 +965,21 @@ export const stageScale = (z: number): number => 0.55 + (z + 12) * 0.032
  * are 40-67px tall — everything stacked into one shallow band and the
  * clearing read as one tight diorama. The fix spreads BOTH axes:
  *  - WORLD_PX 18 → 22 (+22%): the main view's hero framing now maps
- *    22 · MAIN_ZOOM = 33px to a world unit horizontally; the stage
- *    shows ≈21.8 units across, the side views ≈12.
+ *    22 · MAIN_ZOOM = 41.8px to a world unit horizontally (33px when
+ *    MAIN_ZOOM was 1.5; 1.9 since the close-camera round — see
+ *    MAIN_ZOOM); the stage shows ≈21.8 units across, the main view
+ *    ≈11.5, the side views ≈12.
  *  - stageFootY slope 3.55 → 5.0px per z-unit (+41%): depth points
- *    separate vertically — that same Mara↔Bramble gap is now 45px in
- *    the main view — and far feet still land 6px under the horizon
- *    while near feet pass the bottom edge, so the band stays honest.
+ *    separate vertically — that same Mara↔Bramble gap is now 57px in
+ *    the main view (45px at the old zoom) — and far feet still land
+ *    6px under the horizon while near feet pass the bottom edge, so
+ *    the band stays honest.
  *  - stageScale's depth range widens (0.55 far → 1.19 near, was
  *    0.60 → 1.03): far figures shrink more, near figures grow more,
  *    so size itself argues distance.
  * Bigness has a price and it is the right one: fewer landmarks share
  * the frame. In the main view a same-depth NPC leaves the frame at
- * ≈7.3 units east/west of the player (240px ÷ 33px) — well outside
+ * ≈5.7 units east/west of the player (240px ÷ 41.8px) — well outside
  * talking range (labels show under 3.2 units, and interaction
  * auto-approaches first), so anyone you can speak to is someone you
  * can see; the rest of the world is genuinely ELSEWHERE and scrolls
@@ -1407,15 +1431,23 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const off = -camX * WORLD_PX * 0.25 + orbitSway * 11
         /* three receding ridge layers with haze between them — the distance
            goes blue and quiet instead of stopping at one silhouette.
-           Their crests are anchored to the horizon (same offsets as
-           ever): the far range rides high in the sky, the near treeline
-           straddles the horizon line itself. */
+           Their crests are anchored to the horizon: the far range rides
+           high in the sky, and the near treeline now sits ON the horizon
+           line, never below it. It used to dip 4–8px UNDER the line
+           (horizon + 6 / + 8 / + 4), which planted mountain silhouette
+           inside the ground band — in the main camera's hero framing
+           those dips magnified to ~12px of ridge below the horizon,
+           right where the eye expects open ground, and the spawn view
+           read as the player standing ON the mountains (Jacob's
+           report). The rule now, pinned by camera-ridge.test.tsx:
+           backdrop silhouettes live at or above the horizon; below the
+           line is ground, all the way to the player's feet. */
         poly(ctx, [[0, horizon], [X(70) + off * 0.5, horizon - 44], [X(150) + off * 0.5, horizon - 20], [X(230) + off * 0.5, horizon - 48], [X(310) + off * 0.5, horizon - 22], [X(390) + off * 0.5, horizon - 40], [W, horizon - 30], [W, horizon]], pal.farFar)
         const hz = ctx.createLinearGradient(0, horizon - 22, 0, horizon)
         hz.addColorStop(0, hexA(pal.skyLow, 0)); hz.addColorStop(1, hexA(pal.skyLow, 0.32))
         ctx.fillStyle = hz; ctx.fillRect(0, horizon - 22, W, 22)
         poly(ctx, [[0, horizon], [X(60) + off, horizon - 30], [X(128) + off, horizon - 4], [X(196) + off, horizon - 38], [X(268) + off, horizon - 6], [X(338) + off, horizon - 32], [X(408) + off, horizon - 2], [W, horizon - 24], [W, horizon]], pal.far)
-        poly(ctx, [[0, horizon], [X(44) + off, horizon - 8], [X(110) + off, horizon + 6], [X(188) + off, horizon - 14], [X(262) + off, horizon + 8], [X(330) + off, horizon - 10], [X(404) + off, horizon + 4], [W, horizon - 8], [W, horizon]], pal.farSoft)
+        poly(ctx, [[0, horizon], [X(44) + off, horizon - 8], [X(110) + off, horizon - 2], [X(188) + off, horizon - 14], [X(262) + off, horizon - 3], [X(330) + off, horizon - 10], [X(404) + off, horizon - 2], [W, horizon - 8], [W, horizon]], pal.farSoft)
         if (variant === 'main') {
           /* Valheim's mist: a fog bank sitting ON the horizon in the
              main camera — the distance goes soft and pale before it
@@ -1867,7 +1899,16 @@ export function drawViewmodel(ctx: Ctx, W: number, H: number, kind: 'blade' | 'b
  * 12 units, exact at the shack's distance. The bearing math — and
  * with it the fast look-around and gaze feel Jacob praised — is
  * untouched: only how BIG things are and where their feet land
- * changed. The regression tests pin the agreement. */
+ * changed. The regression tests pin the agreement.
+ *
+ * RETAINED AS FITTED (close-camera round): MAIN_ZOOM has since risen
+ * 1.5 → 1.9 — Jacob asked for the centre camera closer, with a much
+ * higher horizon — so the centre view now stands closer than the
+ * framing this law was fitted to. This law is deliberately NOT
+ * re-fitted: the first-person view stays pixel-for-pixel what it was
+ * (that round was scoped to the centre display), and the tests now
+ * pin fpScale/fpGroundY against the 1.5-era main law they were
+ * calibrated to, as an invariance record. */
 export const FP_FOCAL = 100
 export const fpHalfFov = (): number => Math.atan((SIDE_W / 2) / FP_FOCAL)
 export const FP_HORIZON = 116
