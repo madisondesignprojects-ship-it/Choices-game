@@ -342,8 +342,10 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-happening {
   flex: 0 0 auto; min-height: 0;
   display: flex; align-items: flex-start; gap: 14px;
-  padding: 7px 14px;
+  padding: 7px 14px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.deck-happening:focus-visible { outline: 1px solid rgba(230, 217, 184, 0.55); outline-offset: 2px; }
 .deck-happening-body {
   flex: 1 1 auto; min-width: 0; max-height: 64px; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
