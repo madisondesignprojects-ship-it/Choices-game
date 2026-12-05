@@ -29,7 +29,7 @@
  * them draws the generic don't-understand rejection.
  */
 import {
-  INVESTIGABLES, INTERACTION_RADIUS, NPC_SCENES, SHACK_POS, playerWeapon,
+  INVESTIGABLES, INTERACTION_RADIUS, NPC_SCENES, SHACK_POS, pacesFrom, playerWeapon,
   type GameState, type NPCState,
 } from './engine'
 
@@ -37,8 +37,63 @@ export type DeckActionKind =
   | 'confirm' | 'deny' | 'talk' | 'approach' | 'travel' | 'enter' | 'exit'
   | 'investigate' | 'creature' | 'combat' | 'take' | 'item' | 'rest' | 'misc' | 'use'
 
-export type DeckAction = { label: string; command: string; kind: DeckActionKind }
-export type DeckGroup = { label: string; kind: 'group'; children: DeckAction[] }
+/* ------------------------------------------------------------------ */
+/* THE TILE CODE (Jacob's tile mock: "color means action type —      */
+/* players learn the code fast and can read the panel at a glance")  */
+/*                                                                   */
+/* Every action the deck offers is painted, here at derivation       */
+/* time, with a COLOR and a META line, and the tiles in App.tsx      */
+/* render nothing else: the color is the type, the meta names it     */
+/* and adds the one honest detail the engine knows. The mapping is   */
+/* a pure function of the action (kind + command), so an action      */
+/* wears the same color everywhere it appears — top level, inside    */
+/* a group, in the picker.                                           */
+/*                                                                   */
+/*   move   (teal)   going somewhere: approach, travel, enter,       */
+/*                   exit, descend, climb for a view, follow         */
+/*   seek   (amber)  investigating and engaging the world's          */
+/*                   mysteries: investigate, examine, study, read,   */
+/*                   repair, use — and ANSWERS (yes/no): when the     */
+/*                   world asks, its questions are amber in every    */
+/*                   view, combat included (a surrender offer is     */
+/*                   the opponent asking, and reads as one)          */
+/*   rest   (violet) rest, wait, passing time — and staying quiet    */
+/*   danger (coral)  combat and creatures: every fight verb, every   */
+/*                   attack, and threats                           */
+/*   loot   (blue)   taking and keeping: gather, take, the pack      */
+/*                   and everything done with what's in it           */
+/*   talk   (sage)   people: talking, asking, apologizing,           */
+/*                   offering help — an NPC's group wears it too     */
+/*                                                                   */
+/* Overrides, where the kind alone would lie: casting mending is     */
+/* seek (minor magic is the world's mystery, not loot, not a fight   */
+/* verb — the same amber in the pack and in combat); reading or      */
+/* examining your own keepsakes is seek, not loot; threatening is    */
+/* danger whatever the verb's family.                                */
+/*                                                                   */
+/* META is the type word, plus a detail ONLY where the engine        */
+/* actually knows it: a destination for travel/enter/exit (set at    */
+/* the derivation sites, which know where the command leads) and a   */
+/* distance in paces for approaches (the engine's own pacesFrom,     */
+/* the same measure its too-far messages use). Strike's weapon is    */
+/* already in its label. No invented numbers: where the engine       */
+/* models no cost, the meta is the type word alone.                  */
+/* ------------------------------------------------------------------ */
+
+export type TileColor = 'move' | 'seek' | 'rest' | 'danger' | 'loot' | 'talk'
+
+const TILE_TYPE_WORD: Record<TileColor, string> = {
+  move: 'MOVE', seek: 'INVESTIGATE', rest: 'REST', danger: 'DANGER', loot: 'LOOT', talk: 'TALK',
+}
+
+export type DeckAction = {
+  label: string; command: string; kind: DeckActionKind
+  /** Painted by deriveDeckActions (see THE TILE CODE above); a
+   * derivation site may pre-set either field where it knows more
+   * than the centre does (Strike's weapon, a route's destination). */
+  color?: TileColor; meta?: string
+}
+export type DeckGroup = { label: string; kind: 'group'; color?: TileColor; children: DeckAction[] }
 export type DeckEntry = DeckAction | DeckGroup
 
 export type DeckModel = {
@@ -97,6 +152,72 @@ const THROWABLES = ['smooth stone', 'sturdy stick', 'pinecone']
 export const isInsideShack = (s: GameState): boolean =>
   (s.scene === 'clearing' || s.scene === 'road') && has(s, 'inside_shack') &&
   dist(s, SHACK_POS.x, SHACK_POS.z) <= 1.5
+
+/* The painting itself. colorFor is the whole code in one function;
+ * metaFor adds the honest detail. Both are pure in the action (plus
+ * the world, for approach distances), so colors are stable across
+ * every view an action appears in. */
+function colorFor(action: DeckAction): TileColor {
+  /* mending first: in a fight it arrives wearing kind 'combat',
+   * and its amber must survive that — the override is the point */
+  if (action.command === 'cast mending') return 'seek'
+  if (action.kind === 'combat' || action.kind === 'creature') return 'danger'
+  if (action.command === 'stay quiet') return 'rest'
+  if (action.command === 'climb') return 'move'
+  if (/^(read|examine) my /.test(action.command)) return 'seek'
+  if (action.label.startsWith('Threaten')) return 'danger'
+  switch (action.kind) {
+    case 'confirm': case 'deny': return 'seek'
+    case 'approach': case 'travel': case 'enter': case 'exit': return 'move'
+    case 'investigate': case 'use': return 'seek'
+    case 'take': case 'item': return 'loot'
+    case 'rest': return 'rest'
+    case 'talk': return 'talk'
+    case 'misc': return action.command.startsWith('follow ') ? 'move' : 'seek'
+  }
+}
+
+function approachTargetPos(world: GameState, command: string): { x: number; z: number } | null {
+  const npc = world.npcs.find(n => command === `approach ${n.name}`)
+  if (npc) return npc
+  const gate = Object.values(INVESTIGATE_GATES).find(g => g.approachCommand === command)
+  return gate ?? null
+}
+
+function metaFor(world: GameState, action: DeckAction, color: TileColor): string {
+  if (action.meta) return action.meta // a derivation site knew more
+  if (action.kind === 'approach') {
+    const pos = approachTargetPos(world, action.command)
+    if (pos) return `MOVE · ${pacesFrom(world, pos.x, pos.z)} PACES`
+  }
+  if (action.command === 'cast mending') return 'MINOR MAGIC'
+  if (action.command === 'stay quiet') return 'STAY QUIET'
+  if (action.kind === 'confirm') return 'ANSWER'
+  if (action.kind === 'deny') return 'REFUSE'
+  return TILE_TYPE_WORD[color]
+}
+
+const GROUP_COLORS: Record<string, TileColor> = {
+  Approach: 'move', Attack: 'danger', Throw: 'danger', Gather: 'loot',
+  'Your Pack': 'loot', Travel: 'move', Explore: 'seek', 'Pass Time': 'rest',
+}
+
+function paintAction(world: GameState, action: DeckAction): void {
+  action.color = colorFor(action)
+  action.meta = metaFor(world, action, action.color)
+}
+
+function paintEntries(world: GameState, entries: DeckEntry[]): DeckEntry[] {
+  for (const entry of entries) {
+    if (entry.kind === 'group') {
+      entry.children.forEach(child => paintAction(world, child))
+      entry.color = GROUP_COLORS[entry.label] ?? entry.children[0]?.color ?? 'talk'
+    } else {
+      paintAction(world, entry)
+    }
+  }
+  return entries
+}
 
 const investigablesHere = (s: GameState) =>
   INVESTIGABLES.filter(entry => entry.scenes.includes(s.scene) && !(s.investigated ?? []).includes(entry.id))
@@ -248,7 +369,7 @@ function sceneEntries(s: GameState): DeckAction[] {
   const out: DeckAction[] = []
   const inv = s.player.inventory
   if (s.scene === 'clearing' || s.scene === 'road') {
-    out.push({ label: 'Enter the Shack', command: 'go in the shack', kind: 'enter' })
+    out.push({ label: 'Enter the Shack', command: 'go in the shack', kind: 'enter', meta: 'MOVE · THE SHACK' })
   }
   if (s.scene === 'quarry') {
     if (!has(s, 'winch_repaired')) {
@@ -257,13 +378,13 @@ function sceneEntries(s: GameState): DeckAction[] {
        * its radius too, and no listed action may dead-end on
        * distance. Repair itself still waits for know-how + reach. */
       if (dist(s, WINCH_POS.x, WINCH_POS.z) > 2.0) out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
-      else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use' })
+      else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use', meta: 'REPAIR' })
       /* At the winch without the know-how, the winch still gets a
        * verb (the same anti-silence rule as the stone door): its
        * examination describes the jammed gear Derren can explain. */
       else out.push({ label: 'Examine the Winch', command: 'examine the winch', kind: 'investigate' })
     }
-    if (has(s, 'winch_repaired')) out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter' })
+    if (has(s, 'winch_repaired')) out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter', meta: 'MOVE · LOWER PASSAGE' })
     if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) {
       if (dist(s, SCARF_POS.x, SCARF_POS.z) <= 1.5) out.push({ label: 'Take the Blue Scarf', command: 'take the blue scarf', kind: 'take' })
       else out.push({ label: 'Approach the Blue Scarf', command: 'approach the blue scarf', kind: 'approach' })
@@ -281,7 +402,7 @@ function sceneEntries(s: GameState): DeckAction[] {
     if (dist(s, DOOR_POS.x, DOOR_POS.z) > 2.0) {
       out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
     } else if (has(s, 'stone_door_open')) {
-      out.push({ label: 'Enter the Chamber', command: 'step through the door', kind: 'enter' })
+      out.push({ label: 'Enter the Chamber', command: 'step through the door', kind: 'enter', meta: 'MOVE · DEEP CHAMBER' })
     } else if (inv.includes('orange glass fragment')) {
       out.push({ label: 'Fit the Fragment into the Door', command: 'insert the orange glass fragment into the stone door', kind: 'use' })
     } else {
@@ -297,7 +418,7 @@ function sceneEntries(s: GameState): DeckAction[] {
        * the strange light. */
       out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })
     }
-    out.push({ label: 'Climb Back to the Quarry', command: 'go back up', kind: 'exit' })
+    out.push({ label: 'Climb Back to the Quarry', command: 'go back up', kind: 'exit', meta: 'MOVE · THE OLD QUARRY' })
   }
   if (s.scene === 'deep-chamber') {
     if (!has(s, 'found_ancient_tablet')) {
@@ -323,7 +444,7 @@ function sceneEntries(s: GameState): DeckAction[] {
     } else {
       out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })
     }
-    out.push({ label: 'Back to the Lower Passage', command: 'go back', kind: 'exit' })
+    out.push({ label: 'Back to the Lower Passage', command: 'go back', kind: 'exit', meta: 'MOVE · LOWER PASSAGE' })
   }
   return out
 }
@@ -358,12 +479,12 @@ function packGroup(s: GameState): DeckGroup | null {
 function travelEntries(s: GameState): DeckEntry[] {
   const routes: DeckAction[] = []
   if (s.scene === 'clearing') {
-    routes.push({ label: 'Take the Road East', command: 'take the road', kind: 'travel' })
-    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel' })
+    routes.push({ label: 'Take the Road East', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' })
+    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' })
   } else if (s.scene === 'road') {
-    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel' })
+    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' })
   } else if (s.scene === 'quarry') {
-    routes.push({ label: 'Take the Road', command: 'take the road', kind: 'travel' })
+    routes.push({ label: 'Take the Road', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' })
   }
   if (routes.length === 1) return routes
   if (routes.length > 1) return [{ label: 'Travel', kind: 'group', children: routes }]
@@ -437,6 +558,7 @@ export function deriveDeckActions(world: GameState): DeckModel {
       pending.push({ label: 'Stay Quiet', command: 'stay quiet', kind: 'misc' })
     }
     pending.push({ label: 'No', command: 'no', kind: 'deny' })
+    pending.forEach(a => paintAction(world, a))
     return { pendingTitle: 'THE WORLD ASKS', pending, entries: [], inCombat: false }
   }
   if (!world.combat && world.pendingInvestigate && world.pendingInvestigate.length > 0) {
@@ -454,16 +576,17 @@ export function deriveDeckActions(world: GameState): DeckModel {
         }
       }
       pending.push({ label: 'Not Now', command: 'no', kind: 'deny' })
+      pending.forEach(a => paintAction(world, a))
       return { pendingTitle: 'WHICH ONE DO THEY PICK?', pending, entries: [], inCombat: false }
     }
   }
   if (world.combat) {
-    return { pendingTitle: null, pending: null, entries: combatActions(world), inCombat: true }
+    return { pendingTitle: null, pending: null, entries: paintEntries(world, combatActions(world)), inCombat: true }
   }
 
   const entries: DeckEntry[] = []
   if (isInsideShack(world)) {
-    entries.push({ label: 'Leave the Shack', command: 'go out', kind: 'exit' })
+    entries.push({ label: 'Leave the Shack', command: 'go out', kind: 'exit', meta: 'MOVE · THE CLEARING' })
   } else {
     entries.push(...sceneEntries(world))
     /* Every attack the resolver allows in this scene — creatures
@@ -515,7 +638,7 @@ export function deriveDeckActions(world: GameState): DeckModel {
   /* Approaches collapse LAST, across the whole list — scene things
    * and people alike — so the group lands where the first approach
    * of any kind sits (see collapseApproaches). */
-  return { pendingTitle: null, pending: null, entries: collapseApproaches(entries), inCombat: false }
+  return { pendingTitle: null, pending: null, entries: paintEntries(world, collapseApproaches(entries)), inCombat: false }
 }
 
 /* ------------------------------------------------------------------ */

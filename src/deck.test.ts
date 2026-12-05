@@ -317,6 +317,142 @@ describe('deck derivation coverage', () => {
   })
 })
 
+describe('the tile code: color means action type', () => {
+  const byCommand = (world: GameState, command: string) =>
+    offered(world).find(a => a.command === command)
+  const groupOf = (world: GameState, label: string) =>
+    deriveDeckActions(world).entries.find(e => e.kind === 'group' && e.label === label)
+
+  it('every offered action in every state is painted — a color and a meta, always', () => {
+    for (const [name, make] of STATES) {
+      for (const action of offered(make())) {
+        expect(action.color, `${name}: ${action.label} has a tile color`).toBeDefined()
+        expect(action.meta, `${name}: ${action.label} has a tile meta`).toBeTruthy()
+      }
+      for (const entry of deriveDeckActions(make()).entries) {
+        if (entry.kind === 'group') expect(entry.color, `${name}: group ${entry.label} has a tile color`).toBeDefined()
+      }
+    }
+  })
+
+  it('the top level at spawn wears the code', () => {
+    const w = spawn()
+    expect(byCommand(w, 'go in the shack')).toMatchObject({ color: 'move', meta: 'MOVE · THE SHACK' })
+    expect(groupOf(w, 'Attack')).toMatchObject({ color: 'danger' })
+    expect(groupOf(w, 'Approach')).toMatchObject({ color: 'move' })
+    expect(groupOf(w, 'Gather')).toMatchObject({ color: 'loot' })
+    expect(groupOf(w, 'Your Pack')).toMatchObject({ color: 'loot' })
+    expect(groupOf(w, 'Travel')).toMatchObject({ color: 'move' })
+    expect(groupOf(w, 'Explore')).toMatchObject({ color: 'seek' })
+    expect(groupOf(w, 'Pass Time')).toMatchObject({ color: 'rest' })
+    /* travel metas name the destination the route actually reaches */
+    const travel = groupChildren(w, 'Travel')
+    expect(travel.find(a => a.command === 'take the road')?.meta).toBe('MOVE · EASTBOUND TRACK')
+    expect(travel.find(a => a.command === 'travel to the quarry')?.meta).toBe('MOVE · THE OLD QUARRY')
+  })
+
+  it('approaches carry the engine\u2019s own distance, in paces', () => {
+    const approach = groupChildren(spawn(), 'Approach').find(a => a.command === 'approach Mara Venn')
+    expect(approach?.color).toBe('move')
+    expect(approach?.meta).toMatch(/^MOVE · \d+ PACES$/)
+  })
+
+  it('people wear sage: an NPC group and its talk are talk-colored', () => {
+    const w = nearMara()
+    expect(groupOf(w, 'Mara Venn')).toMatchObject({ color: 'talk' })
+    expect(byCommand(w, 'talk to Mara Venn')).toMatchObject({ color: 'talk', meta: 'TALK' })
+    expect(byCommand(w, 'ask Mara about her brother')).toMatchObject({ color: 'talk' })
+    /* handing over the scarf is an item act — loot blue, not talk */
+    const withScarf = nearMara()
+    withScarf.player.inventory.push('blue scarf')
+    expect(byCommand(withScarf, 'give the blue scarf to Mara')).toMatchObject({ color: 'loot' })
+  })
+
+  it('combat is coral through and through — except the answers', () => {
+    const w = dogFight()
+    for (const action of offered(w)) {
+      if (action.kind === 'confirm' || action.kind === 'deny') continue
+      expect(action.color, `combat: ${action.label}`).toBe('danger')
+    }
+    expect(byCommand(w, 'strike')?.meta).toBe('DANGER')
+    /* a surrender offer is the opponent ASKING: its answers are
+       amber, in combat exactly as everywhere else */
+    const offer = dogFight()
+    offer.combat!.surrenderOffer = true
+    expect(byCommand(offer, 'accept their surrender')).toMatchObject({ color: 'seek', meta: 'ANSWER' })
+    expect(byCommand(offer, 'refuse their surrender')).toMatchObject({ color: 'seek', meta: 'REFUSE' })
+  })
+
+  it('a pending question is amber, and staying quiet is violet stillness', () => {
+    const model = deriveDeckActions(rested())
+    expect(model.pending).not.toBeNull()
+    expect(model.pending!.find(a => a.kind === 'confirm')).toMatchObject({ color: 'seek', meta: 'ANSWER' })
+    expect(model.pending!.find(a => a.kind === 'deny')).toMatchObject({ color: 'seek', meta: 'REFUSE' })
+    expect(model.pending!.find(a => a.command === 'stay quiet')).toMatchObject({ color: 'rest', meta: 'STAY QUIET' })
+  })
+
+  it('the picker keeps natural colors: picks amber, the way to them teal', () => {
+    const model = deriveDeckActions(picking())
+    expect(model.pending).not.toBeNull()
+    for (const action of model.pending!) {
+      if (action.kind === 'investigate') expect(action.color, `pick: ${action.label}`).toBe('seek')
+      if (action.kind === 'approach') {
+        expect(action.color, `picker approach: ${action.label}`).toBe('move')
+        expect(action.meta).toMatch(/^MOVE · \d+ PACES$/)
+      }
+    }
+  })
+
+  it('the quarry and the depths: repair is a job of seeking, the ways down are movement', () => {
+    expect(byCommand(quarryKnows(), 'repair the winch')).toMatchObject({ color: 'seek', meta: 'REPAIR' })
+    expect(byCommand(quarryOpen(), 'descend')).toMatchObject({ color: 'move', meta: 'MOVE · LOWER PASSAGE' })
+    expect(byCommand(quarryFresh(), 'take the blue scarf') ?? byCommand(quarryFresh(), 'approach the blue scarf'))
+      .toBeDefined()
+    const w = passage()
+    expect(byCommand(w, 'go back up')).toMatchObject({ color: 'move', meta: 'MOVE · THE OLD QUARRY' })
+    /* at the sealed door itself, the anti-silence examine is seek */
+    const atDoor = passage()
+    atDoor.player.x = 0; atDoor.player.z = -9
+    expect(byCommand(atDoor, 'examine the stone door')).toMatchObject({ color: 'seek' })
+    const frag = passageWithFragment()
+    frag.player.x = 0; frag.player.z = -9
+    expect(byCommand(frag, 'insert the orange glass fragment into the stone door')).toMatchObject({ color: 'seek' })
+  })
+
+  it('mending is amber wherever it appears — the pack and the fight agree', () => {
+    const hurt = apprentice()
+    hurt.player.health = 4
+    expect(byCommand(hurt, 'cast mending')).toMatchObject({ color: 'seek', meta: 'MINOR MAGIC' })
+    const hurtRoad = at(apprentice(), 'road', 0, -2, ['left_clearing'])
+    hurtRoad.player.health = 4
+    const fight = near(hurtRoad, 'attack the stray dog')
+    expect(fight.combat).not.toBeNull()
+    expect(byCommand(fight, 'cast mending')).toMatchObject({ color: 'seek', meta: 'MINOR MAGIC' })
+  })
+
+  it('a color is stable: the same action wears it in every state that offers it', () => {
+    /* Stability is per ACTION — kind + command. (A bare command
+       string can be two different actions: 'climb' exploring is
+       movement, 'climb' mid-fight is a combat verb, and the code
+       colors the action, not the string. The one deliberate
+       cross-kind exception is 'cast mending', pinned above.) */
+    const seen = new Map<string, string>()
+    const commandsSeen = new Set<string>()
+    for (const [, make] of STATES) {
+      for (const action of offered(make())) {
+        commandsSeen.add(action.command)
+        const key = `${action.kind}:${action.command}`
+        const prior = seen.get(key)
+        if (prior !== undefined) {
+          expect(action.color, `${key} changed color (${prior} → ${action.color})`).toBe(prior)
+        } else seen.set(key, action.color!)
+      }
+    }
+    /* and the battery actually exercised a meaningful vocabulary */
+    expect(commandsSeen.size).toBeGreaterThan(30)
+  })
+})
+
 describe('deck map derivation', () => {
   it('at spawn: the clearing is current, road and quarry known, the depths absent', () => {
     const nodes = deriveMap(spawn())

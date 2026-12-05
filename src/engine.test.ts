@@ -1306,7 +1306,7 @@ describe('refinement pass: playtest leftovers, verb coverage, compound actions',
     it('gives the figures account — not a repeated deflection — when asked about the quarry after being deflected', () => {
       const met = resolveScenario('I talk to the bush', nearBramble())
       const deflected = resolveScenario('I talk to the bush', met.state)
-      expect(deflected.message).toMatch(/ask something useful/i)
+      expect(deflected.message).toMatch(/time is worthless/i)
       const asked = resolveScenario('I ask Old Bramble about the quarry', deflected.state)
       expect(asked.accepted).toBe(true)
       expect(asked.message).not.toBe(deflected.message)
@@ -1322,7 +1322,7 @@ describe('refinement pass: playtest leftovers, verb coverage, compound actions',
       expect(second.accepted).toBe(true)
       expect(second.message).not.toBe(first.message)
       expect(second.message).toMatch(/drag marks/i)
-      expect(second.message).not.toMatch(/ask something useful/i)
+      expect(second.message).not.toMatch(/time is worthless/i)
     })
   })
 

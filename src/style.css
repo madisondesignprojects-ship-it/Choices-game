@@ -455,58 +455,73 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   -webkit-mask-image: linear-gradient(180deg, #000 93%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 93%, transparent 100%);
 }
-.deck-action {
-  display: flex; align-items: center; gap: 9px; width: 100%;
-  text-align: left; padding: 8px 10px;
-  background: linear-gradient(180deg, #33281a, #261c11);
-  border: 1px solid #55432a; border-radius: 2px;
-  box-shadow: inset 0 1px 0 #4a3823;
-  color: #e0d0a8; font-family: var(--serif); font-size: 14.5px; line-height: 1.25;
-}
+.deck-action { font-family: var(--serif); }
 .deck-action:disabled { opacity: .55; cursor: default; }
-.deck-num {
-  flex: 0 0 auto; font-family: var(--mono); font-size: 11px; font-weight: 700;
-  color: #171106; background: #c8a75a; border-radius: 2px; padding: 1px 5px;
+/* THE TILE GRID (Jacob's mock, replacing the box grid): every
+   view of the OPTIONS section — top level, opened group,
+   combat, a pending question — is the same two-column grid of
+   chunky rounded TILES on the panel's near-black field. Color
+   means action type (the code is painted in deck.ts): teal to
+   move, amber to investigate, violet for rest and time, coral
+   for danger, blue for loot, sage for talk. One tile per view
+   is DOUBLE-WIDE — the priority the state points at (App.tsx
+   holds the rule) — the rest are squares, so the grid reads
+   varied, never like a list. A group tile's meta line carries
+   pip dots and its choice count; an opened group leads with
+   the dark BACK tile, half-width, its sub-choices numbered
+   from 1 (the badge IS the number key). Choosing a group tile
+   plays the open animation as its sub-tiles take over the
+   section; picking an option closes the group behind the pick;
+   BACK or Backspace returns. The rustic identity survives in
+   the frame, the header and the rest of the deck — the tiles
+   themselves are the mock's bold flat color, dark ink on top. */
+.deck-list.deck-tiles {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 92px; align-content: start; gap: 10px;
 }
-.deck-mark { flex: 0 0 auto; width: 15px; text-align: center; color: #d9a441; }
-.deck-action.kind-combat { border-color: #6e3a2a; }
-.deck-action.kind-confirm .deck-mark { color: #a8c686; }
-.deck-action.kind-deny .deck-mark { color: #e08a7d; }
-/* The OPTIONS box grid (Jacob's redesign): the section's top
-   level is a grid of boxes — one per group or lone action —
-   filling the whole section. Choosing a group box opens it with
-   a quick expand/zoom (the .deck-openview animation below), its
-   options taking over the entire section like a file opening in
-   a piece of high-tech software; the BACK button (or Backspace)
-   returns to the grid, which settles back in with the reverse
-   zoom. Picking an option closes the box behind the pick. */
-.deck-list.deck-boxes {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-  grid-auto-rows: minmax(54px, auto); align-content: start; gap: 8px;
-  animation: deck-grid-in .22s ease-out;
+.deck-list.view-grid { animation: deck-grid-in .22s ease-out; }
+.deck-list.view-open { animation: deck-open-in .26s cubic-bezier(.2, .85, .25, 1); transform-origin: 50% 32%; }
+.deck-tile {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between;
+  align-items: stretch; text-align: left; width: auto; height: 100%;
+  padding: 10px 12px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(23, 14, 3, .5);
+  color: #221503; font-size: 14.5px; line-height: 1.25;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -3px 0 rgba(23, 12, 0, .22), 0 3px 8px rgba(0, 0, 0, .35);
+  transition: transform .16s ease, box-shadow .22s ease;
 }
-.deck-box {
-  flex-direction: column; align-items: flex-start; justify-content: center;
-  gap: 1px; padding: 7px 10px; position: relative; width: auto;
+.deck-tile:active { transform: scale(.965); }
+.tile-move { background: linear-gradient(180deg, #25cfa6, #13ad87); }
+.tile-seek { background: linear-gradient(180deg, #f9b233, #efa00e); }
+.tile-rest { background: linear-gradient(180deg, #8d7bf2, #6f5ce0); }
+.tile-danger { background: linear-gradient(180deg, #f9603f, #e8432a); }
+.tile-loot { background: linear-gradient(180deg, #4dabf0, #2e8cd9); }
+.tile-talk { background: linear-gradient(180deg, #85c557, #62a639); }
+.tile-back {
+  background: linear-gradient(180deg, #3d2e1d, #2b1f11); color: #eadfc6;
+  border-color: #55432a;
+  box-shadow: inset 0 1px 0 #4a3823, 0 3px 8px rgba(0, 0, 0, .35);
 }
-.deck-box .deck-num { position: absolute; top: 4px; right: 4px; }
-.deck-box .deck-mark { width: auto; font-size: 13px; }
-.deck-box-count {
-  font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em;
-  color: #a68d5f; text-transform: uppercase;
+.tile-wide { grid-column: 1 / -1; }
+.deck-tile .deck-num {
+  position: absolute; top: 8px; right: 8px;
+  font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+  color: #fff; background: #17110a; border-radius: 5px; padding: 2px 6px;
 }
-.deck-list.deck-openview { animation: deck-open-in .26s cubic-bezier(.2, .85, .25, 1); transform-origin: 50% 32%; }
-.deck-open-head { display: flex; align-items: center; gap: 10px; padding: 1px 0 3px; }
-.deck-back-btn {
-  font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .12em;
-  color: #171106; background: linear-gradient(180deg, #d9b566, #b8933f);
-  border: 1px solid #8a6a35; border-radius: 2px; padding: 4px 9px; cursor: pointer;
-  box-shadow: inset 0 1px 0 #ecd28e;
+.deck-tile-top { display: flex; }
+.deck-tile .deck-icon { width: 26px; height: 26px; color: inherit; stroke-width: 2.3; }
+.deck-tile-text { display: block; min-height: 0; }
+.deck-tile .deck-label {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 17.5px; font-weight: 700; line-height: 1.15;
 }
-.deck-open-title {
-  font-family: var(--serif); font-size: 15px; letter-spacing: .14em;
-  text-transform: uppercase; color: #e8cf9e;
+.deck-tile-meta {
+  display: flex; align-items: center; gap: 6px; margin-top: 3px;
+  font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase; opacity: .75;
 }
+.tile-pips { display: inline-flex; gap: 3px; }
+.tile-pips i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 @keyframes deck-open-in {
   from { opacity: 0; transform: scale(.93) translateY(8px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
@@ -516,30 +531,31 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   to { opacity: 1; transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .deck-list.deck-boxes, .deck-list.deck-openview { animation: none; }
+  .deck-list.view-grid, .deck-list.view-open { animation: none; }
 }
 
 /* ---------- OPTIONS, alive (Jacob: "animate the fuck out of it") ----------
-   The selections box is not a standard panel any more: it wears
-   the state of the world. Its theme is a class App sets from the
-   game state — combat runs iron-and-blood with a shield emblem
-   and a pulsing edge, a pending question glows amber, the
-   underground tints orange-glass, the shack's inside goes
-   lantern-warm, and open country is the calm rustic default.
-   Themes crossfade (background, border and shadow all
-   transition); the emblem flares in when the context changes.
-   The grid boxes carry real drawn symbols (inline SVG in the
-   game's line language — shield, boots, eye, speech, pack, road)
-   and they move: a press dips, a hover lifts, opening a box
-   flares its emblem. None of it touches the floors: number
-   badges stay high-contrast, targets stay ≥44px where touch
-   demands it, and the text is parchment-on-dark in every theme. */
+   The selections panel still wears the state of the world —
+   but since the tiles arrived, the two systems were divided so
+   they never fight: the TILES carry the action-type colors
+   (deck.ts's code, the same in every context), and the panel's
+   context theme now lives at the FRAME level only — the field
+   is the mock's near-black in every state, and what changes is
+   the border, the edge glow and the corner emblem: combat runs
+   an iron-red border with a shield emblem and a pulsing edge,
+   a pending question glows amber, the underground warms its
+   frame ember, the shack's inside goes lantern-brass, and open
+   country is the calm rustic default. Themes crossfade (border
+   and shadow transition); the emblem flares in when the context
+   changes. The tiles move: a press dips, a hover lifts. None of
+   it touches the floors: badges stay high-contrast, targets
+   stay ≥44px where touch demands it. */
 .deck-actions {
   position: relative;
+  background: linear-gradient(180deg, #1b130b, #120c07);
   transition: background .45s ease, border-color .45s ease, box-shadow .45s ease;
 }
 .deck-actions.theme-combat {
-  background: linear-gradient(180deg, #3d2015, #281209);
   border-color: #7a3b26;
   animation: combat-edge 1.6s ease-in-out infinite;
 }
@@ -552,12 +568,10 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #5d4830, 0 0 20px rgba(232, 179, 75, 0.33), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .deck-actions.theme-under {
-  background: linear-gradient(180deg, #2e2114, #1c130a);
   border-color: #7a4a1e;
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #6e4a22, inset 0 0 34px rgba(255, 150, 60, 0.13), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 .deck-actions.theme-shack {
-  background: linear-gradient(180deg, #37281a, #241a10);
   border-color: #6e5626;
   box-shadow: inset 0 0 0 1px #0d0a06, inset 0 1px 0 #7a5c28, inset 0 -18px 34px rgba(232, 179, 75, 0.1), 0 10px 30px rgba(0, 0, 0, 0.45);
 }
@@ -580,21 +594,20 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   to { transform: scale(1) rotate(0deg); }
 }
 .deck-actions .deck-list-title, .deck-actions .deck-list { position: relative; z-index: 1; }
-/* The boxes themselves: drawn symbols, and motion with intent. */
-.deck-box { transition: transform .16s ease, box-shadow .22s ease, border-color .22s ease, background .22s ease; }
-.deck-box:active { transform: scale(.965); }
+/* The drawn symbols' base size; tiles override size and color
+ * (a tile's icon wears the tile's own dark ink), the emblem
+ * overrides both for itself. The old theme rules that recolored
+ * every icon in combat/underground are gone on purpose: tile
+ * colors carry the meaning now, and a second recolor system on
+ * top of them only muddied the code the player is learning. */
 .deck-icon {
   width: 25px; height: 25px; flex: 0 0 auto;
   color: #d9a441;
 }
-.deck-box .deck-icon { margin-bottom: 2px; }
-.deck-actions.theme-combat .deck-icon { color: #ff9a66; }
-.deck-actions.theme-under .deck-icon { color: #ffb066; }
-.deck-open-head .deck-icon { width: 21px; height: 21px; color: #e8cf9e; animation: emblem-in .45s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .deck-actions.theme-combat { animation: none; }
-  .deck-emblem, .deck-open-head .deck-icon { animation: none; }
-  .deck-box { transition: none; }
+  .deck-emblem { animation: none; }
+  .deck-tile { transition: none; }
 }
 
 /* (The typed line that used to sit under the OPTIONS list is gone:
@@ -732,6 +745,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 @media (max-width: 1100px) {
   .deck-grid { grid-template-columns: 64px 168px minmax(0, 1fr) minmax(0, 1.2fr); }
   .deck-action { font-size: 13.5px; }
+  .deck-tile .deck-label { font-size: 16px; }
 }
 
 /* ---------- overlays ---------- */
@@ -1266,9 +1280,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    them fit above the fold of the OPTIONS list. */
 @media (max-height: 560px) {
   .deck-action { min-height: 34px; padding: 6px 9px; }
-  /* the box grid compresses with the deck: narrower, shorter
-     boxes so a useful grid still fits a short OPTIONS section */
-  .deck-list.deck-boxes { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: minmax(44px, auto); gap: 6px; }
+  /* the tile grid compresses with the deck: shorter tiles so a
+     useful grid still fits a short OPTIONS section — two rows
+     of them stand above the fold of the list */
+  .deck-list.deck-tiles { grid-auto-rows: 64px; gap: 6px; }
+  .deck-tile { padding: 7px 9px; }
+  .deck-tile .deck-label { font-size: 15px; }
+  .deck-tile .deck-icon { width: 20px; height: 20px; }
   /* the rail compresses with the deck: five 44px buttons cannot
      stand in a ~180px row, so the rail's touch floor yields here
      (this block sits after the touch block, so it wins) */
@@ -1289,8 +1307,9 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
     background: rgba(183,155,96,.07);
   }
   .inventory-item:hover { border-color: #a18c5c; background: #2c3437; }
-  .deck-action:hover { border-color: #8a6a35; background: linear-gradient(180deg, #3d2e1c, #2c2012); color: #f3e3bb; }
-  .deck-box:hover { transform: translateY(-2px); box-shadow: 0 5px 14px rgba(0, 0, 0, .45), inset 0 1px 0 #4a3823; }
+  /* tiles lift on hover; their flat type color never changes —
+     repainting a tile on hover would break the color code */
+  .deck-tile:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -3px 0 rgba(23, 12, 0, .22), 0 6px 14px rgba(0, 0, 0, .5); }
   .rail-btn:hover { border-color: #8a6a35; color: #f3e3bb; }
   .name-picker button:hover { border-color: #8a6a35; color: #f3e3bb; }
   .map-node.clickable:hover .map-dot { stroke: #e8b34b; }

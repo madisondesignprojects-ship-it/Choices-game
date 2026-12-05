@@ -24,10 +24,9 @@ type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | null
  * only — the engine's journal remains the permanent record. */
 type LogEntry = { id: number; day: number; time: string; text: string; refused: boolean }
 
-const KIND_MARKS: Record<DeckAction['kind'], string> = {
-  confirm: '✓', deny: '✕', talk: '❝', approach: '→', travel: '➶', enter: '⇥', exit: '⇤',
-  investigate: '◎', creature: '⚔', combat: '⚔', take: '✥', item: '◆', rest: '☾', misc: '·', use: '✦',
-}
+/* The old text-glyph KIND_MARKS are gone: the tiles carry their
+ * meaning in COLOR now (deck.ts paints every action — see THE TILE
+ * CODE there), with a drawn icon on top. */
 
 /* Drawn symbols for the OPTIONS boxes (Jacob: the selections box
  * should POP — "almost as visual as the simulation"). Inline SVG
@@ -55,6 +54,9 @@ const ICONS: Record<string, { paths: string[]; circles?: Array<[number, number, 
   lantern: { paths: ['M9.5 3.5h5', 'M10.2 3.5V7h3.6V3.5', 'M8 7h8l1.1 9.5H6.9L8 7z', 'M9 20.5h6'], circles: [[12, 11.8, 2.2]] },
   diamond: { paths: ['M12 3l6.5 9L12 21l-6.5-9L12 3z', 'M12 8l2.8 4L12 16l-2.8-4L12 8z'] },
   compass: { paths: ['M12 3v3M12 18v3M3 12h3M18 12h3', 'M12 8.2l2.1 3.8L12 15.8l-2.1-3.8L12 8.2z'] },
+  back: { paths: ['M20 12H5', 'M11 5.5L4.5 12l6.5 6.5'] },
+  search: { paths: ['M10.5 4.2a6.3 6.3 0 1 1 0 12.6 6.3 6.3 0 0 1 0-12.6z', 'M15.2 15.2L20.5 20.5'] },
+  climb: { paths: ['M3.5 20L10 6.5l3.8 5.4L16.5 8l4 12z'] },
 }
 
 function DeckIcon({ name }: { name: string }) {
@@ -77,6 +79,17 @@ const GROUP_ICONS: Record<string, string> = {
 }
 const groupIconName = (entry: DeckGroup): string =>
   GROUP_ICONS[entry.label] ?? (entry.children.some(c => c.kind === 'talk') ? 'talk' : 'compass')
+
+/* Per-command icons where the kind's symbol would mislead: a
+ * shield for Defend, an eye for Observe, a peak for the climbs. */
+const COMMAND_ICONS: Record<string, string> = {
+  'defend': 'shield', 'observe': 'eye', 'flee': 'exit', 'retreat': 'exit', 'dodge': 'approach',
+  'shout': 'talk', 'feint': 'spark', 'negotiate': 'talk', 'surrender': 'question',
+  'close the distance': 'approach', 'shove': 'attack', 'climb': 'climb', 'climb down': 'climb',
+  'cast mending': 'spark', 'wait': 'moon', 'stay quiet': 'moon', 'drink from the waterskin': 'pack',
+  'search': 'search', 'look around': 'compass', 'investigate': 'eye',
+}
+const iconForAction = (action: DeckAction): string => COMMAND_ICONS[action.command] ?? KIND_ICONS[action.kind]
 
 /** Display positions for the deck's parchment map (viewBox
  * 300×330 — see the map's own note in style.css: the sheet is
@@ -601,8 +614,13 @@ export default function App() {
    * it doesn't need to be asked), and the OPTIONS panel simply
    * presents choices under the place's name. */
   const situation = prompt.replace(/\s*What do you do( next)?\?\s*$/i, '').trim()
+  const openEntry = openBox ? deck.entries.find(e => e.kind === 'group' && e.label === openBox) : undefined
+  /* The panel's slim header (the mock's shape): the place on the
+   * top level, the open group's name inside it, the question's own
+   * words when the world is asking. */
   const optionsTitle = deck.pending
     ? (deck.pendingTitle === 'THE WORLD ASKS' ? 'THE WORLD ASKS' : 'CHOOSE')
+    : openEntry ? openEntry.label.toUpperCase()
     : deck.inCombat ? `COMBAT · ROUND ${world.combat?.round ?? 1}` : sceneName(world.scene).toUpperCase()
 
   /* The OPTIONS box wears the world's state (Jacob: it should
@@ -618,89 +636,118 @@ export default function App() {
     : isInsideShack(world) ? 'theme-shack' : 'theme-roam'
   const optionsEmblem = { 'theme-combat': 'shield', 'theme-asks': 'question', 'theme-under': 'diamond', 'theme-shack': 'lantern', 'theme-roam': 'compass' }[optionsTheme]
 
-  const renderAction = (action: DeckAction, num?: number) => (
+  /* The keyboard's view of the OPTIONS section (see the key
+   * handler above): every tile the section currently shows, in
+   * render order, each paired with the run its tap performs —
+   * the tiles at grid level, or the open group's tiles inside it.
+   * The badges printed on the tiles are positions in this same
+   * list, so the number a player sees is the key that presses it.
+   * (The BACK tile is deliberately unbadged — Backspace is its
+   * key, as the mock numbers a group's sub-choices from 1.)
+   * Rebuilt fresh each render and handed over through the ref. */
+  const keyTargets: Array<() => void> = []
+
+  /* THE TILE GRID (Jacob's mock: "this is more close to what I
+   * want for the selections box"). Every view of this panel —
+   * the top level, an opened group, combat, a pending question —
+   * is the same two-column grid of chunky rounded TILES on a
+   * near-black field. A tile's COLOR is its action type (deck.ts
+   * paints it; see THE TILE CODE), its bold serif label is the
+   * choice, the small-caps line under it is the type word plus
+   * the one honest detail the engine knows, and the black badge
+   * in its corner is its number key. Tapping a group tile plays
+   * the open animation and its sub-tiles take over the section,
+   * led by a dark BACK tile; a pick closes the group behind it.
+   *
+   * THE PRIORITY RULE — one tile per view is DOUBLE-WIDE, the
+   * choice the state itself points at:
+   *   · a pending question: the Yes (the answer the world waits on)
+   *   · combat: accepting a surrender while one stands, else Strike
+   *   · inside the shack: Leave the Shack (the way out leads)
+   *   · otherwise: the first enter/exit (the way onward), and
+   *     when a view has none, its first tile
+   *   · inside a group: its first sub-choice
+   * Everything else is a square tile in the two-column grid. */
+  const wideIndexFor = (entries: DeckEntry[]): number => {
+    if (deck.inCombat) {
+      const accept = entries.findIndex(e => e.kind !== 'group' && e.command === 'accept their surrender')
+      if (accept >= 0) return accept
+      const strike = entries.findIndex(e => e.kind !== 'group' && e.command === 'strike')
+      if (strike >= 0) return strike
+      return 0
+    }
+    if (isInsideShack(world)) {
+      const leave = entries.findIndex(e => e.kind === 'exit')
+      if (leave >= 0) return leave
+    }
+    const onward = entries.findIndex(e => e.kind !== 'group' && (e.kind === 'enter' || e.kind === 'exit'))
+    return onward >= 0 ? onward : 0
+  }
+
+  const renderTile = (action: DeckAction, num: number, wide: boolean) => (
     <button
-      key={`${action.kind}-${action.command}-${action.label}`}
-      className={`deck-action kind-${action.kind}`}
+      key={`tile-${action.kind}-${action.command}-${action.label}`}
+      className={`deck-action deck-tile tile-${action.color ?? 'seek'}${wide ? ' tile-wide' : ''}`}
       disabled={isSubmitting}
       onClick={() => { void submitCommand(action.command) }}
     >
-      {num !== undefined && <span className="deck-num">{num}</span>}
-      <span className="deck-mark" aria-hidden="true">{KIND_MARKS[action.kind]}</span>
-      <span className="deck-label">{action.label}</span>
+      <span className="deck-num">{num}</span>
+      <span className="deck-tile-top"><DeckIcon name={iconForAction(action)} /></span>
+      <span className="deck-tile-text">
+        <span className="deck-label">{action.label}</span>
+        <span className="deck-tile-meta">{action.meta}</span>
+      </span>
     </button>
   )
-
-  /* The keyboard's view of the OPTIONS section (see the key
-   * handler above): every button the section currently shows, in
-   * render order, each paired with the run its click performs —
-   * the boxes at grid level, or the open box's options inside it.
-   * The numbers printed on the buttons are positions in this same
-   * list, so the number a player sees is the key that presses it.
-   * Rebuilt fresh each render and handed over through the ref. */
-  const keyTargets: Array<() => void> = []
-  const numberedAction = (action: DeckAction) => {
+  const numberedTile = (action: DeckAction, wide: boolean) => {
     keyTargets.push(() => { if (!submittingRef.current) void submitCommand(action.command) })
-    return renderAction(action, keyTargets.length)
+    return renderTile(action, keyTargets.length, wide)
   }
-  /* The box grid (Jacob's redesign of the OPTIONS section): the
-   * top level is a GRID OF BOXES — one box per group or lone
-   * action, filling the section. Choosing a group box plays the
-   * open animation and its options take over the ENTIRE section;
-   * a BACK button (or the Backspace key) returns to the grid, and
-   * choosing an option closes the box behind the pick. Pending
-   * questions and combat keep their forced full-section lists —
-   * unmissable, no grid to hide behind. */
-  const renderBox = (entry: DeckEntry) => {
-    if (entry.kind !== 'group') {
-      keyTargets.push(() => { if (!submittingRef.current) void submitCommand(entry.command) })
-      const num = keyTargets.length
-      return (
-        <button
-          key={`box-${entry.label}`}
-          className={`deck-action deck-box kind-${entry.kind}`}
-          disabled={isSubmitting}
-          onClick={() => { void submitCommand(entry.command) }}
-        >
-          <span className="deck-num">{num}</span>
-          <DeckIcon name={KIND_ICONS[entry.kind]} />
-          <span className="deck-label">{entry.label}</span>
-        </button>
-      )
-    }
+  const renderGroupTile = (entry: DeckGroup, wide: boolean) => {
     keyTargets.push(() => { if (!submittingRef.current) { playSfx('ui'); setOpenBox(entry.label) } })
     const num = keyTargets.length
     return (
       <button
-        key={`box-${entry.label}`}
-        className="deck-action deck-box deck-group-head"
+        key={`tile-${entry.label}`}
+        className={`deck-action deck-tile deck-group-head tile-${entry.color ?? 'seek'}${wide ? ' tile-wide' : ''}`}
         disabled={isSubmitting}
         onClick={() => { playSfx('ui'); setOpenBox(entry.label) }}
       >
         <span className="deck-num">{num}</span>
-        <DeckIcon name={groupIconName(entry)} />
-        <span className="deck-label">{entry.label}</span>
-        <span className="deck-box-count">{entry.children.length} choices</span>
+        <span className="deck-tile-top"><DeckIcon name={groupIconName(entry)} /></span>
+        <span className="deck-tile-text">
+          <span className="deck-label">{entry.label}</span>
+          <span className="deck-tile-meta">
+            <span className="tile-pips" aria-hidden="true">
+              {Array.from({ length: Math.min(entry.children.length, 6) }, (_, i) => <i key={i} />)}
+            </span>
+            {`${entry.children.length} CHOICES`}
+          </span>
+        </span>
       </button>
     )
   }
-  const renderOpenBox = (group: DeckGroup) => (
-    <>
-      <div className="deck-open-head">
-        <button className="deck-back-btn" onClick={() => { playSfx('ui'); setOpenBox(null) }}>‹ BACK</button>
-        <DeckIcon name={groupIconName(group)} />
-        <span className="deck-open-title">{group.label}</span>
-      </div>
-      {group.children.map(child => numberedAction(child))}
-    </>
+  /* The mock's dark BACK tile: half-width at the head of an open
+   * group, the way back named by the place it returns to. */
+  const renderBackTile = () => (
+    <button key="tile-back" className="deck-tile tile-back deck-back-btn" onClick={() => { playSfx('ui'); setOpenBox(null) }}>
+      <span className="deck-tile-top"><DeckIcon name="back" /></span>
+      <span className="deck-tile-text">
+        <span className="deck-label">Back</span>
+        <span className="deck-tile-meta">{isInsideShack(world) ? 'INSIDE THE SHACK' : sceneName(world.scene).toUpperCase()}</span>
+      </span>
+    </button>
   )
-  const openEntry = openBox ? deck.entries.find(e => e.kind === 'group' && e.label === openBox) : undefined
   const optionsView = deck.pending ? 'pending' : openEntry ? `box-${openEntry.label}` : 'grid'
+  const pendingWide = deck.pending ? Math.max(0, deck.pending.findIndex(a => a.kind === 'confirm')) : 0
+  const gridWide = wideIndexFor(deck.entries)
   const optionsBody = deck.pending
-    ? deck.pending.map(action => numberedAction(action))
+    ? deck.pending.map((action, i) => numberedTile(action, i === pendingWide))
     : openEntry && openEntry.kind === 'group'
-      ? renderOpenBox(openEntry)
-      : deck.entries.map(entry => renderBox(entry))
+      ? <>{renderBackTile()}{openEntry.children.map((child, i) => numberedTile(child, i === 0))}</>
+      : deck.entries.map((entry, i) => entry.kind === 'group'
+        ? renderGroupTile(entry, i === gridWide)
+        : numberedTile(entry, i === gridWide))
   keyTargetsRef.current = keyTargets
 
   return (
@@ -812,7 +859,7 @@ export default function App() {
               {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
             </div>
             <div
-              className={`deck-list${optionsView === 'grid' ? ' deck-boxes' : optionsView !== 'pending' ? ' deck-openview' : ''}`}
+              className={`deck-list deck-tiles${optionsView === 'grid' || optionsView === 'pending' ? ' view-grid' : ' view-open'}`}
               ref={listRef}
               key={optionsView}
             >

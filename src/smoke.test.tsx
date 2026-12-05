@@ -926,7 +926,13 @@ describe('the bottom band is a rustic command deck (CMD retired)', () => {
     expect(boxes).toContain('border-radius: 3px')
     expect(boxes).not.toContain('backdrop-filter')
     expect(ruleBody('.rail-btn')).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
-    expect(ruleBody('.deck-action {')).toContain('linear-gradient(180deg, #33281a, #261c11)')
+    /* the OPTIONS buttons themselves are no longer wood: Jacob's
+       tile mock replaced the rows with flat type-colored tiles —
+       rounded, bold, dark ink — while the wood survives on the
+       panels and the rail around them */
+    expect(ruleBody('.deck-tile {')).toContain('border-radius: 12px')
+    expect(ruleBody('.tile-move {')).toContain('#25cfa6')
+    expect(ruleBody('.tile-danger {')).toContain('#f9603f')
   })
 
   it('no label chrome remains — the HP bar in deep red, the scene in parchment', () => {
@@ -1146,48 +1152,48 @@ describe('deck layout: the options are on the surface, not buried', () => {
     host.remove()
   }, 30000)
 
-  it('the vertical budget leaves real room for buttons at desktop, iPad and phone sizes', () => {
+  it('the vertical budget leaves real room for tiles at desktop, iPad and phone sizes', () => {
     /* The budget, from the stylesheet's own numbers. The deck's
        height is what's left of the shell after the sim zone, and
        the OPTIONS list gets what's left of the deck after the
        NARRATION BOX takes its share off the top and the panel's
        own FIXED chrome (padding + the slim title row) comes out.
-       The narration box SHRANK this round: Jacob put an X across
-       the 144px box on his annotated screenshot — he does not
-       want the textbox "that vertically long" — so it stands
-       104px now (60px under the short-screen rules), the honest
-       minimum that still fits two to three lines of text beside
-       an 88px face, and the 40px it gave back went to the
-       SELECTIONS below. The floors below are the real computed
-       counts at each size, stated plainly. */
+       The count is TILES now (Jacob's tile mock): chunky 92px
+       rows in a two-column grid, the double-wide priority tile
+       leading. A row counts when at least half its tile stands
+       above the list's fade; a grid led by a wide tile shows
+       1 + 2×(rows−1) tiles. Tiles are far bigger than the old
+       42px rows, so the counts are smaller and the choices far
+       more readable — stated plainly, size by size. */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
     const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
     const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 104
     const narrationShortH = num(/\.deck-happening \{ padding: 5px 8px; gap: 9px; min-height: (\d+)px/, 'short narration box height') // 60
-    const shortButton = num(/@media \(max-height: 560px\) \{\s*\.deck-action \{ min-height: (\d+)px/, 'short-screen button floor') // 34
-    const budget = (shellH: number, simPct: number, deckMargins: number, chrome: number, pitch: number) => {
+    const tileRow = num(/\.deck-list\.deck-tiles \{[^}]*grid-auto-rows: (\d+)px/, 'tile row height') // 92
+    const tileGap = num(/\.deck-list\.deck-tiles \{[^}]*gap: (\d+)px/, 'tile grid gap') // 10
+    const tileRowShort = num(/@media \(max-height: 560px\)[\s\S]*?\.deck-list\.deck-tiles \{ grid-auto-rows: (\d+)px/, 'short-screen tile row height') // 64
+    const tileGapShort = num(/@media \(max-height: 560px\)[\s\S]*?\.deck-list\.deck-tiles \{ grid-auto-rows: \d+px; gap: (\d+)px/, 'short-screen tile gap') // 6
+    const tilesVisible = (shellH: number, simPct: number, deckMargins: number, chrome: number, rowH: number, gap: number) => {
       const deckH = shellH * (1 - simPct / 100) - deckMargins
       const listH = deckH - chrome
-      return Math.floor((listH + 6) / pitch) // + one gap: the first button needs no gap above it
+      let rows = 0
+      for (let top = 0; top + rowH / 2 <= listH; top += rowH + gap) rows++
+      return rows === 0 ? 0 : 1 + 2 * (rows - 1)
     }
-    /* desktop 1440×900: sim 50%, deck margins 14 (2 top + 12
-       bottom — the top margin shrank so the narration box rides
-       flush under the sim), chrome = narration 104 + the deck's
-       10px gap + OPTIONS chrome ≈40 (padding 18 + title row
-       ≈22) = 154, button pitch ≈42 (36px + 6px gap) → 6
-       visible: the shrink repaid the button the tall box ate
-       last round, and one more besides. */
-    expect(budget(900, simDesktop, 14, narrationH + 10 + 40, 42)).toBeGreaterThanOrEqual(6)
-    /* iPad landscape 1180×820: same chrome, touch pitch ≈50
-       (44px + 6px) → 4 visible — the iPad's taller pitch spends
-       the freed height without crossing a whole-button line:
-       no button gained, none lost, stated plainly. */
-    expect(budget(820, simDesktop, 14, narrationH + 10 + 40, 50)).toBeGreaterThanOrEqual(4)
+    /* desktop 1440×900: sim 50%, deck margins 14, chrome =
+       narration 104 + the deck's 10px gap + OPTIONS chrome ≈40
+       (padding 18 + title row ≈22) = 154 → list 282px; tile rows
+       at pitch 102 start at 0, 102, 204 — and 204 + 46 (half a
+       tile) = 250 ≤ 282 → 3 rows → 5 tiles above the fade. */
+    expect(tilesVisible(900, simDesktop, 14, narrationH + 10 + 40, tileRow, tileGap)).toBeGreaterThanOrEqual(5)
+    /* iPad landscape 1180×820: same chrome → list 242px; the
+       third row's half (250) misses by 8px → 2 rows → 3 tiles. */
+    expect(tilesVisible(820, simDesktop, 14, narrationH + 10 + 40, tileRow, tileGap)).toBeGreaterThanOrEqual(3)
     /* phone landscape 844×390: sim 42%, deck margins 10, chrome =
-       narration 60 (short rules, unchanged) + gap 10 + OPTIONS
-       padding 12 + title ≈22 = 104, pitch ≈39 (34px + 5px) →
-       3 visible */
-    expect(budget(390, simShort, 10, narrationShortH + 10 + 34, shortButton + 5)).toBeGreaterThanOrEqual(3)
+       narration 60 (short rules) + gap 10 + OPTIONS padding 12 +
+       title ≈22 = 104 → list 112px; short tiles at pitch 70
+       start at 0 and 70 (70 + 32 = 102 ≤ 112) → 2 rows → 3 tiles. */
+    expect(tilesVisible(390, simShort, 10, narrationShortH + 10 + 34, tileRowShort, tileGapShort)).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -1312,50 +1318,58 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     await unmount(root, host)
   }, 30000)
 
-  it('OPTIONS is a box grid: a box opens to fill the section, BACK and Backspace return to the grid', async () => {
+  it('OPTIONS is a tile grid: a group tile opens to fill the section, the BACK tile and Backspace return', async () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
     const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
-    /* grid level: boxes, one per group or lone action, group
-       boxes carrying their choice counts */
-    expect(host.querySelector('.deck-list.deck-boxes'), 'the OPTIONS section opens as a box grid').not.toBeNull()
-    const approachBox = [...host.querySelectorAll<HTMLElement>('.deck-box.deck-group-head')]
+    /* grid level: tiles, one per group or lone action, group
+       tiles carrying their choice counts in the meta line */
+    expect(host.querySelector('.deck-list.deck-tiles'), 'the OPTIONS section opens as a tile grid').not.toBeNull()
+    /* the priority tile at spawn is double-wide, and it is the
+       way onward: Enter the Shack, wearing movement teal */
+    const wide = host.querySelector<HTMLElement>('.deck-tile.tile-wide')
+    expect(wide, 'one tile leads double-wide').not.toBeNull()
+    expect(deckLabelOf(wide!)).toBe('Enter the Shack')
+    expect(wide!.className).toContain('tile-move')
+    const approachBox = [...host.querySelectorAll<HTMLElement>('.deck-tile.deck-group-head')]
       .find(el => deckLabelOf(el) === 'Approach')
     expect(approachBox).not.toBeUndefined()
-    expect(approachBox!.querySelector('.deck-box-count')?.textContent).toMatch(/2 choices/)
-    /* choosing the box opens it over the whole section */
+    expect(approachBox!.className).toContain('tile-move')
+    expect(approachBox!.querySelector('.deck-tile-meta')?.textContent).toMatch(/2 CHOICES/)
+    /* choosing the tile opens its sub-tiles over the whole section */
     await act(async () => { approachBox!.click() })
-    const open = host.querySelector('.deck-list.deck-openview')
-    expect(open, 'the open box takes over the whole section').not.toBeNull()
-    expect(host.querySelector('.deck-list.deck-boxes')).toBeNull()
+    const open = host.querySelector('.deck-list.view-open')
+    expect(open, 'the open group takes over the whole section').not.toBeNull()
+    expect(host.querySelector('.deck-list.view-grid')).toBeNull()
     expect(open!.querySelector('.deck-back-btn')).not.toBeNull()
     expect([...open!.querySelectorAll<HTMLElement>('.deck-action')].map(el => deckLabelOf(el))).toEqual(['Mara Venn', 'Old Bramble'])
     /* Backspace returns to the grid */
     await act(async () => { key('Backspace') })
-    expect(host.querySelector('.deck-list.deck-boxes')).not.toBeNull()
-    expect(host.querySelector('.deck-openview')).toBeNull()
-    /* reopen, and the BACK button returns too */
+    expect(host.querySelector('.deck-list.deck-tiles')).not.toBeNull()
+    expect(host.querySelector('.view-open')).toBeNull()
+    /* reopen, and the BACK tile returns too */
     await clickDeck(host, 'Approach')
-    expect(host.querySelector('.deck-openview')).not.toBeNull()
+    expect(host.querySelector('.view-open')).not.toBeNull()
     await act(async () => { host.querySelector<HTMLElement>('.deck-back-btn')!.click() })
-    expect(host.querySelector('.deck-list.deck-boxes')).not.toBeNull()
-    /* number keys work inside an open box: reopen Approach and
-       press 1 — the first child (Mara Venn) is approached exactly
-       as a click would, and the pick closes the box behind it */
+    expect(host.querySelector('.deck-list.deck-tiles')).not.toBeNull()
+    /* number keys work inside an open group: reopen Approach and
+       press 1 — the first sub-tile (Mara Venn) is approached
+       exactly as a tap would, and the pick closes the group
+       behind it */
     await clickDeck(host, 'Approach')
     await act(async () => { key('1') })
-    expect(host.querySelector('.deck-openview')).toBeNull()
+    expect(host.querySelector('.view-open')).toBeNull()
     const maraHead = [...host.querySelectorAll<HTMLElement>('.deck-group-head')].find(el => deckLabelOf(el) === 'Mara Venn')
-    expect(maraHead, 'after approaching, Mara has her own box in the grid').not.toBeUndefined()
+    expect(maraHead, 'after approaching, Mara has her own tile in the grid').not.toBeUndefined()
     await unmount(root, host)
   }, 30000)
 
-  it('the box open is a real CSS expand animation, and the grid is a grid', () => {
+  it('the group open is a real CSS expand animation, and the tiles are a grid', () => {
     const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
     expect(css).toContain('@keyframes deck-open-in')
-    expect(css).toMatch(/\.deck-openview\s*\{[^}]*animation:\s*deck-open-in/)
-    expect(css).toMatch(/\.deck-boxes\s*\{[^}]*display:\s*grid/)
+    expect(css).toMatch(/\.view-open\s*\{[^}]*animation:\s*deck-open-in/)
+    expect(css).toMatch(/\.deck-tiles\s*\{[^}]*display:\s*grid/)
   })
 
   it('the event log follows its tail: a new entry scrolls it to the bottom', async () => {
@@ -1511,14 +1525,19 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
     expect(actionsEl.className).toContain('theme-combat')
     /* the shield emblem is up, drawn not typed */
     expect(actionsEl.querySelector('.deck-emblem .deck-icon')).not.toBeNull()
+    /* and the fight's tiles themselves are danger coral — the
+       type color, not the frame, carries the fight */
+    expect(actionsEl.querySelectorAll('.deck-tile.tile-danger').length).toBeGreaterThanOrEqual(5)
+    /* Strike leads double-wide in a fight */
+    expect(deckLabelOf(actionsEl.querySelector<HTMLElement>('.deck-tile.tile-wide')!)).toMatch(/Strike/)
     await unmountSave(fight.root, fight.host)
 
     const calm = await mountSave(createWorld('Rowan', 'Wanderer'))
     const calmEl = calm.host.querySelector('.deck-actions')!
     expect(calmEl.className).toContain('theme-roam')
     expect(calmEl.className).not.toContain('theme-combat')
-    /* and in the calm grid, the boxes carry drawn symbols */
-    expect(calmEl.querySelectorAll('.deck-box .deck-icon').length).toBeGreaterThanOrEqual(5)
+    /* and in the calm grid, the tiles carry drawn symbols */
+    expect(calmEl.querySelectorAll('.deck-tile .deck-icon').length).toBeGreaterThanOrEqual(5)
     await unmountSave(calm.root, calm.host)
   }, 30000)
 })
