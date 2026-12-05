@@ -16,6 +16,8 @@ class WaywardAudio {
   private timer: number | null = null
   private mode: MusicMode | null = null
   private step = 0
+  private trackIndex = 0
+  private trackLengthSeconds = 240
   private enabled = true
   private volume = 0.72
   private musicEnabled = true
@@ -241,12 +243,23 @@ class WaywardAudio {
     }
     const bar = Math.floor(this.step / 4)
     const beatInBar = this.step % 4
-    const root = progressions[mode][bar % progressions[mode].length]
+    // Each mode has four harmonic arrangements. The same location can therefore
+    // return with a different musical identity instead of replaying one fixed loop.
+    const progression = progressions[mode]
+    const arrangementOffset = (this.trackIndex * 3) % progression.length
+    const root = progression[(bar + arrangementOffset) % progression.length]
     const minor = mode === 'night' || mode === 'dungeon' || mode === 'quarry' || mode === 'combat'
     const scale = minor ? [0, 3, 5, 7, 10, 12, 15] : [0, 2, 4, 7, 9, 12, 14]
-    const motif = [0, 2, 4, 2, 1, 3, 4, 3]
-    const phraseIndex = (bar * 2 + beatInBar) % motif.length
-    const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : 392) * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
+    const motifs = [
+      [0, 2, 4, 2, 1, 3, 4, 3],
+      [4, 3, 1, 3, 5, 4, 2, 1],
+      [0, 3, 5, 4, 2, 4, 6, 4],
+      [2, 4, 3, 1, 0, 2, 5, 3],
+    ]
+    const motif = motifs[this.trackIndex % motifs.length]
+    const phraseIndex = (bar * 2 + beatInBar + this.trackIndex * 2) % motif.length
+    const octaveLift = this.trackIndex === 2 ? 1.5 : this.trackIndex === 3 ? 0.5 : 1
+    const melody = (mode === 'title' ? 440 : mode === 'night' ? 330 : 392) * octaveLift * Math.pow(2, (root + scale[motif[phraseIndex]]) / 12)
 
     // Harmonic bed and eight-note harp figure begin once per bar, not on every beat.
     if (beatInBar === 0) this.chord(root, now, beat * 4, mode === 'combat' ? 1.35 : mode === 'night' ? 0.78 : 1)
@@ -269,6 +282,26 @@ class WaywardAudio {
       const accent = 660 * Math.pow(2, (root + 12) / 12)
       this.note(accent, now + 0.08, beat * 1.2, mode === 'night' ? 0.004 : 0.006, 'harp')
     }
+    // Let each arrangement breathe, then rotate to a new musical movement.
+    // The old phrase is faded before the new one begins; no abrupt hard cut.
+    if (elapsed >= this.trackLengthSeconds) {
+      this.trackIndex = (this.trackIndex + 1) % 4
+      this.modeStartedAt = this.ctx.currentTime
+      this.step = 0
+      this.cinematicActive = false
+      this.cinematicGain.gain.cancelScheduledValues(now)
+      this.cinematicGain.gain.setValueAtTime(this.cinematicGain.gain.value, now)
+      this.cinematicGain.gain.linearRampToValueAtTime(0, now + 4)
+      if (this.musicGain) {
+        this.musicGain.gain.cancelScheduledValues(now)
+        this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now)
+        this.musicGain.gain.linearRampToValueAtTime(0, now + 4)
+        this.musicGain.gain.setValueAtTime(0, now + 4.1)
+        this.musicGain.gain.linearRampToValueAtTime(this.musicEnabled ? 0.3 : 0, now + 7)
+      }
+      return
+    }
+
     // Let the opening theme breathe for two minutes, then crossfade into the
     // fuller cinematic movement over nine seconds.
     if (mode !== 'combat' && elapsed >= 120 && this.cinematicGain) {
@@ -314,6 +347,7 @@ class WaywardAudio {
     if (!this.ensure() || this.mode === mode) return
     this.mode = mode
     this.step = 0
+    this.trackIndex = 0
     this.modeStartedAt = this.ctx?.currentTime ?? 0
     this.cinematicActive = false
     if (this.cinematicGain && this.ctx) {
