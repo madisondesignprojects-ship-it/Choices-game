@@ -614,12 +614,11 @@ describe('mobile interaction layer (iPhone fix round)', () => {
        get the rotate prompt; every landscape iPad (≥1024px) and the
        1024px-wide portrait iPad Pro run the unmodified desktop rules. */
     expect(css).toContain('@media (orientation: portrait) and (max-width: 1015px)')
-    /* The story panel spans the full available width at any size —
-       Jacob asked for the textbox to stretch out so the story stops
-       needing to scroll, so the old 760px readable-measure cap is
-       gone. (Matched at line start: the kb-open override shares the
-       name.) */
-    const panelAt = css.search(/(^|\n)\.story-panel \{/)
+    /* The command deck spans the full available width at any size —
+       Jacob asked for the bottom band to stretch out edge to edge,
+       so there is no readable-measure cap on it. (Matched at line
+       start: the kb-open override shares the name.) */
+    const panelAt = css.search(/(^|\n)\.deck \{/)
     expect(panelAt).toBeGreaterThanOrEqual(0)
     expect(css.slice(panelAt, panelAt + 700)).toContain('width: calc(100% - 28px)')
     expect(css.slice(panelAt, panelAt + 700)).not.toContain('width: min(')
@@ -821,20 +820,20 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     expect(anchoredBody('.sim-zone')).toContain('background: #07080d')
   })
 
-  it('the story text scrolls inside the panel and the input is pinned to its bottom', () => {
-    const panel = anchoredBody('.story-panel')
-    expect(panel).toContain('flex: 1 1 auto')
-    expect(panel).toContain('min-height: 0')
-    expect(panel).toContain('flex-direction: column')
-    expect(anchoredBody('.story-scroll')).toContain('overflow-y: auto')
-    expect(anchoredBody('.story-scroll')).toContain('min-height: 0')
+  it('the deck fills the dashboard band; its lists scroll inside and the input stays pinned', () => {
+    const deck = anchoredBody('.deck')
+    expect(deck).toContain('flex: 1 1 auto')
+    expect(deck).toContain('min-height: 0')
+    expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
+    expect(anchoredBody('.deck-list')).toContain('min-height: 0')
+    expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
     expect(anchoredBody('.input-row')).toContain('flex: 0 0 auto')
     expect(ruleBody('.input-meta')).toContain('flex: 0 0 auto')
     expect(ruleBody('.dash-zone')).toContain('min-height: 0')
   })
 })
 
-describe('story panel is a Windows command prompt (CMD restyle)', () => {
+describe('the bottom band is a rustic command deck (CMD retired)', () => {
   const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
   const ruleBody = (selector: string): string => {
     const at = css.indexOf(selector)
@@ -851,32 +850,28 @@ describe('story panel is a Windows command prompt (CMD restyle)', () => {
     return css.slice(open + 1, close)
   }
 
-  it('pure black background and the Consolas-class monospace stack', () => {
-    expect(css).toContain("--cmd: Consolas, 'Lucida Console', 'Courier New', monospace")
-    const panel = anchoredBody('.story-panel')
-    expect(panel).toContain('background: #0c0c0c')
-    expect(panel).toContain('font-family: var(--cmd)')
-    expect(ruleBody('.input-row textarea')).toContain('background: #0c0c0c')
-    expect(ruleBody('.input-row textarea')).toContain('caret-color: #cccccc')
+  it('wood, leather and parchment — chunky squared boxes, no CMD anywhere', () => {
+    expect(css).not.toContain('--cmd:')
+    expect(css).not.toContain('var(--cmd)')
+    const boxes = ruleBody('.deck-you, .deck-actions, .deck-mapbox, .deck-logbox')
+    expect(boxes).toContain('linear-gradient(180deg, #2b2115, #1e1710)')
+    expect(boxes).toContain('border: 2px solid #4c3a22')
+    expect(boxes).toContain('border-radius: 3px')
+    expect(boxes).not.toContain('backdrop-filter')
+    expect(ruleBody('.input-row textarea')).toContain('background: #171208')
+    expect(ruleBody('.input-row textarea')).toContain('caret-color: #e8b34b')
   })
 
-  it('light-grey text, white emphasis — and no green or italic anywhere in the panel', () => {
-    expect(ruleBody('.story-panel .speech')).toContain('color: #cccccc')
-    const prompt = ruleBody('.story-panel .action-prompt')
-    expect(prompt).toContain('color: #ffffff')
-    expect(prompt).not.toContain('italic')
-    expect(ruleBody('.input-meta .good')).toContain('color: #ffffff')
-    /* The whole panel region of the stylesheet: no accent green, no
-       italic, in any rule the panel renders with. */
-    const region = css.slice(css.indexOf('/* ---------- story panel'), css.indexOf('/* ---------- overlays'))
-    expect(region).not.toContain('--accent')
-    expect(region).not.toContain('#a8c686')
-    expect(region).not.toContain('italic')
-    expect(region).not.toContain('backdrop-filter')
+  it('heraldic headings in lantern amber, the HP bar in deep red', () => {
+    expect(ruleBody('.deck-heading')).toContain('color: #e8b34b')
+    expect(ruleBody('.deck-heading')).toContain('font-family: var(--serif)')
+    expect(ruleBody('.deck-hp-track em')).toContain('#7e241b')
+    expect(ruleBody('.deck-scene')).toContain('color: #e6d9b8')
+    expect(ruleBody('.log-stamp')).toContain('color: #d9a441')
   })
 
-  it('the input line carries the CMD prompt caret', () => {
-    expect(ruleBody('.input-row::before')).toContain("content: '>'")
+  it('the input line carries no CMD caret any more', () => {
+    expect(css).not.toContain('.input-row::before')
   })
 })
 
@@ -900,9 +895,7 @@ describe('dashboard smoke pass', () => {
        element the fit transform scales as a whole), the zone carries a
        full-size backdrop canvas behind the unit painted flat in the
        game's own background colour (the margin around the displays is
-       the app's ground, not the scene extended), and the story text
-       lives in its own scroll region with the input row pinned after
-       it — the panel is a region of the shell, never an overlay. */
+       the app's ground, not the scene extended). */
     expect(document.querySelectorAll('.sim-unit > .view-box').length).toBe(3)
     const backdrop = document.querySelector<HTMLCanvasElement>('.sim-zone > canvas.zone-backdrop')
     expect(backdrop).not.toBeNull()
@@ -910,10 +903,28 @@ describe('dashboard smoke pass', () => {
     expect(bdRects.length).toBeGreaterThan(0)
     expect(bdRects.every(r => r.style === GAME_BG)).toBe(true) // one flat game-background fill — no scene colours on the border
     expect(bdRects.some(r => r.x === 0 && r.y === 0 && r.w === backdrop!.width && r.h === backdrop!.height)).toBe(true)
-    const storyScroll = document.querySelector('.story-scroll')
-    expect(storyScroll).not.toBeNull()
-    expect(storyScroll!.querySelector('.speech')).not.toBeNull()
-    expect(storyScroll!.nextElementSibling?.classList.contains('input-row')).toBe(true)
+    /* the bottom band is the command deck: a YOU card with the
+       player's own name on it, an action box whose scene line and
+       pinned input row live together, and a map over an event log. */
+    const deck = document.querySelector('.deck')
+    expect(deck).not.toBeNull()
+    expect(deck!.querySelector('.deck-you .deck-name')?.textContent).toContain('Wanderer')
+    expect(deck!.querySelector('.deck-scene')).not.toBeNull()
+    expect(deck!.querySelector('.deck-actions .input-row')).not.toBeNull()
+    expect(deck!.querySelector('.deck-map')).not.toBeNull()
+    expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
+
+    /* deck buttons are real input: Investigate opens the engine's own
+       picker as buttons, and picking a target runs the command
+       through the same pipeline the typed line uses. */
+    await act(async () => { buttonByText('Investigate')!.click() })
+    const dragPick = buttonByText('the drag marks')
+    expect(dragPick).not.toBeUndefined()
+    await act(async () => { dragPick!.click() })
+    expect(document.body.textContent).toContain('drag marks')
+    /* …and an investigated thing leaves the picker for good. */
+    await act(async () => { buttonByText('Investigate')!.click() })
+    expect(buttonByText('the drag marks')).toBeUndefined()
 
     /* cinematic: player tunic rects centred on the follow point (132) */
     const tunicCentres = () =>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { advanceWorldTime, createWorld, migrateWorldState, resolveScenario, type GameState } from './engine'
+import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
+import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, type DeckAction, type DeckEntry } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 
@@ -10,6 +11,26 @@ const OPENING_MESSAGE = 'Oh, good. You’re awake.\nI was starting to think you 
 const OPENING_PROMPT = 'The bush is watching you from beside the broken shack. What do you do?'
 
 type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | null
+
+/** One entry in the deck's event log: the narrative beat a command
+ * produced, stamped with the world's own day and time. Session state
+ * only — the engine's journal remains the permanent record. */
+type LogEntry = { id: number; day: number; time: string; text: string; refused: boolean }
+
+const KIND_MARKS: Record<DeckAction['kind'], string> = {
+  confirm: '✓', deny: '✕', talk: '❝', approach: '→', travel: '➶', enter: '⇥', exit: '⇤',
+  investigate: '◎', creature: '⚔', combat: '⚔', take: '✥', item: '◆', rest: '☾', misc: '·', use: '✦',
+}
+
+const standingTierWord = (standing: number) =>
+  standing <= -2 ? 'HOSTILE' : standing < 0 ? 'WARY' : standing === 0 ? 'NEUTRAL' : standing >= 2 ? 'TRUSTED' : 'FRIENDLY'
+
+const phaseOf = (time: string): string => {
+  const m = /^(\d{2}):(\d{2})$/.exec(time)
+  if (!m) return time // the engine sometimes speaks in labels (NIGHT, LATE DUSK)
+  const h = Number(m[1])
+  return h < 5 ? 'Night' : h < 8 ? 'Dawn' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : h < 20 ? 'Dusk' : 'Night'
+}
 
 type SettingsProps = {
   audioEnabled: boolean; setAudioEnabledState: (value: boolean) => void
@@ -54,6 +75,9 @@ export default function App() {
   const [sfxEnabled, setSfxEnabledState] = useState(() => { try { return localStorage.getItem('wayward-sfx-enabled') !== 'false' } catch { return true } })
   const [ambientEnabled, setAmbientEnabledState] = useState(() => { try { return localStorage.getItem('wayward-ambient-enabled') !== 'false' } catch { return true } })
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [log, setLog] = useState<LogEntry[]>([])
+  const [openGroup, setOpenGroup] = useState<string | null>(null)
+  const logId = useRef(0)
   const lastWorldTickRef = useRef(Date.now())
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -94,9 +118,12 @@ export default function App() {
 
   const start = () => {
     playSfx('confirm')
-    setWorld(createWorld(name, background, motivation))
+    const fresh = createWorld(name, background, motivation)
+    setWorld(fresh)
     setMessage(OPENING_MESSAGE)
     setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
+    setLog([{ id: ++logId.current, day: fresh.day, time: fresh.time, text: OPENING_MESSAGE, refused: false }])
+    setOpenGroup(null)
     setInput(''); setNotice(''); setOverlay(null); setScreen('game')
   }
 
@@ -108,9 +135,12 @@ export default function App() {
         const d = JSON.parse(raw)
         const migrated = migrateWorldState(d.world ?? {})
         const offlineMinutes = d.savedAt ? Math.max(0, Math.floor((Date.now() - d.savedAt) / 10000)) : 0
-        setWorld(advanceWorldTime(migrated, Math.min(10080, offlineMinutes)))
+        const resumed = advanceWorldTime(migrated, Math.min(10080, offlineMinutes))
+        setWorld(resumed)
         setMessage(d.message ?? 'The world settles around you.')
         setPrompt(d.prompt ?? 'What do you do next?')
+        setLog([{ id: ++logId.current, day: resumed.day, time: resumed.time, text: d.message ?? 'The world settles around you.', refused: false }])
+        setOpenGroup(null)
         setOverlay(null); setScreen('game')
       }
     } catch { setNotice('Save could not be loaded.') }
@@ -146,9 +176,13 @@ export default function App() {
     } catch { setNotice('AUTO-SAVE UNAVAILABLE') }
   }, [world, message, prompt])
 
-  const submit = async () => {
-    if (!world || !input.trim() || isSubmitting) return
-    const rawInput = input.trim()
+  /* One pipeline for every input surface: the typed line and every
+     deck button dispatch a command string through here, so a click
+     and a sentence are the same act to the world — same resolver,
+     same journal, same autosave, same pending states. */
+  const submitCommand = async (commandText: string) => {
+    if (!world || !commandText.trim() || isSubmitting) return
+    const rawInput = commandText.trim()
     setIsSubmitting(true)
     try {
       const result = resolveScenario(rawInput, world)
@@ -161,20 +195,26 @@ export default function App() {
       else if (/walk|travel|leave|head|go to|follow|approach|move|run/.test(normalizedAction)) { playSfx('footstep'); window.setTimeout(() => playSfx('footstep'), 230) }
       else if (/talk|ask|tell|question|greet|speak|say|whisper/.test(normalizedAction)) playSfx('dialogue')
       else playSfx('rustle')
+      let finalState = result.state
       if (result.accepted) {
         result.state.history.push(rawInput)
         const minutes = /rest|sleep|catch my breath/i.test(normalizedAction) ? 120 : /leave|head|travel|walk|go to|follow|take the road/i.test(normalizedAction) ? 45 : 5
-        setWorld(advanceWorldTime(result.state, minutes))
-      } else {
-        setWorld(result.state)
+        finalState = advanceWorldTime(result.state, minutes)
       }
+      setWorld(finalState)
       setMessage(result.message); setPrompt(result.prompt)
       setNotice(result.accepted ? 'accepted' : 'rejected')
+      setLog(prev => [{ id: ++logId.current, day: finalState.day, time: finalState.time, text: result.message, refused: !result.accepted }, ...prev].slice(0, 40))
       setInput('')
     } finally {
       setIsSubmitting(false)
     }
   }
+
+  const submit = () => { void submitCommand(input) }
+
+  /* An expanded deck group belongs to the place it was opened in. */
+  useEffect(() => { setOpenGroup(null) }, [world?.scene])
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
@@ -232,6 +272,56 @@ export default function App() {
   if (!world) return null
 
   const hp = world.player.health, maxHp = world.player.maxHealth
+  const deck = deriveDeckActions(world)
+  const mapNodes = deriveMap(world)
+  const weapon = playerWeapon(world)
+  const statusRows: Array<[string, string]> = [
+    ['HOLDING', weapon.name ?? 'Bare hands'],
+    ['WHERE', sceneName(world.scene)],
+    ['LIGHT', phaseOf(world.time)],
+  ]
+  if (world.flags.includes('winded')) statusRows.push(['CONDITION', 'Winded'])
+  if (!world.player.rightArm) statusRows.push(['RIGHT ARM', 'Injured'])
+  if (isInsideShack(world)) statusRows.push(['SHELTER', 'Inside the shack'])
+  if (world.combat?.playerHighGround) statusRows.push(['GROUND', 'High ground'])
+
+  const renderAction = (action: DeckAction, num?: number) => (
+    <button
+      key={`${action.kind}-${action.command}-${action.label}`}
+      className={`deck-action kind-${action.kind}`}
+      disabled={isSubmitting}
+      onClick={() => { void submitCommand(action.command) }}
+    >
+      {num !== undefined && <span className="deck-num">{num}</span>}
+      <span className="deck-mark" aria-hidden="true">{KIND_MARKS[action.kind]}</span>
+      <span className="deck-label">{action.label}</span>
+    </button>
+  )
+
+  const renderEntry = (entry: DeckEntry, num: number) => {
+    if (entry.kind !== 'group') return renderAction(entry, num)
+    const open = openGroup === entry.label
+    return (
+      <div key={`group-${entry.label}`} className="deck-group">
+        <button
+          className="deck-action deck-group-head"
+          disabled={isSubmitting}
+          aria-expanded={open}
+          onClick={() => { playSfx('ui'); setOpenGroup(open ? null : entry.label) }}
+        >
+          <span className="deck-num">{num}</span>
+          <span className="deck-mark" aria-hidden="true">{open ? '▾' : '▸'}</span>
+          <span className="deck-label">{entry.label}</span>
+        </button>
+        {open && (
+          <div className="deck-group-children">
+            {entry.children.map(child => renderAction(child))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <main className="game-shell">
       <div className="sim-zone">
@@ -268,35 +358,106 @@ export default function App() {
           </span>
         </header>
 
-        <section className="story-panel">
-          <div className="story-scroll">
-            <p className="speech">{message}</p>
-            <p className="action-prompt">{prompt}</p>
-          </div>
-          <div className="input-row">
-            <textarea
-              ref={inputRef}
-              value={input}
-              disabled={isSubmitting}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
-              onFocus={() => {
-                /* Once the keyboard has had a moment to open, make sure
-                   the field is inside the visible area, not under it. */
-                window.setTimeout(() => inputRef.current?.scrollIntoView({ block: 'nearest' }), 350)
-              }}
-              placeholder="What do you do?"
-              maxLength={320}
-              rows={2}
-              enterKeyHint="send"
-              aria-label="Describe your action"
-            />
-            <button className="submit" onClick={submit} disabled={!input.trim() || isSubmitting}>{isSubmitting ? 'INTERPRETING…' : 'DO IT ▶'}</button>
-          </div>
-          <div className="input-meta">
-            <span>{input.length}/320 · ENTER TO SUBMIT</span>
-            {notice && <span className={notice === 'accepted' ? 'good' : 'bad'}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
-          </div>
+        <section className="deck">
+          <aside className="deck-you">
+            <h3 className="deck-heading">YOU</h3>
+            <div className="deck-portrait"><CharacterModel background={world.player.background} /></div>
+            <div className="deck-name">{world.player.name}</div>
+            <div className="deck-who">{world.player.background} · {world.player.motivation}</div>
+            <div className="deck-hp">
+              <i className="deck-hp-track"><em style={{ width: `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%` }} /></i>
+              <span>{hp}/{maxHp} HP</span>
+            </div>
+            <dl className="deck-stats">
+              {statusRows.map(([term, value]) => (
+                <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
+            <div className="deck-standings">
+              <h4>STANDING</h4>
+              {world.factions.map(faction => (
+                <div key={faction.id} className="deck-standing">
+                  <span>{faction.name}</span>
+                  <b className={`tier-${standingTierWord(faction.standing).toLowerCase()}`}>
+                    {faction.standing > 0 ? '+' : ''}{faction.standing} · {standingTierWord(faction.standing)}
+                  </b>
+                </div>
+              ))}
+            </div>
+          </aside>
+
+          <section className="deck-actions">
+            <h3 className="deck-heading">{deck.pendingTitle ?? (deck.inCombat ? 'THE FIGHT IS ON' : 'WHAT DO YOU DO?')}</h3>
+            <p className="deck-scene">{message}</p>
+            <p className="deck-prompt">{prompt}</p>
+            <div className="deck-list">
+              {deck.pending
+                ? deck.pending.map((action, i) => renderAction(action, i + 1))
+                : deck.entries.map((entry, i) => renderEntry(entry, i + 1))}
+            </div>
+            <div className="input-row">
+              <textarea
+                ref={inputRef}
+                value={input}
+                disabled={isSubmitting}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
+                onFocus={() => {
+                  /* Once the keyboard has had a moment to open, make sure
+                     the field is inside the visible area, not under it. */
+                  window.setTimeout(() => inputRef.current?.scrollIntoView({ block: 'nearest' }), 350)
+                }}
+                placeholder="Do something else…"
+                maxLength={320}
+                rows={1}
+                enterKeyHint="send"
+                aria-label="Describe your action"
+              />
+              <button className="submit" onClick={submit} disabled={!input.trim() || isSubmitting}>{isSubmitting ? 'WORKING…' : 'DO IT ▶'}</button>
+            </div>
+            <div className="input-meta">
+              <span>{input.length}/320 · ENTER TO SUBMIT</span>
+              {notice && <span className={notice === 'accepted' ? 'good' : 'bad'}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
+            </div>
+          </section>
+
+          <aside className="deck-side">
+            <div className="deck-mapbox">
+              <h3 className="deck-heading">MAP</h3>
+              <svg className="deck-map" viewBox="0 0 120 92" role="img" aria-label="Map of the known world">
+                {MAP_EDGES.map(([a, b]) => {
+                  const na = mapNodes.find(n => n.id === a)
+                  const nb = mapNodes.find(n => n.id === b)
+                  if (!na || !nb) return null
+                  return <line key={`${a}-${b}`} x1={na.x} y1={na.y} x2={nb.x} y2={nb.y} className="map-edge" />
+                })}
+                {mapNodes.map(node => (
+                  <g
+                    key={node.id}
+                    className={`map-node state-${node.state}${node.command ? ' clickable' : ''}`}
+                    onClick={node.command && !isSubmitting ? () => { void submitCommand(node.command!) } : undefined}
+                  >
+                    <title>{node.name}{node.state === 'current' ? ' — you are here' : node.command ? ' — travel there' : ''}</title>
+                    {node.state === 'current' && <circle cx={node.x} cy={node.y} r={8.5} className="map-pulse" />}
+                    <circle cx={node.x} cy={node.y} r={4.2} className="map-dot" />
+                    <text x={node.x} y={node.id === 'deep-chamber' ? node.y - 8 : node.y + 11.5} className="map-label">{node.name}</text>
+                  </g>
+                ))}
+              </svg>
+            </div>
+            <div className="deck-logbox">
+              <h3 className="deck-heading">EVENT LOG</h3>
+              <div className="deck-log">
+                {log.length === 0 && <p className="deck-log-empty">Nothing has happened yet.</p>}
+                {log.map(entry => (
+                  <div key={entry.id} className={`log-entry${entry.refused ? ' refused' : ''}`}>
+                    <span className="log-stamp">DAY {entry.day} · {entry.time}</span>
+                    <p>{entry.text}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
         </section>
 
         {overlay && (

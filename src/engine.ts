@@ -295,7 +295,7 @@ const SCENERY_INDEX: Array<{ pattern: RegExp; scenes: string[]; carried?: string
  * "investigate" route through the same handlers in this engine, so
  * the once-only rule and the bare-verb list apply to both alike. */
 export type Investigable = { id: string; name: string; scenes: string[]; pattern: RegExp; recall: string }
-const INVESTIGABLES: Investigable[] = [
+export const INVESTIGABLES: Investigable[] = [
   { id: 'drag-marks', name: 'the drag marks', scenes: ['clearing', 'road'], pattern: /drag marks?/, recall: 'Two deep, parallel grooves running toward the tree line, their cut edges still crumbling — something heavy was dragged that way, and recently.' },
   { id: 'lantern-glow', name: 'the lantern glow', scenes: ['clearing', 'road'], pattern: /lantern/, recall: 'A lantern burning far down the descending branch of the track, bobbing gently where the road forks — held or hung there by someone.' },
   { id: 'old-road', name: 'the old road', scenes: ['clearing', 'road'], pattern: /\broad\b|track|path/, recall: 'Wagon ruts, footprints, and the drag marks — and ahead, the track dividing: one branch down toward the lantern glow, one up into the dark pines.' },
@@ -413,7 +413,7 @@ const normalizeCommonCommandPhrases = (value: string): string => {
 /* specifically, never with a generic don't-understand. "Go to the    */
 /* shack" is untouched — that is approach, not entry.                 */
 /* ------------------------------------------------------------------ */
-const SHACK_POS = { x: -4.1, z: -1.8 }
+export const SHACK_POS = { x: -4.1, z: -1.8 }
 const SHACK_DOORSTEP = { x: -2.9, z: -1.8 }
 const ENTRY_MOVE = /\b(?:enter|entering|go|going|goes|walk|walking|head|heading|step|stepping|get|getting|come|coming)\s+(?:in|into|inside)\b/
 const ENTER_WORD = /\b(?:enter|entering)\b/
@@ -865,7 +865,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  * rejections (which name the distance, direction, and fix) still apply —
  * and a single approach command now covers that whole distance. */
 const AUTO_APPROACH_RANGE = 4.0
-const INTERACTION_RADIUS: Record<string, number> = {
+export const INTERACTION_RADIUS: Record<string, number> = {
   'old-bramble': 2.1, 'mara-venn': 2.5, 'derren-holt': 2.5, 'shack': 2.8,
   'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5,
   'rune-door': 2.0, 'altar': 2.0,
@@ -875,7 +875,7 @@ const ENTITY_SCENES: Record<string, string[]> = {
   'derren-holt': ['quarry'], 'winch': ['quarry'], 'strange-light': ['quarry'], 'blue-scarf': ['quarry'],
   'rune-door': ['lower-passage'], 'altar': ['deep-chamber'],
 }
-const NPC_SCENES: Record<string, string[]> = {
+export const NPC_SCENES: Record<string, string[]> = {
   'mara-venn': ['clearing', 'road'], 'old-bramble': ['clearing', 'road'], 'derren-holt': ['quarry'],
 }
 const npcsInScene = (s: GameState): NPCState[] => s.npcs.filter(npc => (NPC_SCENES[npc.id] ?? []).includes(s.scene))
