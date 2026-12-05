@@ -22,6 +22,15 @@ import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
 
+async function speedUpHappening(host: HTMLElement) {
+  const panel = host.querySelector('.deck-happening')!
+  const fullText = host.querySelector('.deck-log .log-entry:last-child p')?.textContent ?? ''
+  await act(async () => {
+    panel.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, fullText.length * 9 + 200))
+  })
+}
+
 const ctxCache = new WeakMap<HTMLCanvasElement, unknown>()
 function recordingCtx(canvas: HTMLCanvasElement) {
   const rects: RectCall[] = []
@@ -1189,14 +1198,6 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     await act(async () => { el!.click() })
   }
 
-  const speedUpHappening = async (host: HTMLElement) => {
-    const panel = host.querySelector('.deck-happening')!
-    const fullText = host.querySelector('.deck-log .log-entry:last-child p')?.textContent ?? ''
-    await act(async () => {
-      panel.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-      await new Promise(resolve => setTimeout(resolve, fullText.length * 9 + 200))
-    })
-  }
 
   it('no screen has a text field, and the name is chosen by tapping', async () => {
     const { host, root } = await mount()
