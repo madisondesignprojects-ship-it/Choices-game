@@ -25,17 +25,17 @@ export type PlayerIntent = {
 }
 
 const patterns: Array<[IntentAction, RegExp]> = [
-  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow)\b/i],
-  ['interact', /\b(talk|speak|ask|tell|greet|hello|hail|question|interrogate|chat|converse|address|inquire|threaten|apologize|offer|help|persuade|convince)\b/i],
-  ['inspect', /\b(inspect|examine|investigate|study|look at|look|observe|search|read|check|listen|peer|scan)\b/i],
+  ['move', /\b(walk|move|run|sneak|creep|approach|step|head|go|come|visit|follow|get closer|get near|walk up|go over|head over|come over|make my way|move toward)\b/i],
+  ['interact', /\b(talk|speak|ask|tell|greet|hello|hail|question|interrogate|chat|converse|address|inquire|threaten|apologize|offer|help|persuade|convince|say hello|introduce myself|start a conversation|have a conversation|speak with|chat with)\b/i],
+  ['inspect', /\b(inspect|examine|investigate|study|look at|look|observe|search|read|check|listen|peer|scan|take a look|have a look|take a closer look|check out|find out|learn about)\b/i],
   ['take', /\b(take|pick up|collect|grab|retrieve|loot)\b/i],
   ['give', /\b(give|hand|return|offer)\b/i],
   ['use', /\b(use|operate|activate|repair|fix|turn|pull|push|open|unlock|insert)\b/i],
   ['attack', /\b(attack|stab|slash|strike|fight|swing)\b/i],
   ['defend', /\b(defend|block|shield|parry|dodge|evade|hide)\b/i],
   ['cast', /\b(cast|enchant|heal|mend|summon)\b/i],
-  ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still)\b/i],
-  ['travel', /\b(travel|journey|depart|leave|venture)\b/i],
+  ['rest', /\b(rest|sleep|wait|camp|stay quiet|keep quiet|remain silent|stay silent|hold still|catch my breath|take a break|do nothing)\b/i],
+  ['travel', /\b(travel|journey|depart|leave|venture|set off|head out)\b/i],
 ]
 
 /**
@@ -178,7 +178,7 @@ const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionM
   const entityWords = new Set(entities.flatMap(entity => [entity.name, ...(entity.aliases ?? [])].flatMap(word => normalizeWords(word).split(' '))))
   for (const tokenMatch of text.toLowerCase().matchAll(/[a-z]+/g)) {
     const token = tokenMatch[0]
-    if (token.length < 4 || verbAction.has(token) || entityWords.has(token) || contentWords.has(token)) continue
+    if (token.length < 4 || inflectedVerb(token) || entityWords.has(token) || contentWords.has(token)) continue
     let best: { action: IntentAction; order: number } | null = null
     let bestDist = Infinity, secondDist = Infinity
     for (const [verb, info] of verbAction) {
@@ -186,12 +186,42 @@ const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionM
       if (dist < bestDist) { secondDist = bestDist; bestDist = dist; best = info }
       else if (dist < secondDist) { secondDist = dist }
     }
-    if (best && bestDist <= fuzzyThreshold(token.length) && bestDist < secondDist && !matchedActions.has(best.action)) {
-      matches.push({ action: best.action, index: tokenMatch.index, order: best.order })
-      matchedActions.add(best.action)
+    const inflected = inflectedVerb(token)
+    const chosen = inflected ?? best
+    if (chosen && (inflected || (bestDist <= fuzzyThreshold(token.length) && bestDist < secondDist)) && !matchedActions.has(chosen.action)) {
+      matches.push({ action: chosen.action, index: tokenMatch.index, order: chosen.order })
+      matchedActions.add(chosen.action)
     }
   }
   return matches.sort((a, b) => a.index - b.index || a.order - b.order)
+}
+
+/** Resolve common inflected verb forms locally before typo matching.
+ * This catches speech-to-text and keyboard variants such as "walking",
+ * "running", "talked", and "taking" without making every word fuzzy. */
+const inflectedVerb = (token: string): { action: IntentAction; order: number } | null => {
+  const direct = verbAction.get(token)
+  if (direct) return direct
+  const stems = new Set<string>()
+  if (token.endsWith('ing') && token.length > 5) {
+    const stem = token.slice(0, -3)
+    stems.add(stem)
+    stems.add(stem + 'e')
+    if (/(.)\\1$/.test(stem)) stems.add(stem.slice(0, -1))
+  }
+  if (token.endsWith('ed') && token.length > 4) {
+    const stem = token.slice(0, -2)
+    stems.add(stem)
+    stems.add(stem + 'e')
+    if (/(.)\\1$/.test(stem)) stems.add(stem.slice(0, -1))
+  }
+  if (token.endsWith('es') && token.length > 4) stems.add(token.slice(0, -2))
+  if (token.endsWith('s') && token.length > 3) stems.add(token.slice(0, -1))
+  for (const stem of stems) {
+    const match = verbAction.get(stem)
+    if (match) return match
+  }
+  return null
 }
 
 const findEntityIn = (text: string, entities: IntentEntity[]): IntentEntity | null => {
