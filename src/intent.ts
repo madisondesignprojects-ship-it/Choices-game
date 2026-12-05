@@ -167,7 +167,7 @@ type ActionMatch = { action: IntentAction; index: number; order: number }
 /** A nearby negation cancels an action candidate instead of turning it into an instruction. */
 const isNegatedAction = (text: string, index: number): boolean => {
   const prefix = text.slice(Math.max(0, index - 48), index)
-  return /\\b(?:don't|dont|do not|doesn't|does not|didn't|did not|can't|cannot|won't|will not|wouldn't|would not|never|rather not|prefer not to|not to)\\b(?:\\s+\\w+){0,3}\\s+$/i.test(prefix)
+  return /\b(?:don't|dont|do not|doesn't|does not|didn't|did not|can't|cannot|won't|will not|wouldn't|would not|never|rather not|prefer not to|not to)\b(?:\s+\w+){0,3}\s+$/i.test(prefix)
 }
 
 const findActionMatches = (text: string, entities: IntentEntity[] = []): ActionMatch[] => {
