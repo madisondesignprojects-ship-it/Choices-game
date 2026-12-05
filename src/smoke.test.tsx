@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
-import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_PERIOD_S, cineOrbitStep, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, mainStageScale, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_SKY_HORIZON, MAIN_ZOOM, ORBIT_DRIFT, playerScreenX, ridgeHeightAt, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
+import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_PERIOD_S, cineOrbitRotate, cineOrbitStep, cineProject, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, mainStageScale, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_SKY_HORIZON, MAIN_ZOOM, ORBIT_DRIFT, playerScreenX, ridgeHeightAt, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon } from './engine'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
@@ -283,6 +283,82 @@ describe('animation speed ×3 + faster cinematic orbit (×3 round)', () => {
     const before = [0, 40, 90, 150, 230, 310, 420].map(x => ridgeHeightAt(1, x))
     const after = [0, 40, 90, 150, 230, 310, 420].map(x => ridgeHeightAt(1, x + ORBIT_DRIFT[1] * Math.PI * 2))
     expect(after).not.toEqual(before)
+  })
+
+  it('the orbit rotates the WORLD: an object east of the player swings behind, around, and in front', () => {
+    /* Jacob confirmed the flaw in the layer-drift orbit exactly:
+       "the background is scrolling" while the shack, trees and NPCs
+       stayed fixed relative to the player. The cinematic projection
+       (cineProject) now rotates every world point around the player:
+       the rotated x is the screen offset, the rotated z is the depth
+       the stage machinery reads — foot line, scale, draw order. A
+       full swing per object per revolution, not a sway. */
+    const A = SIDE_W / 2 // the follow point of the 264-wide cinematic view, converged
+    const east = (th: number) => cineProject(SIDE_W, 4, 3, A, 0, 3, th) // 4 units east, same depth
+    const t0 = east(0)
+    expect(t0.sx).toBeCloseTo(A + 4 * WORLD_PX, 6) // east side, at the player's depth
+    expect(t0.rz).toBeCloseTo(0, 6)
+    expect(t0.fy).toBe(stageFootY(3))
+    /* θ=π/2: BEHIND the player — centred on the anchor, feet HIGHER
+       (drawn up-screen), figure SMALLER, negative rotated depth */
+    const behind = east(Math.PI / 2)
+    expect(behind.rz).toBeCloseTo(-4, 6)
+    expect(behind.sx).toBeCloseTo(A, 6)
+    expect(behind.fy).toBeLessThan(t0.fy)
+    expect(behind.figureScale).toBeLessThan(t0.figureScale)
+    expect(behind.zeff).toBeLessThan(3) // sorts before the player: drawn behind
+    /* θ=π: the WEST side now, back at the player's own depth */
+    const west = east(Math.PI)
+    expect(west.sx).toBeCloseTo(A - 4 * WORLD_PX, 6)
+    expect(west.rz).toBeCloseTo(0, 6)
+    expect(west.fy).toBeCloseTo(t0.fy, 6)
+    /* θ=3π/2: IN FRONT — centred, feet LOWER, figure LARGER,
+       positive rotated depth, sorts after the player: drawn over */
+    const front = east(3 * Math.PI / 2)
+    expect(front.rz).toBeCloseTo(4, 6)
+    expect(front.sx).toBeCloseTo(A, 6)
+    expect(front.fy).toBeGreaterThan(t0.fy)
+    expect(front.figureScale).toBeGreaterThan(t0.figureScale)
+    expect(front.zeff).toBeGreaterThan(3)
+    /* θ=2π: exactly back where it started — a revolution, closed */
+    const again = east(Math.PI * 2)
+    expect(again.sx).toBeCloseTo(t0.sx, 6)
+    expect(again.fy).toBeCloseTo(t0.fy, 6)
+    expect(again.rz).toBeCloseTo(0, 6)
+    /* and the swing is continuous through the quadrants, never a
+       rock back: sx decreases monotonically from east to west over
+       the first half-turn */
+    let prev = Infinity
+    for (let th = 0; th <= Math.PI; th += 0.1) {
+      const sx = east(th).sx
+      expect(sx).toBeLessThanOrEqual(prev + 1e-9)
+      prev = sx
+    }
+  })
+
+  it('the player is invariant across the whole cinematic orbit — and an object at the player never NaNs', () => {
+    /* the pinned subject: offset (0, 0) rotates to itself at every
+       angle, so the follow point IS the player's screen position for
+       the entire revolution */
+    for (const th of [0, 0.7, Math.PI / 2, Math.PI, 3 * Math.PI / 2, 5.9, Math.PI * 2]) {
+      const p = cineProject(SIDE_W, 0, 3, SIDE_W / 2, 0, 3, th)
+      expect(p.sx).toBeCloseTo(SIDE_W / 2, 9)
+      expect(p.fy).toBe(stageFootY(3))
+      expect(p.rz).toBeCloseTo(0, 9)
+      expect(Number.isFinite(p.sx) && Number.isFinite(p.fy) && Number.isFinite(p.figureScale)).toBe(true)
+      const at = cineOrbitRotate(0, 0, th)
+      expect(at.rx).toBeCloseTo(0, 12)
+      expect(at.rz).toBeCloseTo(0, 12)
+    }
+  })
+
+  it('the renderer projects the cinematic world through cineProject', () => {
+    /* the draw loop's per-frame projection is the orbit projection
+       for the cinematic variant — props, actors and corpses alike
+       (they all flow through proj/P in the y-sorted pass) */
+    const src = readFileSync(join(process.cwd(), 'src/scene.tsx'), 'utf8')
+    expect(src).toContain('cineProject(W, x, z, anchorX, playerR.x, playerR.z, cine.phase)')
+    expect(src).toContain("if (variant !== 'cine') return { sx: projX(x, camX, 1), fy: footY(z), zeff: z }")
   })
 
   it('ridge profiles are smooth ranges that never dip below their line', () => {

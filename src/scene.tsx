@@ -17,12 +17,18 @@ import { playerWeapon } from './engine'
  *    wide resting stage; Jacob asked for the close follow camera
  *    instead.)
  *  - SceneView (cine): the same diorama under a continuous cinematic
- *    ORBIT — a full 360° revolution of the world's parallax layers
- *    around the player, drone-style, one turn per ~24s. The PLAYER
- *    is the focal point 24/7 — the camera follows the player and the
- *    orbit revolves the layers around them; it never wanders off on
- *    its own. It eases to a stop when a fight is active or an
- *    overlay is open, still framed on the player.
+ *    ORBIT — a true 360° revolution of the whole WORLD around the
+ *    player, drone-style, one turn per ~24s: every prop and actor is
+ *    projected through a rotating frame centred on the player (see
+ *    cineProject), so the shack and the trees swing behind the
+ *    player, around the far side, and sweep past in front, while the
+ *    parallax layers drift in the same direction underneath. The
+ *    PLAYER is the focal point 24/7 — the camera follows the player
+ *    and the orbit revolves the world around them; it never wanders
+ *    off on its own. It eases to a stop when a fight is active or an
+ *    overlay is open, still framed on the player. The cinematic view
+ *    is a presentational camera by design: the main and first-person
+ *    views remain the truthful projections.
  *  - FirstPersonView: what the character sees, projected from the player's
  *    engine position and facing (facing is renderer view-state derived from
  *    the player's real movement; it is never written to the save).
@@ -839,9 +845,10 @@ export const animRate = (base: number): number => 1 - Math.pow(1 - base, ANIM_SP
 /* =========================================================================
  * Cinematic camera — the player is the focal point, 24/7.
  * The camera state is a single world-x that lerps onto the player's
- * RENDERED position every frame; the orbit never enters the camera state
- * at all — it is applied to the parallax layers and the breathing zoom,
- * so the world sweeps around a player who never leaves the follow point.
+ * RENDERED position every frame; the orbit never enters the camera
+ * state at all — it rotates the WORLD's projection around the player
+ * (cineProject below), so the world sweeps around a player who never
+ * leaves the follow point.
  * ========================================================================= */
 export const CINE_FOLLOW_RATE = 0.09
 export function cineCamStep(camX: number, playerX: number): number {
@@ -850,19 +857,33 @@ export function cineCamStep(camX: number, playerX: number): number {
 /** The cinematic orbit (Jacob: "still is not doing a 360 pan around
  *  like a drone or helicopter would around a major crash"). The old
  *  orbit was a SWAY: sin(phase) pushed the parallax layers ±11px and
- *  back — the world rocked, it never went AROUND. The orbit is now a
- *  REVOLUTION: the phase is an angle that advances in ONE direction
- *  at a constant rate, one full turn per CINE_ORBIT_PERIOD_S seconds
- *  of real time, and every parallax layer drifts continuously with
- *  it — far ridges crawl, the near treeline moves faster, the blurred
- *  foreground sweeps fastest, all wrapping seamlessly because the
- *  ridge profiles are functions of position (ridgeHeightAt), not
- *  fixed polygons that slide off-frame. A gentle altitude bob and
- *  the breathing zoom ride on the same angle. The player never
- *  leaves the follow point: the orbit moves the world's layers and
- *  the light, never the camera's anchor — a drone circling a subject
- *  who stays centred in frame. The advance is dt-based (real
- *  seconds), so the period is the period at any refresh rate. */
+ *  back — the world rocked, it never went AROUND. The next version
+ *  made the phase a true REVOLUTION of the parallax layers — but
+ *  Jacob confirmed the remaining flaw exactly: "the sky/mountains
+ *  revolve, but the actual world around you (the shack, trees,
+ *  NPCs) is staying put relative to you, so it reads as 'the
+ *  background is scrolling' instead of 'a drone is circling the
+ *  scene'."
+ *
+ *  So the orbit is now a revolution of the WORLD ITSELF. The phase
+ *  is an angle that advances in ONE direction at a constant rate,
+ *  one full turn per CINE_ORBIT_PERIOD_S seconds of real time, and
+ *  in the cinematic view every prop and actor is projected through
+ *  cineProject: its offset from the player is rotated by the phase,
+ *  the rotated x becomes its screen offset and the rotated z
+ *  becomes its depth — foot line, figure scale and draw order all
+ *  read the rotated depth, so a tree at the player's side swings
+ *  BEHIND them (higher, smaller, drawn first), comes around the
+ *  other side, then sweeps IN FRONT (lower, larger, drawn over) —
+ *  one full swing per object per revolution, like the helicopter
+ *  circling the crash site with the subject pinned centre-frame.
+ *  The parallax layers keep their continuous drift in the SAME
+ *  direction (far ridges crawl, the near treeline travels faster,
+ *  the blurred foreground sweeps fastest — no counter-rotation), a
+ *  gentle altitude bob and the breathing zoom ride on the same
+ *  angle, and the sprites stay billboarded side-view, as everywhere
+ *  in this renderer. The advance is dt-based (real seconds), so the
+ *  period is the period at any refresh rate. */
 export const CINE_ORBIT_PERIOD_S = 24
 /** Advance the orbit angle: vel eases the motion in and out around
  *  pauses; at vel 1 the angle gains exactly 2π per period. */
@@ -874,6 +895,38 @@ export const cineOrbitStep = (phase: number, vel: number, dt: number): number =>
  *  over one revolution, and the foreground layer (in the draw loop)
  *  sweeps faster still. */
 export const ORBIT_DRIFT: [number, number, number] = [9, 18, 30]
+/** Rotate a world offset (dx east, dz toward the viewer) by the
+ *  orbit angle. The sign convention is chosen so the rotated depth
+ *  rz plugs straight into the stage machinery (stageFootY /
+ *  stageScale / draw order all take a plain z): rz < 0 is BEHIND
+ *  the player (feet higher, figure smaller, drawn first), rz > 0 is
+ *  IN FRONT (feet lower, larger, drawn over). An object due east of
+ *  the player therefore swings behind at θ=π/2, reaches the west at
+ *  θ=π, and sweeps in front at θ=3π/2 — and on screen everything
+ *  travels right-to-left, the same direction the backdrop drift and
+ *  the foreground sweep already move. An offset of exactly (0, 0) —
+ *  the player themself — rotates to (0, 0) at every angle: the
+ *  pinned subject cannot jitter. */
+export function cineOrbitRotate(dx: number, dz: number, theta: number): { rx: number; rz: number } {
+  const c = Math.cos(theta), s = Math.sin(theta)
+  return { rx: dx * c + dz * s, rz: -dx * s + dz * c }
+}
+/** The cinematic projection: where a world point (x, z) lands in a
+ *  view `viewW` wide when the camera has orbited by `theta` around
+ *  a player standing at (playerX, playerZ) whose own screen position
+ *  is `anchorX` (the follow point — viewW/2 once the follow has
+ *  converged). Returns the screen x, the foot line and the figure
+ *  scale at the ROTATED depth, plus the rotated depth itself (rz,
+ *  signed) and the effective stage z (zeff = playerZ + rz) that the
+ *  draw order sorts by. The player's own position projects to
+ *  (anchorX, stageFootY(playerZ)) at every θ — the invariance the
+ *  follow camera promises. */
+export function cineProject(viewW: number, x: number, z: number, anchorX: number, playerX: number, playerZ: number, theta: number): { sx: number; fy: number; figureScale: number; rz: number; zeff: number } {
+  void viewW // the anchor carries the frame position; viewW is kept for symmetry with mainProject
+  const { rx, rz } = cineOrbitRotate(x - playerX, z - playerZ, theta)
+  const zeff = playerZ + rz
+  return { sx: anchorX + rx * WORLD_PX, fy: stageFootY(zeff), figureScale: stageScale(zeff), rz, zeff }
+}
 
 /* =========================================================================
  * Main camera — third person, close behind the player (Valheim /
@@ -1341,8 +1394,10 @@ export function ZoneBackdrop() {
 
 /* =========================================================================
  * SceneView — the stage rendering, under the main hero camera or the
- * cinematic orbit. Both variants draw the same world through the same
- * projection; only the camera that frames it differs.
+ * cinematic orbit. Both variants draw the same world; the main view
+ * projects it through the stage projection under the hero transform,
+ * the cinematic view through the orbit projection (cineProject) that
+ * revolves the world around the pinned player.
  * ========================================================================= */
 export default function SceneView({ world, interactive = false, variant = 'main', paused = false, width = VIEW_W, height = VIEW_H }: {
   world: GameState; interactive?: boolean; variant?: 'main' | 'cine'; paused?: boolean; width?: number; height?: number
@@ -1447,10 +1502,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       /* cinematic orbit: the phase is an ANGLE that advances in one
          direction only while unpaused, easing in/out — a full 360°
          revolution per CINE_ORBIT_PERIOD_S (see cineOrbitStep). The
-         orbit is NOT part of the camera position — it drives the
-         parallax layers' continuous drift, the altitude bob and the
-         breathing zoom, below. The player stays on the follow point
-         and the world revolves around them, drone-style. */
+         orbit is NOT part of the camera position — it rotates the
+         WORLD's projection around the player (proj/cineProject
+         below), drives the parallax layers' continuous drift, the
+         altitude bob and the breathing zoom. The player stays on
+         the follow point and the world revolves around them,
+         drone-style. */
       const cine = cineRef.current
       if (variant === 'cine') {
         cine.vel += ((pausedRef.current ? 0 : 1) - cine.vel) * 0.03 * ANIM_SPEED
@@ -1469,6 +1526,22 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       else if (variant === 'cine') camRef.current.x = cineCamStep(camRef.current.x, playerR.x)
       else camRef.current.x = mainCamStep(camRef.current.x, playerR.x)
       const camX = camRef.current.x
+
+      /* -- the projection every world point in this frame goes
+         through. Main (and the stage the main hero transform is
+         applied to) projects as always. The CINEMATIC view projects
+         through the orbit: the point's offset from the player is
+         rotated by the orbit phase, so props and actors swing
+         around the pinned player — behind, around, in front — with
+         their foot line, scale and draw order all reading the
+         rotated depth (zeff). The player's own offset is (0, 0),
+         which rotates to itself: the anchor cannot move. -- */
+      const anchorX = projX(playerR.x, camX, 1)
+      const proj = (x: number, z: number): { sx: number; fy: number; zeff: number } => {
+        if (variant !== 'cine') return { sx: projX(x, camX, 1), fy: footY(z), zeff: z }
+        const p = cineProject(W, x, z, anchorX, playerR.x, playerR.z, cine.phase)
+        return { sx: p.sx, fy: p.fy, zeff: p.zeff }
+      }
 
       /* -- backdrop -- */
       let cloudPts: Array<[number, number]> = []
@@ -1729,14 +1802,27 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           rect(ctx, gx, gy, (gy - groundTop) / (H - groundTop) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
-          poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, groundTop + 6], [X(240) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
-          poly(ctx, [[X(240) - camX * WORLD_PX, H], [X(247) - camX * WORLD_PX, H], [X(244) - camX * WORLD_PX, groundTop + 6], [X(242) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          /* the dirt track is a world feature (it runs through world
+             x≈0.25 at the player's depth), so in the cinematic view
+             it swings with the orbiting world: the whole strip rides
+             the orbit shift of its anchor point. In the other views
+             the shift is exactly 0. */
+          const roadShift = variant === 'cine' ? proj(0.25, playerR.z).sx - projX(0.25, camX, 1) : 0
+          poly(ctx, [[X(236) - camX * WORLD_PX + roadShift, H], [X(252) - camX * WORLD_PX + roadShift, H], [X(246) - camX * WORLD_PX + roadShift, groundTop + 6], [X(240) - camX * WORLD_PX + roadShift, groundTop + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+          poly(ctx, [[X(240) - camX * WORLD_PX + roadShift, H], [X(247) - camX * WORLD_PX + roadShift, H], [X(244) - camX * WORLD_PX + roadShift, groundTop + 6], [X(242) - camX * WORLD_PX + roadShift, groundTop + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
         }
         if (w.scene === 'quarry') {
+          /* the pit is a world feature too (centred near world
+             (0, -6.8)): in the cinematic view its centre rides the
+             full orbit projection, swinging and rising/falling with
+             its rotated depth like everything else */
+          const pit = variant === 'cine' ? proj(0, -6.8) : null
+          const pitX = pit ? pit.sx : W / 2 - camX * WORLD_PX * 0.74
+          const pitY = pit ? pit.fy : groundTop + 32
           ctx.fillStyle = 'rgba(30,26,22,0.20)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, groundTop + 32, 120, 17, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(pitX, pitY, 120, 17, 0, 0, Math.PI * 2); ctx.fill()
           ctx.fillStyle = 'rgba(0,0,0,0.18)'
-          ctx.beginPath(); ctx.ellipse(W / 2 - camX * WORLD_PX * 0.74, groundTop + 32, 88, 11, 0, 0, Math.PI * 2); ctx.fill()
+          ctx.beginPath(); ctx.ellipse(pitX, pitY, 88, 11, 0, 0, Math.PI * 2); ctx.fill()
           /* gravel beds: grey speckle and a few two-tone stones */
           const grnd = seeded(sceneSeed(w.scene) + 31)
           for (let i = 0; i < 90; i++) {
@@ -1758,18 +1844,25 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       const figScale = (z: number): number => variant === 'main' ? mainStageScale(z) : stageScale(z)
       type Drawable = { z: number; draw: () => void }
       const layers: Drawable[] = []
-      const P = (x: number, z: number) => ({ sx: projX(x, camX, 1), fy: footY(z) })
+      /* P is the frame's projection (proj above): in the cinematic
+         view it carries the orbit, so a prop's sort depth, foot line
+         and scale are its ROTATED depth — props swing around the
+         player in the same pass as the actors */
+      const P = proj
       if (w.scene === 'clearing' || w.scene === 'road') {
-        layers.push({ z: SHACK_POS[1], draw: () => { const { sx, fy } = P(SHACK_POS[0], SHACK_POS[1]); atScale(sx, fy, figScale(SHACK_POS[1]), () => drawShack(ctx, sx, fy, night)) } })
+        const pp = P(SHACK_POS[0], SHACK_POS[1])
+        layers.push({ z: pp.zeff, draw: () => { atScale(pp.sx, pp.fy, figScale(pp.zeff), () => drawShack(ctx, pp.sx, pp.fy, night)) } })
         const rnd = seeded(sceneSeed(w.scene) + 21)
-        for (const [tx, tz, ts] of TREES) layers.push({ z: tz, draw: () => { const { sx, fy } = P(tx, tz); atScale(sx, fy, figScale(tz), () => drawTree(ctx, sx, fy, ts, night)) } })
-        for (let i = 0; i < 10; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; layers.push({ z: gz, draw: () => { const { sx, fy } = P(gx, gz); const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight); rect(ctx, sx + 1, fy - 3, 1, 3, pal.groundDark); rect(ctx, sx + 4, fy - 2, 1, 2, pal.groundDark) } }) }
+        for (const [tx, tz, ts] of TREES) { const tp = P(tx, tz); layers.push({ z: tp.zeff, draw: () => { atScale(tp.sx, tp.fy, figScale(tp.zeff), () => drawTree(ctx, tp.sx, tp.fy, ts, night)) } }) }
+        for (let i = 0; i < 10; i++) { const gx = -12 + rnd() * 24, gz = -9 + rnd() * 13; const gp = P(gx, gz); layers.push({ z: gp.zeff, draw: () => { const { sx, fy } = gp; const sw = Math.round(Math.sin(time * 1.9 + gx * 1.7 + gz) * 1); rect(ctx, sx, fy - 2, 1, 2, pal.groundLight); rect(ctx, sx + sw, fy - 4, 1, 2, pal.groundLight); rect(ctx, sx + 2, fy - 1, 1, 1, pal.groundLight); rect(ctx, sx + 3 + sw, fy - 3, 1, 2, pal.groundLight); rect(ctx, sx + 1, fy - 3, 1, 3, pal.groundDark); rect(ctx, sx + 4, fy - 2, 1, 2, pal.groundDark) } }) }
       }
       if (w.scene === 'quarry') {
-        for (const [px, pz, ph, pb] of PILLARS) layers.push({ z: pz, draw: () => { const { sx, fy } = P(px, pz); atScale(sx, fy, figScale(pz), () => drawPillar(ctx, sx, fy, ph, pb)) } })
-        layers.push({ z: WINCH_POS[1], draw: () => { const { sx, fy } = P(WINCH_POS[0], WINCH_POS[1]); atScale(sx, fy, figScale(WINCH_POS[1]), () => drawWinch(ctx, sx, fy)) } })
+        for (const [px, pz, ph, pb] of PILLARS) { const pp2 = P(px, pz); layers.push({ z: pp2.zeff, draw: () => { atScale(pp2.sx, pp2.fy, figScale(pp2.zeff), () => drawPillar(ctx, pp2.sx, pp2.fy, ph, pb)) } }) }
+        const wp = P(WINCH_POS[0], WINCH_POS[1])
+        layers.push({ z: wp.zeff, draw: () => { atScale(wp.sx, wp.fy, figScale(wp.zeff), () => drawWinch(ctx, wp.sx, wp.fy)) } })
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
-          layers.push({ z: SCARF_POS[1], draw: () => { const { sx, fy } = P(SCARF_POS[0], SCARF_POS[1]); atScale(sx, fy, figScale(SCARF_POS[1]), () => drawScarf(ctx, sx, fy, time)) } })
+          const sp = P(SCARF_POS[0], SCARF_POS[1])
+          layers.push({ z: sp.zeff, draw: () => { atScale(sp.sx, sp.fy, figScale(sp.zeff), () => drawScarf(ctx, sp.sx, sp.fy, time)) } })
         }
         for (let i = 0; i < 3; i++) {
           const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * WORLD_PX * 0.74
@@ -1784,20 +1877,24 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         }
       }
       if (w.scene === 'lower-passage') {
-        layers.push({ z: DOOR_POS[1], draw: () => { const { sx, fy } = P(DOOR_POS[0], DOOR_POS[1]); atScale(sx, fy, figScale(DOOR_POS[1]), () => drawDoor(ctx, sx, fy, w.flags.includes('stone_door_open'), night)) } })
+        const dp = P(DOOR_POS[0], DOOR_POS[1])
+        layers.push({ z: dp.zeff, draw: () => { atScale(dp.sx, dp.fy, figScale(dp.zeff), () => drawDoor(ctx, dp.sx, dp.fy, w.flags.includes('stone_door_open'), night)) } })
       }
       if (w.scene === 'deep-chamber') {
-        layers.push({ z: ALTAR_POS[1], draw: () => { const { sx, fy } = P(ALTAR_POS[0], ALTAR_POS[1]); atScale(sx, fy, figScale(ALTAR_POS[1]), () => drawAltar(ctx, sx, fy, !w.flags.includes('found_ancient_tablet'))) } })
+        const ap = P(ALTAR_POS[0], ALTAR_POS[1])
+        layers.push({ z: ap.zeff, draw: () => { atScale(ap.sx, ap.fy, figScale(ap.zeff), () => drawAltar(ctx, ap.sx, ap.fy, !w.flags.includes('found_ancient_tablet'))) } })
       }
 
       for (const a of actors) {
         if (a.dead) {
           /* A corpse, not a ghost: the body stays on the ground where
-           * it fell, in the y-sorted pass like everything else. */
+           * it fell, in the y-sorted pass like everything else — and
+           * in the cinematic view it orbits with the world, through
+           * the same rotated projection as the living. */
+          const cp = proj(a.x, a.z)
           layers.push({
-            z: a.z, draw: () => {
-              const sx = projX(a.x, camX, 1), fy = footY(a.z)
-              atScale(sx, fy, figScale(a.z), () => drawCorpse(ctx, sx, fy, a.kind === 'dog' ? 'dog' : a.kind === 'boar' ? 'boar' : a.kind === 'bramble' ? 'bush' : 'person'))
+            z: cp.zeff, draw: () => {
+              atScale(cp.sx, cp.fy, figScale(cp.zeff), () => drawCorpse(ctx, cp.sx, cp.fy, a.kind === 'dog' ? 'dog' : a.kind === 'boar' ? 'boar' : a.kind === 'bramble' ? 'bush' : 'person'))
             },
           })
           continue
@@ -1811,11 +1908,16 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const pw = a.kind === 'dog' && !a.inCombat ? dogProwl(time) : null
         const az = pw ? r.z + pw.dz : r.z
         const flashing = (flashRef.current.get(a.id) ?? 0) > time
+        /* the actor's place in THIS frame's projection: in the
+           cinematic view the orbit rotates it around the player, so
+           its screen position, foot line, scale and sort depth all
+           come from the rotated projection — combat opponents
+           included, since they are actors in the same pass */
+        const ap2 = proj(pw ? r.x + pw.dx : r.x, az)
         layers.push({
-          z: az, draw: () => {
-            const ax = pw ? r.x + pw.dx : r.x
+          z: ap2.zeff, draw: () => {
             const shake = (flashing ? (Math.floor(time * 24) % 2 === 0 ? 2 : -2) : 0) + (a.charging ? Math.round(Math.sin(time * 26) * 1.5) : 0)
-            const sx = projX(ax, camX, 1) + shake, fy = footY(az)
+            const sx = ap2.sx + shake, fy = ap2.fy
             /* A player who climbed fights from up there: the figure
                rises off the baseline (its shadow rides with it, onto
                the pillar top / branch it is standing on). */
@@ -1831,7 +1933,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             /* rim light: the phase's key colour on the lit edge — cool
                moonlight at night, gold at the day's ends, sky by day */
             const rim = interior ? '#7fb2e8' : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
-            const drawFigure = () => atScale(sx, figY, figScale(az), () => {
+            const drawFigure = () => atScale(sx, figY, figScale(ap2.zeff), () => {
               if (a.kind === 'bramble') drawBramble(ctx, sx, figY, bob)
               else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : r.walk, pw?.flip ?? false)
               else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, r.moving ? r.walk : 0)
@@ -1849,7 +1951,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             if (flashing) {
               /* the hit lands HERE: a red beat over the figure the
                  frame its health dropped */
-              const fs = figScale(az) * STAGE_FIGURE
+              const fs = figScale(ap2.zeff) * STAGE_FIGURE
               ctx.fillStyle = 'rgba(255,64,40,0.36)'
               ctx.fillRect(Math.round(sx - 8 * fs), Math.round(figY - 33 * fs), Math.round(16 * fs), Math.round(33 * fs))
             }
@@ -1858,7 +1960,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
                  are drawn at STAGE_FIGURE now, so a fixed offset would
                  land mid-body */
               const topNative = a.kind === 'dog' ? 17 : a.kind === 'boar' ? 16 : a.kind === 'bramble' ? 28 : 31
-              const labelY = figY - Math.round(topNative * figScale(az) * STAGE_FIGURE * (a.yielding ? 0.68 : 1)) - 3
+              const labelY = figY - Math.round(topNative * figScale(ap2.zeff) * STAGE_FIGURE * (a.yielding ? 0.68 : 1)) - 3
               ctx.font = '7px monospace'; ctx.textAlign = 'center'
               ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(a.name.toUpperCase(), sx + 1, labelY + 1)
               ctx.fillStyle = '#f0e6cf'; ctx.fillText(a.name.toUpperCase(), sx, labelY)
@@ -1894,10 +1996,13 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           const px = projX(playerR.x, camX, 1), py = footY(playerR.z)
           ctx.save(); ctx.translate(W / 2, MAIN_ANCHOR_Y); ctx.scale(MAIN_ZOOM, MAIN_ZOOM); ctx.translate(-px, -py)
         }
+        /* pool positions go through the frame's projection too: in
+           the cinematic view Mara's lantern light orbits with Mara,
+           not with the stage spot she happens to be crossing */
         const pr = rendered.get('player')
-        if (pr) pool(projX(pr.x, camX, 1), footY(pr.z), 52, 0.20)
+        if (pr) { const pp3 = proj(pr.x, pr.z); pool(pp3.sx, pp3.fy, 52, 0.20) }
         const mr = rendered.get('mara-venn')
-        if (mr) pool(projX(mr.x, camX, 1), footY(mr.z), 44, 0.26 * (0.86 + 0.14 * Math.sin(time * 12.7) + 0.06 * Math.sin(time * 23.3)))
+        if (mr) { const mp3 = proj(mr.x, mr.z); pool(mp3.sx, mp3.fy, 44, 0.26 * (0.86 + 0.14 * Math.sin(time * 12.7) + 0.06 * Math.sin(time * 23.3))) }
         if (variant === 'main') ctx.restore()
       }
       const v = ctx.createRadialGradient(W / 2, H / 2 - 12, 120, W / 2, H / 2, 300)
