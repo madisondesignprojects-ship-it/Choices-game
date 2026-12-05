@@ -8,6 +8,9 @@ class WaywardAudio {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
   private musicGain: GainNode | null = null
+  private cinematicGain: GainNode | null = null
+  private modeStartedAt = 0
+  private cinematicActive = false
   private sfxGain: GainNode | null = null
   private ambientGain: GainNode | null = null
   private timer: number | null = null
@@ -31,11 +34,14 @@ class WaywardAudio {
       this.ctx = new AudioCtor()
       this.master = this.ctx.createGain()
       this.musicGain = this.ctx.createGain()
+      this.cinematicGain = this.ctx.createGain()
       this.sfxGain = this.ctx.createGain()
       this.ambientGain = this.ctx.createGain()
       this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0
       this.sfxGain.gain.value = this.sfxEnabled ? 0.58 : 0
       this.ambientGain.gain.value = this.ambientEnabled ? 0.075 : 0
+      this.cinematicGain.gain.value = 0
+      this.cinematicGain.connect(this.musicGain)
       this.musicGain.connect(this.master)
       this.sfxGain.connect(this.master)
       this.ambientGain.connect(this.master)
@@ -145,6 +151,65 @@ class WaywardAudio {
     }
   }
 
+  // A second musical movement: warm, sustained orchestral-synth layers that bloom
+  // after two minutes. This is an original cinematic cue, not a sampled soundtrack.
+  private cinematicVoice(freq: number, start: number, duration: number, gain: number, wave: OscillatorType = 'sawtooth', detune = 0) {
+    if (!this.ctx || !this.cinematicGain) return
+    const osc = this.ctx.createOscillator()
+    const filter = this.ctx.createBiquadFilter()
+    const amp = this.ctx.createGain()
+    osc.type = wave
+    osc.frequency.setValueAtTime(freq, start)
+    osc.detune.setValueAtTime(detune, start)
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(wave === 'sine' ? 900 : 1450, start)
+    filter.Q.value = 0.55
+    amp.gain.setValueAtTime(0.0001, start)
+    amp.gain.linearRampToValueAtTime(gain, start + Math.min(1.35, duration * 0.3))
+    amp.gain.setValueAtTime(gain, Math.max(start + 1.36, start + duration - 1.15))
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    osc.connect(filter); filter.connect(amp); amp.connect(this.cinematicGain)
+    osc.start(start); osc.stop(start + duration + 0.04)
+  }
+
+  private cinematicChord(root: number, start: number, length: number, intensity = 1) {
+    // Open fifths, octaves and added ninths give the cue a wide, suspended feel.
+    const base = 55 * Math.pow(2, root / 12)
+    const intervals = [0, 7, 12, 14, 19]
+    for (const [index, interval] of intervals.entries()) {
+      const freq = base * Math.pow(2, interval / 12)
+      const level = (index === 0 ? 0.024 : index === 1 ? 0.017 : 0.013) * intensity
+      this.cinematicVoice(freq, start, length, level, 'sawtooth', -5)
+      this.cinematicVoice(freq * 2, start, length * 0.96, level * 0.27, 'triangle', 5)
+    }
+    this.cinematicVoice(base * 0.5, start, length, 0.028 * intensity, 'sine')
+  }
+
+  private cinematicSequence(mode: MusicMode, root: number, now: number, beat: number, beatInBar: number, bar: number) {
+    if (!this.ctx || !this.cinematicGain) return
+    if (beatInBar === 0) {
+      this.cinematicChord(root, now, beat * 4.15, mode === 'night' ? 0.82 : 1)
+      const bass = 41.2 * Math.pow(2, root / 12)
+      this.cinematicVoice(bass, now, beat * 3.8, 0.044, 'sine')
+      this.cinematicVoice(bass * 2, now, beat * 3.5, 0.018, 'triangle', 3)
+    }
+
+    // A steady, gently accelerating-feeling ostinato adds forward motion without drums.
+    const pulseNotes = [0, 7, 12, 7, 14, 7, 12, 19]
+    const pulse = 196 * Math.pow(2, (root + pulseNotes[(bar * 4 + beatInBar) % pulseNotes.length]) / 12)
+    this.cinematicVoice(pulse, now + 0.015, beat * 0.92, 0.012, 'triangle')
+    if (beatInBar === 0 || beatInBar === 2) {
+      this.cinematicVoice(pulse * 0.5, now, beat * 1.65, 0.018, 'sine')
+    }
+
+    // A restrained high line opens up every other bar, leaving room for the main theme.
+    if (bar % 2 === 1 && (beatInBar === 1 || beatInBar === 3)) {
+      const lift = [12, 14, 19, 14][(bar + beatInBar) % 4]
+      const high = 392 * Math.pow(2, (root + lift) / 12)
+      this.cinematicVoice(high, now + 0.04, beat * 1.7, 0.008, 'sine')
+    }
+  }
+
   private ambientAccent(mode: MusicMode, now: number) {
     if (!this.ctx || !this.ambientGain) return
     if ((mode === 'field' || mode === 'village') && this.step % 7 === 0) {
@@ -161,6 +226,7 @@ class WaywardAudio {
   private sequence(mode: MusicMode) {
     if (!this.ctx || !this.musicGain) return
     const now = this.ctx.currentTime + 0.04
+    const elapsed = this.ctx.currentTime - this.modeStartedAt
     const beat = mode === 'combat' ? 0.34 : mode === 'title' ? 0.64 : mode === 'night' ? 0.72 : 0.58
     const progressions: Record<MusicMode, number[]> = {
       title: [0, 7, 3, 10, 0, 5, 3, 7],
@@ -201,6 +267,18 @@ class WaywardAudio {
       const accent = 660 * Math.pow(2, (root + 12) / 12)
       this.note(accent, now + 0.08, beat * 1.2, mode === 'night' ? 0.004 : 0.006, 'harp')
     }
+    // Let the opening theme breathe for two minutes, then crossfade into the
+    // fuller cinematic movement over nine seconds.
+    if (mode !== 'combat' && elapsed >= 120 && this.cinematicGain) {
+      if (!this.cinematicActive) {
+        this.cinematicActive = true
+        this.cinematicGain.gain.cancelScheduledValues(now)
+        this.cinematicGain.gain.setValueAtTime(0, now)
+        this.cinematicGain.gain.linearRampToValueAtTime(0.92, now + 9)
+      }
+      this.cinematicSequence(mode, root, now, beat, beatInBar, bar)
+    }
+
     this.ambientAccent(mode, now + 0.18)
     this.step++
   }
@@ -234,6 +312,12 @@ class WaywardAudio {
     if (!this.ensure() || this.mode === mode) return
     this.mode = mode
     this.step = 0
+    this.modeStartedAt = this.ctx?.currentTime ?? 0
+    this.cinematicActive = false
+    if (this.cinematicGain && this.ctx) {
+      this.cinematicGain.gain.cancelScheduledValues(this.ctx.currentTime)
+      this.cinematicGain.gain.setValueAtTime(0, this.ctx.currentTime)
+    }
     if (this.timer !== null) window.clearInterval(this.timer)
     this.timer = null
     if (this.musicGain && this.ctx) {
