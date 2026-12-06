@@ -4,7 +4,7 @@ import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, 
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, speakNarrator, stopNarrator, startVoiceLine } from './voice'
-import { TextReveal, voiceStyleForLine } from './reveal'
+import { TextReveal, splitNarrationAndDialogue } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -222,11 +222,18 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
   const revealRef = useRef<TextReveal | null>(null)
 
   useEffect(() => {
-    const style = voiceStyleForLine(text, scene, combat)
-    const line = style === 'narrator' ? null : startVoiceLine(text, style)
-    if (style === 'narrator') speakNarrator(text)
+    const { narration, dialogue } = splitNarrationAndDialogue(text)
+    const lines = dialogue.map(segment => ({
+      ...segment,
+      line: startVoiceLine(segment.text, segment.style),
+    }))
+    if (narration) speakNarrator(narration)
     const reveal = new TextReveal(text, {
-      onChar: index => line?.feed(index),
+      onChar: index => {
+        for (const segment of lines) {
+          if (index >= segment.start && index < segment.end) segment.line?.feed(index - segment.start)
+        }
+      },
     })
     revealRef.current = reveal
     setShown('')
@@ -245,8 +252,8 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
     raf = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(raf)
-      line?.stop()
-      if (style === 'narrator') stopNarrator()
+      for (const segment of lines) segment.line?.stop()
+      stopNarrator()
       revealRef.current = null
     }
   }, [text, scene, combat])
