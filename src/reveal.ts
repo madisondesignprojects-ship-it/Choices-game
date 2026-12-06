@@ -230,27 +230,24 @@ function styleForSpeakerName(name: string): string {
   return 'derren'
 }
 
+type FoundQuote = DialogueVoiceSegment & { spanStart: number; spanEnd: number }
+
 /**
- * The narration/dialogue split that feeds the two voice paths:
- * narration goes to the narrator's TTS, quoted spans go to the
- * character synth blips. EVERY quoted span is dialogue — the split
- * used to route a quote to the synth only when it passed one of
- * four narrow attribution heuristics (a name within 110 chars
- * before it, a speech verb within 65, a pronoun tag after), and
- * real lines fail those constantly: a speaker named at a line's
+ * Find every quoted span in a line and resolve the synth style
+ * that speaks it. EVERY quoted span is dialogue — the split used
+ * to route a quote to the synth only when it passed one of four
+ * narrow attribution heuristics (a name within 110 chars before
+ * it, a speech verb within 65, a pronoun tag after), and real
+ * lines fail those constantly: a speaker named at a line's
  * opening is out of the window by the second quote, tags like
  * "She stops" or "Mara says" AFTER a quote matched nothing, and
  * later quotes in one speech lost the speaker the first quote had
- * established. The missed quotes stayed in the TTS narration, so
- * the bold text on screen (quoteSegments bolds every quote) was
- * read aloud by the narrator — or, where attribution did bite,
- * left the TTS and depended on blips alone. Jacob: "the two
- * aren't mixing because it won't play or read the quoted words
- * at all."
+ * established. The missed quotes were read aloud by the system
+ * text-to-speech narrator instead — while quoteSegments bolded
+ * them on screen as dialogue. Jacob: "the two aren't mixing
+ * because it won't play or read the quoted words at all."
  *
- * Now the split is total: no character of a displayed line is
- * voiceless, and none is voiced twice. The synth style for each
- * quote resolves, in order:
+ * The style for each quote resolves, in order:
  *   1. a speaker named in the text just before the quote (a bold
  *      label, or the name in the preceding narration);
  *   2. a speaker named in a speech tag just AFTER the quote
@@ -262,12 +259,10 @@ function styleForSpeakerName(name: string): string {
  *      voiceStyleForLine's opening-anchored attribution for the
  *      whole line; 'narrator' by default) — so an unattributed
  *      quote (an inscription, a remembered line) blips in the
- *      narrator's own synth style rather than being read by the
- *      TTS or dropped.
+ *      narrator's own synth style rather than being dropped.
  */
-export function splitNarrationAndDialogue(text: string, fallbackStyle = 'narrator'): { narration: string; dialogue: DialogueVoiceSegment[] } {
-  const dialogue: DialogueVoiceSegment[] = []
-  const removed: Array<{ start: number; end: number }> = []
+function findDialogue(text: string, fallbackStyle: string): FoundQuote[] {
+  const found: FoundQuote[] = []
   const quotePattern = /“([^”]+)”|"([^"\n]+)"/g
   let match: RegExpExecArray | null
   let establishedStyle: string | null = null
@@ -299,15 +294,33 @@ export function splitNarrationAndDialogue(text: string, fallbackStyle = 'narrato
     if (!style) style = establishedStyle ?? fallbackStyle
 
     const start = match.index + 1
-    dialogue.push({ start, end: start + spoken.length, text: spoken, style })
-    removed.push({ start: match.index, end: match.index + match[0].length })
+    found.push({
+      start, end: start + spoken.length, text: spoken, style,
+      spanStart: match.index, spanEnd: match.index + match[0].length,
+    })
   }
+  return found
+}
+
+/**
+ * The narration/dialogue split of a line: the narration with the
+ * quoted spans (and bold speaker labels) taken out, plus the
+ * dialogue segments with their positions and styles. There is
+ * exactly one voice system now — the synth — so this split no
+ * longer routes text between two engines; NarrationBox voices a
+ * line through voiceSegmentsForLine below, and this view of the
+ * split remains for anything that needs the narration as a plain
+ * string (and for the tests that pin the attribution rules).
+ */
+export function splitNarrationAndDialogue(text: string, fallbackStyle = 'narrator'): { narration: string; dialogue: DialogueVoiceSegment[] } {
+  const found = findDialogue(text, fallbackStyle)
+  const dialogue = found.map(({ start, end, text: spoken, style }) => ({ start, end, text: spoken, style }))
 
   let cursor = 0
   const narrationParts: string[] = []
-  for (const span of removed) {
-    narrationParts.push(text.slice(cursor, span.start))
-    cursor = span.end
+  for (const quote of found) {
+    narrationParts.push(text.slice(cursor, quote.spanStart))
+    cursor = quote.spanEnd
   }
   narrationParts.push(text.slice(cursor))
   const narration = narrationParts.join(' ')
@@ -315,4 +328,66 @@ export function splitNarrationAndDialogue(text: string, fallbackStyle = 'narrato
     .replace(/\s+/g, ' ')
     .trim()
   return { narration, dialogue }
+}
+
+export type VoiceSegment = { start: number; end: number; text: string; style: string; dialogue: boolean }
+
+const SPEAKER_LABEL = /\*\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\*\*/gi
+
+/**
+ * The whole line as an ordered list of voice segments — the ONLY
+ * routing the narration box uses. Jacob's directive: "I only want
+ * character noises from now on. Even the narrator. Get rid of any
+ * other voice model." So every character of a displayed line is
+ * blipped by the synth, in exactly one style:
+ *
+ *   - quoted spans are dialogue segments, in the attributed
+ *     speaker's style (findDialogue's resolution above);
+ *   - everything else is a narration segment, in the NARRATOR's
+ *     own synth style — the deep, slow stone voice (voice.ts's
+ *     'narrator': pitch 0.58, speed 0.8, color 0.16);
+ *   - bold speaker labels (**Mara Venn:**) belong to no segment,
+ *     like the quote marks themselves: they are stage directions
+ *     for the reader, not words anyone says;
+ *   - a line with NO quoted spans is a single segment in the
+ *     caller's fallback style — voiceStyleForLine's
+ *     opening-anchored attribution — so a character speaking
+ *     verbatim without quotes (Bramble's opening beat) keeps
+ *     their own voice, and combat narration keeps the combat
+ *     style, exactly as the whole-line synth always did.
+ *
+ * Segments carry their positions in the original text, so the
+ * reveal feeds each one by the same character indices it reveals.
+ */
+export function voiceSegmentsForLine(text: string, fallbackStyle = 'narrator'): VoiceSegment[] {
+  const found = findDialogue(text, fallbackStyle)
+  if (!found.length) {
+    return text.trim() ? [{ start: 0, end: text.length, text, style: fallbackStyle, dialogue: false }] : []
+  }
+  const blocks: Array<{ start: number; end: number; quote?: FoundQuote }> =
+    found.map(quote => ({ start: quote.spanStart, end: quote.spanEnd, quote }))
+  let label: RegExpExecArray | null
+  SPEAKER_LABEL.lastIndex = 0
+  while ((label = SPEAKER_LABEL.exec(text)) !== null) {
+    blocks.push({ start: label.index, end: label.index + label[0].length })
+  }
+  blocks.sort((a, b) => a.start - b.start)
+  const segments: VoiceSegment[] = []
+  let cursor = 0
+  const narrationSpan = (start: number, end: number) => {
+    if (end <= start) return
+    const slice = text.slice(start, end)
+    if (!slice.trim()) return
+    segments.push({ start, end, text: slice, style: 'narrator', dialogue: false })
+  }
+  for (const block of blocks) {
+    if (block.start < cursor) continue
+    narrationSpan(cursor, block.start)
+    if (block.quote) {
+      segments.push({ start: block.quote.start, end: block.quote.end, text: block.quote.text, style: block.quote.style, dialogue: true })
+    }
+    cursor = Math.max(cursor, block.end)
+  }
+  narrationSpan(cursor, text.length)
+  return segments
 }

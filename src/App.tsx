@@ -3,8 +3,8 @@ import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolve
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { setVoiceEnabled, speakNarrator, stopNarrator, startVoiceLine } from './voice'
-import { quoteSegments, TextReveal, splitNarrationAndDialogue, voiceStyleForLine } from './reveal'
+import { setVoiceEnabled, startVoiceLine } from './voice'
+import { quoteSegments, TextReveal, voiceSegmentsForLine, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -188,7 +188,7 @@ function SettingsPanel(props: SettingsProps) {
     <label className="setting-row"><span><b>MUSIC</b><small>Exploration, location, and combat themes</small></span><input type="checkbox" checked={musicEnabled} onChange={e => setMusicEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
-    <label className="setting-row"><span><b>VOICE</b><small>Spoken narration and softer character vocalizations</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
+    <label className="setting-row"><span><b>VOICE</b><small>Character voice noises — narration and dialogue alike</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
     <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
     <p className="quiet settings-note">Settings are saved automatically on this device.</p>
     {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
@@ -222,18 +222,20 @@ export function NarrationBox({ text, scene, combat, situation, accelerateRef }: 
   const revealRef = useRef<TextReveal | null>(null)
 
   useEffect(() => {
-    /* The split is total (see reveal.ts): narration → the narrator
-     * TTS; every quoted span → a character synth line, in the
-     * speaker's style where the line names one and in the line's
-     * opening-anchored style (voiceStyleForLine) where it doesn't,
-     * so no quoted word is left for the TTS to read in the wrong
-     * voice — or for neither voice to read at all. */
-    const { narration, dialogue } = splitNarrationAndDialogue(text, voiceStyleForLine(text, scene, combat))
-    const lines = dialogue.map(segment => ({
+    /* ONE voice system (Jacob: "I only want character noises
+     * from now on. Even the narrator. Get rid of any other voice
+     * model."): voiceSegmentsForLine (reveal.ts) cuts the line
+     * into ordered segments covering every character — narration
+     * in the narrator's own synth style, each quoted span in its
+     * attributed speaker's style, a quote-free line whole in the
+     * line's opening-anchored style (voiceStyleForLine) — and
+     * each segment is a synth line fed by the reveal, so no word
+     * is voiceless and none is voiced by anything else. */
+    const segments = voiceSegmentsForLine(text, voiceStyleForLine(text, scene, combat))
+    const lines = segments.map(segment => ({
       ...segment,
       line: startVoiceLine(segment.text, segment.style),
     }))
-    if (narration) speakNarrator(narration)
     const reveal = new TextReveal(text, {
       onChar: index => {
         for (const segment of lines) {
@@ -259,7 +261,6 @@ export function NarrationBox({ text, scene, combat, situation, accelerateRef }: 
     return () => {
       cancelAnimationFrame(raf)
       for (const segment of lines) segment.line?.stop()
-      stopNarrator()
       revealRef.current = null
     }
   }, [text])

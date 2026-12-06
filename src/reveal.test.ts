@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  quoteSegments, REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine, splitNarrationAndDialogue,
+  quoteSegments, REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine, splitNarrationAndDialogue, voiceSegmentsForLine,
 } from './reveal'
 import { VoiceLine } from './voice'
 import { narratorMouthOpenAt, paintNarratorFace } from './scene'
@@ -134,17 +134,18 @@ describe('who is speaking — attribution, not text-sniffing', () => {
     expect(split.narration).not.toContain('**Mara Venn**')
   })
 
-  it('keeps unquoted description in the narrator channel; an unattributed inscription blips in the narrator synth style, never the TTS', () => {
+  it('keeps unquoted description in the narrator channel; an unattributed inscription blips in the narrator synth style', () => {
     const prose = splitNarrationAndDialogue('The door opens. Rain spills across the stone.')
     expect(prose.dialogue).toEqual([])
     expect(prose.narration).toBe('The door opens. Rain spills across the stone.')
     /* The split is total since the mixing fix: EVERY quoted span is
      * a synth segment. An inscription has no character to attribute
-     * to, so it takes the narrator's own synth style — the TTS must
-     * not read quoted words, in any voice. (This test previously
-     * pinned the opposite: inscriptions stayed in the TTS narration.
-     * That was the gap Jacob reported — quoted words and the
-     * character-voice system not mixing.) */
+     * to, so it takes the narrator's own synth style. (This test
+     * once pinned the opposite — inscriptions stayed in a separate
+     * spoken-narration channel. That was the gap Jacob reported —
+     * quoted words and the character-voice system not mixing —
+     * and the channel itself is gone now: the synth is the only
+     * voice system there is.) */
     const inscription = splitNarrationAndDialogue('The tablet reads: “We did not build the lights.”')
     expect(inscription.dialogue.map(part => part.text)).toEqual(['We did not build the lights.'])
     expect(inscription.dialogue[0].style).toBe('narrator')
@@ -152,7 +153,7 @@ describe('who is speaking — attribution, not text-sniffing', () => {
     expect(inscription.narration).not.toContain('We did not build the lights.')
   })
 
-  it('every quoted span in real lines is a synth segment, in the speaker’s style, and none remains in the TTS narration', () => {
+  it('every quoted span in real lines is a synth segment, in the speaker’s style, and none remains in the narration string', () => {
     /* Real lines from engine.ts whose quotes the old attribution
      * gate missed wholesale or in part. Styles resolve by name
      * before/after the quote, then by the speaker the line has
@@ -206,6 +207,47 @@ describe('who is speaking — attribution, not text-sniffing', () => {
     expect(voiceStyleForLine('Mara Venn: "Take the road east."', 'clearing', false)).toBe('mara')
     expect(voiceStyleForLine('Derren Holt: "Mind the winch."', 'old-quarry', false)).toBe('derren')
     expect(voiceStyleForLine('Steel rings on stone.', 'old-quarry', true)).toBe('combat')
+  })
+})
+
+describe('the whole line, segmented for the one voice system', () => {
+  it('a mixed line: narration segments in the narrator style, quotes in the speaker’s, covering every character', () => {
+    const text = 'Derren plants his boots in the gravel. “You do not want trouble here.”'
+    const segments = voiceSegmentsForLine(text, voiceStyleForLine(text, 'old-quarry', false))
+    expect(segments.map(s => [s.dialogue, s.style])).toEqual([[false, 'narrator'], [true, 'derren']])
+    /* Coverage: segments plus the quote marks between them tile
+     * the line exactly — no character is voiceless, none is
+     * voiced twice. */
+    const covered = segments.reduce((n, s) => n + (s.end - s.start), 0)
+    expect(covered).toBe(text.length - 2) // the two quote marks belong to no segment
+    expect(segments[0].start).toBe(0)
+    /* The last segment ends where the closing quote mark begins:
+     * the mark itself is the only character after it. */
+    expect(segments[segments.length - 1].end).toBe(text.length - 1)
+    for (let i = 1; i < segments.length; i++) expect(segments[i].start).toBeGreaterThanOrEqual(segments[i - 1].end)
+  })
+
+  it('a quote-free line is one segment in the line’s own style — Bramble’s opening beat stays Bramble', () => {
+    expect(voiceSegmentsForLine('Oh, good. You’re awake.', voiceStyleForLine('Oh, good. You’re awake.', 'clearing', false)))
+      .toEqual([{ start: 0, end: 23, text: 'Oh, good. You’re awake.', style: 'bush', dialogue: false }])
+    expect(voiceSegmentsForLine('The door opens. Rain spills across the stone.', 'narrator')[0].style).toBe('narrator')
+    expect(voiceSegmentsForLine('Steel rings on stone.', voiceStyleForLine('Steel rings on stone.', 'old-quarry', true))[0].style).toBe('combat')
+  })
+
+  it('a bold speaker label belongs to no segment, and the quote after it is the speaker’s', () => {
+    const text = '**Mara Venn:** “Thank you,” she says. The lantern trembles in her hand. “Please find him.”'
+    const segments = voiceSegmentsForLine(text, voiceStyleForLine(text))
+    expect(segments.map(s => [s.dialogue, s.style])).toEqual([
+      [true, 'mara'], [false, 'narrator'], [true, 'mara'],
+    ])
+    expect(segments.some(s => s.text.includes('**'))).toBe(false)
+    /* The narration between the quotes keeps its words. */
+    expect(segments[1].text).toContain('The lantern trembles in her hand.')
+  })
+
+  it('a pure quote line is a single dialogue segment', () => {
+    const segments = voiceSegmentsForLine('“Just look. Please.”', 'narrator')
+    expect(segments).toEqual([{ start: 1, end: 19, text: 'Just look. Please.', style: 'narrator', dialogue: true }])
   })
 })
 
