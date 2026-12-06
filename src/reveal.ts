@@ -182,7 +182,7 @@ export type DialogueVoiceSegment = { start: number; end: number; text: string; s
 export function splitNarrationAndDialogue(text: string): { narration: string; dialogue: DialogueVoiceSegment[] } {
   const dialogue: DialogueVoiceSegment[] = []
   const parts: string[] = []
-  const quotePattern = /“([^”]+)”|"([^"\\n]+)"/g
+  const quotePattern = /“([^”]+)”|"([^"\n]+)"/g
   let cursor = 0
   let match: RegExpExecArray | null
   while ((match = quotePattern.exec(text)) !== null) {
@@ -192,14 +192,14 @@ export function splitNarrationAndDialogue(text: string): { narration: string; di
     const start = match.index + openingLength
     const prefix = text.slice(Math.max(0, match.index - 120), match.index)
     let style = 'village'
-    if (/old\\s+bramble|bramble/i.test(prefix)) style = 'bush'
-    else if (/mara(?:\\s+venn)?/i.test(prefix)) style = 'mara'
-    else if (/derren(?:\\s+holt)?/i.test(prefix)) style = 'derren'
+    if (/old\s+bramble|bramble/i.test(prefix)) style = 'bush'
+    else if (/mara(?:\s+venn)?/i.test(prefix)) style = 'mara'
+    else if (/derren(?:\s+holt)?/i.test(prefix)) style = 'derren'
     dialogue.push({ start, end: start + spoken.length, text: spoken, style })
     parts.push(text.slice(cursor, match.index))
     cursor = match.index + match[0].length
   }
   parts.push(text.slice(cursor))
-  const narration = parts.join(' ').replace(/\\*\\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\\*\\*\\s*:?/gi, '').replace(/\\s+/g, ' ').trim()
+  const narration = parts.join(' ').replace(/\*\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\*\*\s*:?/gi, '').replace(/\s+/g, ' ').trim()
   return { narration, dialogue }
 }
