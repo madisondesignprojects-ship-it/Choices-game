@@ -221,33 +221,84 @@ export function voiceStyleForLine(text: string, scene = 'field', combat = false)
 
 export type DialogueVoiceSegment = { start: number; end: number; text: string; style: string }
 
+const SPEAKER_NAME = /(Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)/i
+const SPEECH_VERB = '(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)'
+
+function styleForSpeakerName(name: string): string {
+  if (/bramble/i.test(name)) return 'bush'
+  if (/mara/i.test(name)) return 'mara'
+  return 'derren'
+}
+
 /**
- * Quoted text is NPC speech only when it has an identifiable speaker
- * or a speech/action attribution. Unattributed quotations (inscriptions,
- * letters, remembered text) stay with the narrator.
+ * The narration/dialogue split that feeds the two voice paths:
+ * narration goes to the narrator's TTS, quoted spans go to the
+ * character synth blips. EVERY quoted span is dialogue — the split
+ * used to route a quote to the synth only when it passed one of
+ * four narrow attribution heuristics (a name within 110 chars
+ * before it, a speech verb within 65, a pronoun tag after), and
+ * real lines fail those constantly: a speaker named at a line's
+ * opening is out of the window by the second quote, tags like
+ * "She stops" or "Mara says" AFTER a quote matched nothing, and
+ * later quotes in one speech lost the speaker the first quote had
+ * established. The missed quotes stayed in the TTS narration, so
+ * the bold text on screen (quoteSegments bolds every quote) was
+ * read aloud by the narrator — or, where attribution did bite,
+ * left the TTS and depended on blips alone. Jacob: "the two
+ * aren't mixing because it won't play or read the quoted words
+ * at all."
+ *
+ * Now the split is total: no character of a displayed line is
+ * voiceless, and none is voiced twice. The synth style for each
+ * quote resolves, in order:
+ *   1. a speaker named in the text just before the quote (a bold
+ *      label, or the name in the preceding narration);
+ *   2. a speaker named in a speech tag just AFTER the quote
+ *      ("…” Mara says");
+ *   3. the line's established speaker — once a quote in the line
+ *      resolves to a character by name, that character keeps the
+ *      line's later quotes until another name resolves;
+ *   4. the caller's fallback style (NarrationBox passes
+ *      voiceStyleForLine's opening-anchored attribution for the
+ *      whole line; 'narrator' by default) — so an unattributed
+ *      quote (an inscription, a remembered line) blips in the
+ *      narrator's own synth style rather than being read by the
+ *      TTS or dropped.
  */
-export function splitNarrationAndDialogue(text: string): { narration: string; dialogue: DialogueVoiceSegment[] } {
+export function splitNarrationAndDialogue(text: string, fallbackStyle = 'narrator'): { narration: string; dialogue: DialogueVoiceSegment[] } {
   const dialogue: DialogueVoiceSegment[] = []
   const removed: Array<{ start: number; end: number }> = []
   const quotePattern = /“([^”]+)”|"([^"\n]+)"/g
   let match: RegExpExecArray | null
+  let establishedStyle: string | null = null
   while ((match = quotePattern.exec(text)) !== null) {
     const spoken = match[1] ?? match[2] ?? ''
     if (!spoken.trim()) continue
     const before = text.slice(Math.max(0, match.index - 150), match.index)
     const after = text.slice(match.index + match[0].length, match.index + match[0].length + 90)
-    const label = before.match(/\*\*(Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\*\*\s*$/i)
-    const namedSpeaker = /\b(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\b/i.test(before.slice(-110))
-    const attributedPronoun = /\b(?:he|she|they|it)\s+(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(after)
-    const attributedSpeech = /\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(before.slice(-65))
-    if (!label && !namedSpeaker && !attributedPronoun && !attributedSpeech) continue
+    let style: string | null = null
+    /* The nearest name before the quote wins: a label at the very
+     * end of the preceding text first, else the LAST speaker name
+     * in the window (an earlier mention of someone else must not
+     * outvote the person the narration just put on stage). */
+    let namedBefore = before.match(new RegExp(`\\*\\*${SPEAKER_NAME.source}:?\\*\\*\\s*$`, 'i'))
+    if (!namedBefore) {
+      const all = [...before.matchAll(new RegExp(SPEAKER_NAME.source, 'gi'))]
+      namedBefore = all.length ? all[all.length - 1] : null
+    }
+    if (namedBefore) {
+      style = styleForSpeakerName(namedBefore[1])
+      establishedStyle = style
+    } else {
+      const namedAfter = after.match(new RegExp(`^\\s*${SPEAKER_NAME.source}\\b[^“”"]{0,24}?\\b${SPEECH_VERB}\\b`, 'i'))
+      if (namedAfter) {
+        style = styleForSpeakerName(namedAfter[1])
+        establishedStyle = style
+      }
+    }
+    if (!style) style = establishedStyle ?? fallbackStyle
 
     const start = match.index + 1
-    const prefix = before
-    let style = 'village'
-    if (/old\s+bramble|bramble/i.test(prefix)) style = 'bush'
-    else if (/mara(?:\s+venn)?/i.test(prefix)) style = 'mara'
-    else if (/derren(?:\s+holt)?/i.test(prefix)) style = 'derren'
     dialogue.push({ start, end: start + spoken.length, text: spoken, style })
     removed.push({ start: match.index, end: match.index + match[0].length })
   }

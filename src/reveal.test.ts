@@ -134,13 +134,62 @@ describe('who is speaking — attribution, not text-sniffing', () => {
     expect(split.narration).not.toContain('**Mara Venn**')
   })
 
-  it('keeps unquoted description and unattributed inscriptions in the narrator channel', () => {
+  it('keeps unquoted description in the narrator channel; an unattributed inscription blips in the narrator synth style, never the TTS', () => {
     const prose = splitNarrationAndDialogue('The door opens. Rain spills across the stone.')
     expect(prose.dialogue).toEqual([])
     expect(prose.narration).toBe('The door opens. Rain spills across the stone.')
+    /* The split is total since the mixing fix: EVERY quoted span is
+     * a synth segment. An inscription has no character to attribute
+     * to, so it takes the narrator's own synth style — the TTS must
+     * not read quoted words, in any voice. (This test previously
+     * pinned the opposite: inscriptions stayed in the TTS narration.
+     * That was the gap Jacob reported — quoted words and the
+     * character-voice system not mixing.) */
     const inscription = splitNarrationAndDialogue('The tablet reads: “We did not build the lights.”')
-    expect(inscription.dialogue).toEqual([])
-    expect(inscription.narration).toContain('We did not build the lights.')
+    expect(inscription.dialogue.map(part => part.text)).toEqual(['We did not build the lights.'])
+    expect(inscription.dialogue[0].style).toBe('narrator')
+    expect(inscription.narration).toBe('The tablet reads:')
+    expect(inscription.narration).not.toContain('We did not build the lights.')
+  })
+
+  it('every quoted span in real lines is a synth segment, in the speaker’s style, and none remains in the TTS narration', () => {
+    /* Real lines from engine.ts whose quotes the old attribution
+     * gate missed wholesale or in part. Styles resolve by name
+     * before/after the quote, then by the speaker the line has
+     * established, then by the opening-anchored fallback the
+     * caller passes (here: voiceStyleForLine, as NarrationBox
+     * computes it). */
+    const cases: Array<{ text: string; styles: string[] }> = [
+      {
+        text: '“Thank you,” Mara says, and means it in a way that costs her. “East of the clearing, where the road straightens.” Her mouth does something complicated. “Just look. Please.”',
+        styles: ['mara', 'mara', 'mara'],
+      },
+      {
+        text: 'You unwrap the tablet and hold it out. Derren doesn\'t touch it. “Counting,” he says at last. “It\'s a census.” He looks up. “You could have lied.” He steps back. “Keep it.”',
+        styles: ['derren', 'derren', 'derren', 'derren'],
+      },
+      {
+        text: 'Mara is coming up the track toward you — not at her post, not waiting to be found. Seeking. Her lantern swings with the hurry of it. “There you are.” She stops in front of you, breath short. “The milestone, east of here. Will you check it for me?”',
+        styles: ['mara', 'mara'],
+      },
+      {
+        text: 'Old Bramble goes very still. “Oh,” it says. “Oh, that face.” It creaks, softer. “They went up toward the quarry, friend.”',
+        styles: ['bush', 'bush', 'bush'],
+      },
+    ]
+    for (const { text, styles } of cases) {
+      const split = splitNarrationAndDialogue(text, voiceStyleForLine(text))
+      expect(split.dialogue.map(part => part.style)).toEqual(styles)
+      for (const part of split.dialogue) expect(split.narration).not.toContain(part.text)
+    }
+    /* The bush's gossip: no name anywhere, so the caller-supplied
+     * opening attribution ('The bush' → bush) carries the quote. */
+    const gossip = splitNarrationAndDialogue(
+      'The bush\'s branches creak. “Three people came through before the rain.”',
+      voiceStyleForLine('The bush\'s branches creak. “Three people came through before the rain.”'),
+    )
+    expect(gossip.dialogue.map(part => part.style)).toEqual(['bush'])
+    expect(gossip.narration).toBe('The bush\'s branches creak.')
   })
 
   it('recognizes a person speaking after a physical action, even without a bold label', () => {

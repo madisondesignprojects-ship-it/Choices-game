@@ -4,7 +4,7 @@ import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, 
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, speakNarrator, stopNarrator, startVoiceLine } from './voice'
-import { quoteSegments, TextReveal, splitNarrationAndDialogue } from './reveal'
+import { quoteSegments, TextReveal, splitNarrationAndDialogue, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -216,13 +216,19 @@ type NarrationBoxProps = { text: string; scene: string; combat: boolean; situati
  * A tap anywhere in the box calls accelerate() — 4× from wherever
  * the reveal stands — and a tap after the line has finished is a
  * no-op by construction: nothing restarts, nothing replays. */
-function NarrationBox({ text, situation, accelerateRef }: NarrationBoxProps) {
+export function NarrationBox({ text, scene, combat, situation, accelerateRef }: NarrationBoxProps) {
   const [shown, setShown] = useState('')
   const [speaking, setSpeaking] = useState(false)
   const revealRef = useRef<TextReveal | null>(null)
 
   useEffect(() => {
-    const { narration, dialogue } = splitNarrationAndDialogue(text)
+    /* The split is total (see reveal.ts): narration → the narrator
+     * TTS; every quoted span → a character synth line, in the
+     * speaker's style where the line names one and in the line's
+     * opening-anchored style (voiceStyleForLine) where it doesn't,
+     * so no quoted word is left for the TTS to read in the wrong
+     * voice — or for neither voice to read at all. */
+    const { narration, dialogue } = splitNarrationAndDialogue(text, voiceStyleForLine(text, scene, combat))
     const lines = dialogue.map(segment => ({
       ...segment,
       line: startVoiceLine(segment.text, segment.style),
