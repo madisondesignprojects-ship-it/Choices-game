@@ -4,19 +4,30 @@
  * voices. I need the same one, the whisper creepy one that it
  * usually plays").
  *
- * The bug these tests pin shut lived in the timing, not the pick:
- * speechSynthesis.getVoices() is empty until the browser loads its
- * voice list asynchronously, and the list grows in stages. The old
- * selector raced that load against a 500ms timeout and cached
- * whatever the moment produced — an empty list locked the cache
- * to null (the OS default voice) for the whole session, a partial
- * list locked a partial-list pick, and only a list that arrived in
- * time produced the preferred voice. These tests stage exactly
- * those arrivals against a fake speechSynthesis and assert that
- * every narrator utterance — across a battery of real lines from
- * the game — carries the identical voice object and the identical
- * fixed delivery (pitch/rate/volume), no matter when the list
- * showed up.
+ * Two bugs, two rounds. Round one was timing: speechSynthesis
+ * .getVoices() is empty until the browser loads its voice list
+ * asynchronously, and the list grows in stages. The old selector
+ * raced that load against a 500ms timeout and cached whatever
+ * the moment produced — an empty list locked the cache to null
+ * (the OS default voice) for the whole session, a partial list
+ * locked a partial-list pick, and only a list that arrived in
+ * time produced the preferred voice. The settled-list locking
+ * fixed that, and the race tests below still pin it shut.
+ *
+ * Round two was the pick itself: the settled preference order
+ * landed on Daniel, an en-GB voice, and Jacob's verdict was
+ * "now it's like a British guy but I don't want that." The
+ * whisper he usually heard under the old race was a different
+ * outcome of it. So the pick is now: a voice literally named
+ * "Whisper" first (the novelty voice macOS/iOS ship); British
+ * voices excluded while any other English voice exists; and if
+ * the only English voices are British, no explicit voice at all
+ * rather than the British guy. These tests stage the arrivals
+ * against a fake speechSynthesis and assert that every narrator
+ * utterance — across a battery of real lines from the game —
+ * carries the identical voice object and the identical fixed
+ * delivery (pitch/rate/volume), no matter when the list showed
+ * up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -60,17 +71,28 @@ class FakeSynthesis {
   }
 }
 
-/* An Apple-flavoured full list. The preference order in voice.ts
- * reaches 'daniel' first, so Daniel is the pick Jacob usually
- * hears — and therefore the pick he must ALWAYS hear. */
+/* An Apple-flavoured full list. Daniel (en-GB) sits in it the
+ * way he sits in every real Apple list — and must now NEVER be
+ * the pick. With 'daniel' out of the preference order and en-GB
+ * excluded, the settled pick from this list is Alex (en-US). */
 const DANIEL = fakeVoice('Daniel', 'en-GB')
 const ALEX = fakeVoice('Alex', 'en-US')
+const WHISPER = fakeVoice('Whisper', 'en-US')
+const GUY = fakeVoice('Microsoft Guy', 'en-US')
 const FULL_LIST: SpeechSynthesisVoice[] = [
   fakeVoice('Samantha', 'en-US'),
   DANIEL,
   fakeVoice('Karen', 'en-AU'),
   fakeVoice('Moira', 'en-IE'),
   fakeVoice('Google US English', 'en-US', false),
+  fakeVoice('Thomas', 'fr-FR'),
+  ALEX,
+]
+/* A device whose only English voices are British. */
+const ONLY_GB_LIST: SpeechSynthesisVoice[] = [
+  DANIEL,
+  fakeVoice('Kate', 'en-GB'),
+  fakeVoice('Serena', 'en-GB'),
   fakeVoice('Thomas', 'fr-FR'),
 ]
 
@@ -100,10 +122,36 @@ describe('pickNarratorVoice — the pick itself is a pure function of the list',
   })
 
   it('picks the same voice from the same list in any order, every time', () => {
-    expect(pickNarratorVoice(FULL_LIST)).toBe(DANIEL)
-    expect(pickNarratorVoice([...FULL_LIST].reverse())).toBe(DANIEL)
-    expect(pickNarratorVoice([FULL_LIST[3], FULL_LIST[0], FULL_LIST[5], FULL_LIST[2], FULL_LIST[1], FULL_LIST[4]])).toBe(DANIEL)
+    expect(pickNarratorVoice(FULL_LIST)).toBe(ALEX)
+    expect(pickNarratorVoice([...FULL_LIST].reverse())).toBe(ALEX)
+    expect(pickNarratorVoice([FULL_LIST[3], FULL_LIST[0], FULL_LIST[5], FULL_LIST[2], FULL_LIST[1], FULL_LIST[4], FULL_LIST[6]])).toBe(ALEX)
     expect(pickNarratorVoice(FULL_LIST)).toBe(pickNarratorVoice(FULL_LIST))
+  })
+
+  it('a voice literally named Whisper beats everything, Daniel and Guy included', () => {
+    expect(pickNarratorVoice([DANIEL, GUY, WHISPER])).toBe(WHISPER)
+    expect(pickNarratorVoice([WHISPER, ...FULL_LIST])).toBe(WHISPER)
+    expect(pickNarratorVoice([...FULL_LIST, WHISPER].reverse())).toBe(WHISPER)
+    /* The name match is exact but case-insensitive… */
+    const lower = fakeVoice('whisper', 'en-US')
+    expect(pickNarratorVoice([DANIEL, lower])).toBe(lower)
+    /* …and merely containing the word does not claim the slot. */
+    const whispery = fakeVoice('Whispery Pines', 'en-US')
+    expect(pickNarratorVoice([DANIEL, whispery, GUY])).toBe(GUY)
+  })
+
+  it('Daniel is never the pick while any non-British English voice exists', () => {
+    expect(pickNarratorVoice([DANIEL, GUY])).toBe(GUY)
+    expect(pickNarratorVoice([GUY, DANIEL])).toBe(GUY)
+    const samantha = fakeVoice('Samantha', 'en-US')
+    expect(pickNarratorVoice([DANIEL, samantha])).toBe(samantha)
+    expect(pickNarratorVoice(FULL_LIST)).not.toBe(DANIEL)
+  })
+
+  it('a list whose only English voices are British yields no voice at all', () => {
+    expect(pickNarratorVoice(ONLY_GB_LIST)).toBeNull()
+    expect(pickNarratorVoice([DANIEL])).toBeNull()
+    expect(pickNarratorVoice([fakeVoice('Kate', 'en-GB')])).toBeNull()
   })
 
   it('falls back deterministically when no preferred name exists', () => {
@@ -111,6 +159,10 @@ describe('pickNarratorVoice — the pick itself is a pure function of the list',
     expect(pickNarratorVoice([fakeVoice('Samantha', 'en-US', false), enhanced])).toBe(enhanced)
     const local = fakeVoice('Karen', 'en-AU')
     expect(pickNarratorVoice([fakeVoice('Samantha', 'en-US', false), local])).toBe(local)
+    /* The fallbacks respect the British exclusion too. */
+    const gbEnhanced = fakeVoice('Daniel (Enhanced)', 'en-GB')
+    const remote = fakeVoice('Google US English', 'en-US', false)
+    expect(pickNarratorVoice([gbEnhanced, remote])).toBe(remote)
   })
 })
 
@@ -129,21 +181,21 @@ describe('speakNarrator — one voice, whatever the load timing', () => {
     synthesis.deliverVoices(FULL_LIST)
     vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
     expect(synthesis.spoken).toHaveLength(1)
-    expect(synthesis.spoken[0].voice).toBe(DANIEL)
+    expect(synthesis.spoken[0].voice).toBe(ALEX)
     /* And once locked, later lines speak at once, in the same voice. */
     speakNarrator('The track runs east.')
     expect(synthesis.spoken).toHaveLength(2)
-    expect(synthesis.spoken[1].voice).toBe(DANIEL)
+    expect(synthesis.spoken[1].voice).toBe(ALEX)
   })
 
   it('a partial list never locks its pick — the settled full list wins', () => {
-    synthesis.deliverVoices([ALEX]) // stage one: only Alex exists
+    synthesis.deliverVoices([DANIEL]) // stage one: only the British guy exists
     speakNarrator('The clearing is quiet.')
     vi.advanceTimersByTime(100) // before the settle window closes
     synthesis.deliverVoices(FULL_LIST) // stage two: the full list lands
     vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
     expect(synthesis.spoken).toHaveLength(1)
-    expect(synthesis.spoken[0].voice).toBe(DANIEL) // not the partial list's Alex
+    expect(synthesis.spoken[0].voice).toBe(ALEX) // not anything the partial list offered
   })
 
   it('a list that never arrives costs one line the default voice — and locks nothing', () => {
@@ -155,7 +207,33 @@ describe('speakNarrator — one voice, whatever the load timing', () => {
     speakNarrator('The track runs east.')
     vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
     expect(synthesis.spoken).toHaveLength(2)
-    expect(synthesis.spoken[1].voice).toBe(DANIEL) // …but the cache was never poisoned
+    expect(synthesis.spoken[1].voice).toBe(ALEX) // …but the cache was never poisoned
+  })
+
+  it('a British-only list speaks with no explicit voice — and locks nothing against a later Whisper', () => {
+    synthesis.deliverVoices(ONLY_GB_LIST)
+    speakNarrator('The clearing is quiet.')
+    vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
+    expect(synthesis.spoken).toHaveLength(1)
+    expect(synthesis.spoken[0].voice).toBeNull() // never the British guy, by Jacob's word
+    /* The null locked nothing: when a list with Whisper arrives,
+     * the next line claims it. */
+    synthesis.deliverVoices([...ONLY_GB_LIST, WHISPER])
+    speakNarrator('The track runs east.')
+    vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
+    expect(synthesis.spoken).toHaveLength(2)
+    expect(synthesis.spoken[1].voice).toBe(WHISPER)
+  })
+
+  it('when the settled list names a Whisper, every line locks onto it', () => {
+    synthesis.deliverVoices([DANIEL, GUY, WHISPER])
+    speakNarrator('The clearing is quiet.')
+    vi.advanceTimersByTime(NARRATOR_VOICE_SETTLE_MS)
+    expect(synthesis.spoken).toHaveLength(1)
+    expect(synthesis.spoken[0].voice).toBe(WHISPER)
+    speakNarrator('The track runs east.')
+    expect(synthesis.spoken).toHaveLength(2)
+    expect(synthesis.spoken[1].voice).toBe(WHISPER)
   })
 
   it('every real narrator line speaks with the identical voice and delivery', () => {
@@ -185,7 +263,7 @@ describe('speakNarrator — one voice, whatever the load timing', () => {
     }
     expect(synthesis.spoken).toHaveLength(spokenLines)
     for (const utterance of synthesis.spoken) {
-      expect(utterance.voice).toBe(DANIEL)
+      expect(utterance.voice).toBe(ALEX)
       expect(utterance.pitch).toBe(NARRATOR_PITCH)
       expect(utterance.rate).toBe(NARRATOR_RATE)
       expect(utterance.volume).toBe(NARRATOR_VOLUME)

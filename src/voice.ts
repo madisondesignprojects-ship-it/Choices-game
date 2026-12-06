@@ -90,10 +90,28 @@ let narrationRequest = 0
  * explicit voice and NOTHING is locked — the next line tries
  * again. Once locked, that exact voice object serves every
  * narrator line, at the fixed delivery below (pitch 0.9, rate
- * 0.9, volume 0.42 — low, slow and quiet: the whisper-creepy
- * delivery Jacob asked to keep). The preference order itself is
- * unchanged from the version Jacob approved by ear: it is the
- * pick he usually hears, now made the pick he ALWAYS hears.
+ * 0.9, volume 0.42 — low, slow and quiet).
+ *
+ * WHICH voice gets locked matters as much as the locking. The
+ * first version of this fix kept the old preference order, whose
+ * settled pick was Daniel — an en-GB voice. Jacob's verdict:
+ * "now it's like a British guy but I don't want that." The
+ * whisper-creepy voice he usually heard under the old race was
+ * a different outcome of it, not the settled pick. So the pick
+ * itself is corrected here:
+ *   1. A voice literally named "Whisper" (the novelty voice
+ *      macOS and iOS ship) outranks everything — that is almost
+ *      certainly the whisper Jacob means.
+ *   2. British voices are OUT: en-GB voices are excluded from
+ *      narrator eligibility while any other English voice
+ *      exists, and the British names ('daniel', 'george',
+ *      'arthur') are gone from the preference order, so no
+ *      fallback path can land on one either.
+ *   3. If the ONLY English voices on the device are British,
+ *      the pick is null — the line speaks with no explicit
+ *      voice rather than forcing the British guy Jacob rejected.
+ *      (Null still locks nothing, so if a better list arrives
+ *      later, a later line claims it.)
  * ------------------------------------------------------------------ */
 
 export const NARRATOR_PITCH = 0.9
@@ -102,18 +120,28 @@ export const NARRATOR_VOLUME = 0.42
 export const NARRATOR_VOICE_SETTLE_MS = 250
 export const NARRATOR_VOICE_WAIT_CAP_MS = 2500
 
-const NARRATOR_VOICE_PREFERENCES = ['guy', 'daniel', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'george', 'arthur', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
+const NARRATOR_VOICE_PREFERENCES = ['guy', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
 
 /** The narrator voice pick, as a pure function of the voice list:
  * the same list always yields the same voice, in any order.
  * Sorting by voiceURI makes the fallback deterministic when the
  * browser reports its voices in varying order. Returns null when
- * the list holds no English voice — null means "no decision yet",
- * never a decision in favour of the default voice. */
+ * the list holds no usable voice — no English voice at all, or
+ * only British ones — where null means "no decision yet", never
+ * a decision in favour of the default voice. */
 export function pickNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  /* A voice literally named "Whisper" wins outright, ahead of
+   * every other rule — exact name match, case-insensitive. */
+  const whisper = voices.find(voice => voice.name.trim().toLowerCase() === 'whisper')
+  if (whisper) return whisper
   const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
   if (!english.length) return null
-  const stable = [...english].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
+  /* British voices are not eligible while any other English
+   * voice exists — and if they are all that exists, the answer
+   * is no explicit voice at all, never the British guy. */
+  const eligible = english.filter(voice => !/^en[-_]gb([_-]|$)/i.test(voice.lang))
+  if (!eligible.length) return null
+  const stable = [...eligible].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
   return NARRATOR_VOICE_PREFERENCES
     .map(name => stable.find(voice => voice.name.toLowerCase().includes(name)))
     .find((voice): voice is SpeechSynthesisVoice => !!voice)
