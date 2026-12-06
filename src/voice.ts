@@ -63,7 +63,7 @@ let narrationRequest = 0
 function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
   const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
   if (!english.length) return undefined
-  const masculineNames = /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\\b/i
+  const masculineNames = /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\b/i
   const namedMale = english.find(voice => masculineNames.test(voice.name) || /male/i.test(voice.name))
   if (namedMale) return namedMale
   const enhanced = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
