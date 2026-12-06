@@ -54,10 +54,10 @@ describe('TextReveal — letter-by-letter progression', () => {
     r.tick(REVEAL_MS_PER_CHAR * 2) // 2 chars at 1×
     expect(r.revealed).toBe(2)
     r.accelerate()
-    /* 8ms at 4× = one character-step (32ms of reveal time). */
-    r.tick(REVEAL_MS_PER_CHAR * 2 + 8)
+    /* One quarter of a character interval at 4× = one character-step. */
+    r.tick(REVEAL_MS_PER_CHAR * 2 + REVEAL_MS_PER_CHAR / 4)
     expect(r.revealed).toBe(3)
-    r.tick(REVEAL_MS_PER_CHAR * 2 + 8 + 100000)
+    r.tick(REVEAL_MS_PER_CHAR * 2 + REVEAL_MS_PER_CHAR / 4 + 100000)
     expect(r.done).toBe(true)
     expect(doneCount).toBe(1)
     /* The finished line: further taps and ticks change nothing —
