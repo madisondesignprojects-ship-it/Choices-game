@@ -216,7 +216,7 @@ type NarrationBoxProps = { text: string; scene: string; combat: boolean; situati
  * A tap anywhere in the box calls accelerate() — 4× from wherever
  * the reveal stands — and a tap after the line has finished is a
  * no-op by construction: nothing restarts, nothing replays. */
-function NarrationBox({ text, accelerateRef }: NarrationBoxProps) {
+function NarrationBox({ text, situation, accelerateRef }: NarrationBoxProps) {
   const [shown, setShown] = useState('')
   const [speaking, setSpeaking] = useState(false)
   const revealRef = useRef<TextReveal | null>(null)
