@@ -52,9 +52,70 @@ const STYLES: Record<string, VoiceStyle> = {
 let enabled = true
 const liveLines = new Set<VoiceLine>()
 
+let activeNarration: SpeechSynthesisUtterance | null = null
+let narrationRequest = 0
+
+/** Pick a stable English voice, preferring a lower, natural-sounding
+ * voice where the device exposes one. Never rely on a network voice. */
+function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
+  if (!english.length) return undefined
+  const preferred = /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\\b/i
+  return english.find(voice => preferred.test(voice.name))
+    ?? english.find(voice => /natural|enhanced/i.test(voice.name))
+    ?? english.find(voice => voice.localService)
+    ?? english[0]
+}
+
+/** Browser-native spoken narration. The conservative volume and pitch
+ * avoid the harsh, strained delivery some system voices produce. */
+export function speakNarrator(text: string): boolean {
+  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
+  const synthesis = window.speechSynthesis
+  const request = ++narrationRequest
+  synthesis.cancel()
+  activeNarration = null
+  const begin = () => {
+    if (request !== narrationRequest || !enabled) return
+    const utterance = new SpeechSynthesisUtterance(text)
+    const voice = chooseNarratorVoice(synthesis.getVoices())
+    if (voice) utterance.voice = voice
+    utterance.pitch = 0.82
+    utterance.rate = 0.92
+    utterance.volume = 0.48
+    activeNarration = utterance
+    const clear = () => { if (activeNarration === utterance) activeNarration = null }
+    utterance.onend = clear
+    utterance.onerror = clear
+    synthesis.speak(utterance)
+  }
+  if (synthesis.getVoices().length) begin()
+  else {
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      synthesis.removeEventListener?.('voiceschanged', finish)
+      begin()
+    }
+    synthesis.addEventListener?.('voiceschanged', finish, { once: true })
+    window.setTimeout(finish, 500)
+  }
+  return true
+}
+
+export function stopNarrator(): void {
+  narrationRequest++
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  activeNarration = null
+}
+
 export function setVoiceEnabled(value: boolean): void {
   enabled = value
-  if (!value) for (const line of [...liveLines]) line.stop()
+  if (!value) {
+    stopNarrator()
+    for (const line of [...liveLines]) line.stop()
+  }
 }
 
 /** The sound of one syllable: a vowel-formant blip, fired at the
@@ -87,7 +148,7 @@ function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: stri
   gain.gain.setValueAtTime(0.0001, start)
   /* Peak chosen so the bus (0.9) and the master gain reproduce the
    * loudness the old direct-to-destination path had. */
-  gain.gain.linearRampToValueAtTime(0.013 + style.color * 0.009, start + 0.012)
+  gain.gain.linearRampToValueAtTime(0.0045 + style.color * 0.0025, start + 0.012)
   gain.gain.exponentialRampToValueAtTime(0.0001, end)
   osc.connect(filter)
   overtone.connect(filter)
