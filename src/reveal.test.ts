@@ -134,10 +134,20 @@ describe('who is speaking — attribution, not text-sniffing', () => {
     expect(split.narration).not.toContain('**Mara Venn**')
   })
 
-  it('keeps unquoted description entirely in the narrator channel', () => {
-    const split = splitNarrationAndDialogue('The door opens. Rain spills across the stone.')
-    expect(split.dialogue).toEqual([])
-    expect(split.narration).toBe('The door opens. Rain spills across the stone.')
+  it('keeps unquoted description and unattributed inscriptions in the narrator channel', () => {
+    const prose = splitNarrationAndDialogue('The door opens. Rain spills across the stone.')
+    expect(prose.dialogue).toEqual([])
+    expect(prose.narration).toBe('The door opens. Rain spills across the stone.')
+    const inscription = splitNarrationAndDialogue('The tablet reads: “We did not build the lights.”')
+    expect(inscription.dialogue).toEqual([])
+    expect(inscription.narration).toContain('We did not build the lights.')
+  })
+
+  it('recognizes a person speaking after a physical action, even without a bold label', () => {
+    const split = splitNarrationAndDialogue('Derren plants his boots in the gravel. “You do not want trouble here.”')
+    expect(split.dialogue.map(part => part.text)).toEqual(['You do not want trouble here.'])
+    expect(split.dialogue[0].style).toBe('derren')
+    expect(split.narration).toContain('Derren plants his boots in the gravel.')
   })
 
   it('the opening beat is Bramble; narration that merely MENTIONS Mara is the narrator', () => {
