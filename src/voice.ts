@@ -50,69 +50,14 @@ const STYLES: Record<string, VoiceStyle> = {
 }
 
 let enabled = true
-let narratorVolume = 0.88
 const liveLines = new Set<VoiceLine>()
-let activeNarration: SpeechSynthesisUtterance | null = null
-let narrationRequest = 0
 
-/**
- * Prefer a low, natural English voice, but never depend on a paid service
- * or a network request. Voice inventories can arrive asynchronously on
- * Safari, so wait briefly for voiceschanged before choosing the fallback.
- */
-function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
-  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
-  if (!english.length) return undefined
-  const masculineNames = /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\b/i
-  const namedMale = english.find(voice => masculineNames.test(voice.name) || /male/i.test(voice.name))
-  if (namedMale) return namedMale
-  const enhanced = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
-  if (enhanced) return enhanced
-  return english.find(voice => voice.localService) ?? english[0]
+export function setVoiceEnabled(value: boolean): void {
+  enabled = value
 }
 
-export function setNarratorVolume(value: number): void {
-  narratorVolume = Math.max(0, Math.min(1, value))
-  if (activeNarration) activeNarration.volume = narratorVolume
-}
-
-export function speakNarrator(text: string): boolean {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
-  const synthesis = window.speechSynthesis
-  const request = ++narrationRequest
-  synthesis.cancel()
-  activeNarration = null
-
-  const begin = () => {
-    if (request !== narrationRequest || !enabled) return
-    const utterance = new SpeechSynthesisUtterance(text)
-    const selected = chooseNarratorVoice(synthesis.getVoices())
-    if (selected) utterance.voice = selected
-    /* Keep the delivery measured and low without pushing pitch so far
-       down that the built-in voice becomes muddy or robotic. */
-    utterance.pitch = 0.68
-    utterance.rate = 0.88
-    utterance.volume = narratorVolume
-    activeNarration = utterance
-    utterance.onend = () => { if (activeNarration === utterance) activeNarration = null }
-    utterance.onerror = () => { if (activeNarration === utterance) activeNarration = null }
-    synthesis.speak(utterance)
-  }
-
-  const voices = synthesis.getVoices()
-  if (voices.length) begin()
-  else {
-    let settled = false
-    const finish = () => {
-      if (settled) return
-      settled = true
-      synthesis.removeEventListener?.('voiceschanged', finish)
-      begin()
-    }
-    synthesis.addEventListener?.('voiceschanged', finish, { once: true })
-    window.setTimeout(finish, 450)
-  }
-  return true
+export function isVoiceEnabled(): boolean {
+  return enabled
 }
 
 export function stopNarrator(): void {
