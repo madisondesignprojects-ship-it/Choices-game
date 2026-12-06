@@ -54,6 +54,22 @@ const liveLines = new Set<VoiceLine>()
 
 let activeNarration: SpeechSynthesisUtterance | null = null
 let narrationRequest = 0
+let cachedNarratorVoice: SpeechSynthesisVoice | null | undefined
+
+/** Resolve the system voice once, then reuse that exact voice for every
+ * line. Sorting makes the fallback deterministic when voice order varies. */
+function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  if (cachedNarratorVoice !== undefined) return cachedNarratorVoice ?? undefined
+  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
+  if (!english.length) return undefined
+  const stable = [...english].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
+  const preferred = /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\b/i
+  cachedNarratorVoice = stable.find(voice => preferred.test(voice.name))
+    ?? stable.find(voice => voice.localService && /natural|enhanced/i.test(voice.name))
+    ?? stable.find(voice => voice.localService)
+    ?? stable[0]
+  return cachedNarratorVoice
+}
 
 /** Pick a stable English voice, preferring a lower, natural-sounding
  * voice where the device exposes one. Never rely on a network voice. */
@@ -80,9 +96,9 @@ export function speakNarrator(text: string): boolean {
     const utterance = new SpeechSynthesisUtterance(text)
     const voice = chooseNarratorVoice(synthesis.getVoices())
     if (voice) utterance.voice = voice
-    utterance.pitch = 0.82
-    utterance.rate = 0.92
-    utterance.volume = 0.48
+    utterance.pitch = 0.9
+    utterance.rate = 0.9
+    utterance.volume = 0.42
     activeNarration = utterance
     const clear = () => { if (activeNarration === utterance) activeNarration = null }
     utterance.onend = clear
@@ -148,7 +164,7 @@ function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: stri
   gain.gain.setValueAtTime(0.0001, start)
   /* Peak chosen so the bus (0.9) and the master gain reproduce the
    * loudness the old direct-to-destination path had. */
-  gain.gain.linearRampToValueAtTime(0.0045 + style.color * 0.0025, start + 0.012)
+  gain.gain.linearRampToValueAtTime(0.0035 + style.color * 0.0018, start + 0.012)
   gain.gain.exponentialRampToValueAtTime(0.0001, end)
   osc.connect(filter)
   overtone.connect(filter)
