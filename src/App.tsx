@@ -3,7 +3,7 @@ import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolve
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { setNarratorVolume, setVoiceEnabled, speakNarrator, startVoiceLine, stopNarrator } from './voice'
+import { setVoiceEnabled, startVoiceLine } from './voice'
 import { TextReveal, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
@@ -177,21 +177,19 @@ type SettingsProps = {
   sfxEnabled: boolean; setSfxEnabledState: (value: boolean) => void
   ambientEnabled: boolean; setAmbientEnabledState: (value: boolean) => void
   voiceEnabled: boolean; setVoiceEnabledState: (value: boolean) => void
-  narratorVolume: number; setNarratorVolumeState: (value: number) => void
   onBack?: () => void
 }
 
 function SettingsPanel(props: SettingsProps) {
-  const { audioEnabled, setAudioEnabledState, audioVolume, setAudioVolumeState, musicEnabled, setMusicEnabledState, sfxEnabled, setSfxEnabledState, ambientEnabled, setAmbientEnabledState, voiceEnabled, setVoiceEnabledState, narratorVolume, setNarratorVolumeState, onBack } = props
+  const { audioEnabled, setAudioEnabledState, audioVolume, setAudioVolumeState, musicEnabled, setMusicEnabledState, sfxEnabled, setSfxEnabledState, ambientEnabled, setAmbientEnabledState, voiceEnabled, setVoiceEnabledState, onBack } = props
   return <div className="settings-content">
     <p className="quiet">AUDIO</p>
     <label className="setting-row"><span><b>MASTER SOUND</b><small>Mute or enable all game audio</small></span><input type="checkbox" checked={audioEnabled} onChange={e => { setAudioEnabledState(e.target.checked); if (e.target.checked) playSfx('confirm') }} /></label>
     <label className="setting-row"><span><b>MUSIC</b><small>Exploration, location, and combat themes</small></span><input type="checkbox" checked={musicEnabled} onChange={e => setMusicEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
-    <label className="setting-row"><span><b>VOICE NARRATION</b><small>Natural spoken male narrator using your device’s built-in voice</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
+    <label className="setting-row"><span><b>VOICE SOUNDS</b><small>Retro character vocalizations and dialogue sounds</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
     <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
-    <label className="setting-volume"><span><b>NARRATOR VOLUME</b><strong>{Math.round(narratorVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={narratorVolume} onChange={e => setNarratorVolumeState(Number(e.target.value))} /></label>
     <p className="quiet settings-note">Settings are saved automatically on this device.</p>
     {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
   </div>
@@ -225,8 +223,7 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
 
   useEffect(() => {
     const style = voiceStyleForLine(text, scene, combat)
-    const usesSpeech = style === 'narrator' && speakNarrator(text)
-    const line = usesSpeech ? null : startVoiceLine(text, style)
+    const line = startVoiceLine(text, style)
     const reveal = new TextReveal(text, {
       onChar: index => line?.feed(index),
     })
@@ -248,7 +245,6 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
     return () => {
       cancelAnimationFrame(raf)
       line?.stop()
-      if (usesSpeech) stopNarrator()
       revealRef.current = null
     }
   }, [text, scene, combat])
@@ -321,7 +317,6 @@ export default function App() {
   const [sfxEnabled, setSfxEnabledState] = useState(() => { try { return localStorage.getItem('wayward-sfx-enabled') !== 'false' } catch { return true } })
   const [ambientEnabled, setAmbientEnabledState] = useState(() => { try { return localStorage.getItem('wayward-ambient-enabled') !== 'false' } catch { return true } })
   const [voiceEnabled, setVoiceEnabledState] = useState(() => { try { return localStorage.getItem('wayward-voice-enabled') !== 'false' } catch { return true } })
-  const [narratorVolume, setNarratorVolumeState] = useState(() => { try { const saved = Number(localStorage.getItem('wayward-narrator-volume')); return Number.isFinite(saved) && localStorage.getItem('wayward-narrator-volume') !== null ? Math.max(0, Math.min(1, saved)) : 0.88 } catch { return 0.88 } })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [log, setLog] = useState<LogEntry[]>([])
   const [openBox, setOpenBox] = useState<string | null>(null)
@@ -367,7 +362,7 @@ export default function App() {
   }, [])
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
-  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); setNarratorVolume(narratorVolume * audioVolume); try { localStorage.setItem('wayward-narrator-volume', String(narratorVolume)); localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled, narratorVolume])
+  useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
 
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
@@ -1120,7 +1115,7 @@ export default function App() {
                   <button className="pause-option return-title" onClick={() => { save(); setOverlay(null); setScreen('title') }}><span>RETURN TO TITLE</span><small>Save and leave your current session</small></button>
                 </div>
               ) : overlay === 'settings' ? (
-                <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} voiceEnabled={voiceEnabled} setVoiceEnabledState={setVoiceEnabledState} narratorVolume={narratorVolume} setNarratorVolumeState={setNarratorVolumeState} onBack={() => setOverlay('menu')} />
+                <SettingsPanel audioEnabled={audioEnabled} setAudioEnabledState={setAudioEnabledState} audioVolume={audioVolume} setAudioVolumeState={setAudioVolumeState} musicEnabled={musicEnabled} setMusicEnabledState={setMusicEnabledState} sfxEnabled={sfxEnabled} setSfxEnabledState={setSfxEnabledState} ambientEnabled={ambientEnabled} setAmbientEnabledState={setAmbientEnabledState} voiceEnabled={voiceEnabled} setVoiceEnabledState={setVoiceEnabledState} onBack={() => setOverlay('menu')} />
               ) : overlay === 'journal' ? (
                 <div className="overlay-body">
                   {(['lead', 'commitment', 'rumor', 'discovery'] as const).map(category => {
