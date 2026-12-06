@@ -71,18 +71,6 @@ function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoi
   return cachedNarratorVoice
 }
 
-/** Pick a stable English voice, preferring a lower, natural-sounding
- * voice where the device exposes one. Never rely on a network voice. */
-function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
-  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
-  if (!english.length) return undefined
-  const preferred = /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\\b/i
-  return english.find(voice => preferred.test(voice.name))
-    ?? english.find(voice => /natural|enhanced/i.test(voice.name))
-    ?? english.find(voice => voice.localService)
-    ?? english[0]
-}
-
 /** Browser-native spoken narration. The conservative volume and pitch
  * avoid the harsh, strained delivery some system voices produce. */
 export function speakNarrator(text: string): boolean {
