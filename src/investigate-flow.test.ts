@@ -113,7 +113,7 @@ describe('bare investigate: list, then pick', () => {
     expect(list.message).toContain('the trees')
     expect(list.message).toContain('the grass')
     expect(list.message).toMatch(/the grass, and the shack\. Which one do they pick\?/)
-    expect(list.state.pendingInvestigate).toHaveLength(6)
+    expect(list.state.pendingInvestigate).toHaveLength(7)
   })
 
   it('investigates the thing the player names in full', () => {
@@ -178,7 +178,14 @@ describe('investigate once', () => {
       expect(result.accepted).toBe(true)
       state = result.state
     }
-    expect(state.investigated).toHaveLength(6)
+    /* the milestone stands east, out of this spot's reach: walk to
+     * it (position placement, this suite's style) and examine it too */
+    state.player.x = 6.5
+    state.player.z = -2
+    const milestone = resolveScenario('examine the milestone', state)
+    expect(milestone.accepted).toBe(true)
+    state = milestone.state
+    expect(state.investigated).toHaveLength(7)
     const list = resolveScenario('investigate', state)
     expect(list.accepted).toBe(true)
     expect(list.message).toMatch(/already investigated everything here/)

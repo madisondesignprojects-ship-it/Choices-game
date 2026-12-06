@@ -223,7 +223,7 @@ describe('deck derivation coverage', () => {
   it('the investigate button exists only while something is unexamined', () => {
     expect(commands(spawn())).toContain('investigate')
     const all = spawn()
-    all.investigated = ['drag-marks', 'lantern-glow', 'old-road', 'trees', 'grass', 'shack']
+    all.investigated = ['drag-marks', 'lantern-glow', 'old-road', 'milestone', 'trees', 'grass', 'shack']
     expect(commands(all)).not.toContain('investigate')
   })
 

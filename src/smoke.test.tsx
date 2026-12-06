@@ -1325,17 +1325,20 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
-    /* no threads yet: the button carries no count */
+    /* the character's own thread is already open: the default
+       motivation (Find my own path) writes its lead at creation —
+       the button counts it from the first minute */
     const leadsBtn = () => host.querySelector<HTMLElement>('.rail-leads')!
-    expect(leadsBtn().textContent).not.toMatch(/·\s*\d/)
+    expect(leadsBtn().textContent).toContain('LEADS · 1')
     /* Mara knows where her brother went. Walk to her and ask. */
     await clickDeck(host, 'Approach')
     await clickDeck(host, 'Mara Venn')
     await clickDeck(host, 'Ask About Her Brother')
-    /* the earned thread is counted on the button, live */
-    expect(leadsBtn().textContent).toContain('LEADS · 1')
+    /* the earned thread joins the count on the button, live */
+    expect(leadsBtn().textContent).toContain('LEADS · 2')
     await act(async () => { leadsBtn().click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(host.textContent).toContain('NO PATH AT ALL')
     expect(host.textContent).toContain('TOMAS VENN')
     await unmount(root, host)
   }, 30000)

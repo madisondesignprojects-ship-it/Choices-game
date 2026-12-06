@@ -1648,6 +1648,17 @@ export function collectActors(w: GameState): Actor[] {
      renders exactly like the quarry dog (same kind, so the prowl and
      the corpse come free in every view). */
   creatureActor('road-dog', 'dog', 'road', ROAD_DOG_POS, 'Stray dog')
+  /* SHADOWING: once the stray has begun following the player (the
+   * engine's road_dog_shadowing flag — earned by feeding it, or by
+   * fights neither side finished), it is also present at the edges
+   * of the clearing and the quarry rim, at its chosen distance. It
+   * is drawn, never cornered: no fight starts from these posts, and
+   * a dead dog casts no shadow (the corpse stays where it fell). */
+  const strayState = (w.creatures ?? []).find(cr => cr.id === 'road-dog')
+  if (strayState?.alive && (w.flags ?? []).includes('road_dog_shadowing')) {
+    creatureActor('road-dog', 'dog', 'clearing', [7.6, -6.4], 'Stray dog')
+    creatureActor('road-dog', 'dog', 'quarry', [6.8, -1.2], 'Stray dog')
+  }
   if (w.combat) for (const o of w.combat.opponents) {
     if (!actors.some(a => a.id === o.id)) actors.push({
       id: o.id, kind: o.kind === 'beast' ? (o.id === 'track-boar' ? 'boar' : 'dog') : o.id === 'derren-holt' ? 'derren' : o.id === 'mara-venn' ? 'mara' : 'derren',

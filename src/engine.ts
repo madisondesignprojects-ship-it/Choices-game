@@ -130,6 +130,10 @@ export type GameState = {
    * just listed, waiting for the player to pick one. The next input
    * is matched against that list; anything else clears it. */
   pendingInvestigate?: string[] | null;
+  /** Bookkeeping for the world-talks-back systems: day numbers,
+   * encounter counts, per-scene beat watermarks. Numbers only, so
+   * an old save simply starts with an empty ledger. */
+  eventState?: Record<string, number>;
   /** Ids of things the player has already investigated. Investigated
    * things answer with a recall instead of the original text and
    * drop out of the bare-"investigate" list. Saved with the world. */
@@ -142,6 +146,15 @@ const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
  ...(s.scene==="quarry"&&(s.creatures??[]).some(creature=>creature.id==="quarry-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"quarry-dog",name:"the feral dog",aliases:["dog","feral dog","hound","mutt","beast","animal"],x:3.4,z:-5.2}]:[]),
  ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="track-boar"&&creature.alive&&creature.fledDay!==s.day)?[{id:"track-boar",name:"the territorial boar",aliases:["boar","territorial boar","tusker","pig","sow","beast","animal"],x:5.5,z:-6}]:[]),
  ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="road-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"road-dog",name:"the stray dog",aliases:["dog","stray dog","feral dog","hound","mutt","beast","animal"],x:2.2,z:-3.4}]:[]),
+ /* The milestone east of the clearing: a real, approachable thing
+  * in both surface scenes that share this stretch of road. */
+ ...((s.scene==="clearing"||s.scene==="road")?[{id:"milestone",name:"the milestone",aliases:["milestone","marker stone","mile stone"],x:6.5,z:-2}]:[]),
+ /* A shadowing stray is PRESENT at the edges of the clearing and
+  * the quarry rim — close enough to see, never close enough to
+  * corner. It is deliberately NOT an intent entity: it keeps its
+  * distance (the approach handler answers for it), and a fight with
+  * it can only start on its own ground, the track. */
+
  {id:"shack",name:"the shack",aliases:["shack","door","house"],x:-4.1,z:-1.8},
  {id:"quarry",name:"the old quarry",aliases:["quarry","stone pit"],x:0,z:-9},
  {id:"winch",name:"the winch",aliases:["winch","gear","mechanism"],x:-2.8,z:-2.5},
@@ -162,6 +175,10 @@ const add=(s:GameState,f:string)=>{if(!s.flags.includes(f))s.flags.push(f)};
  * derive from the saved standing and can never desync. */
 const changeFactionStanding=(s:GameState,id:string,amount:number,reason?:string):string|null=>{const faction=s.factions.find(f=>f.id===id);if(!faction)return null;const previous=faction.standing;faction.standing=Math.max(-5,Math.min(5,faction.standing+amount));if(faction.standing===previous)return null;recordWorldEvent(s,`Your standing with ${faction.name} is now ${faction.standing>0?"+":""}${faction.standing}.`);const signed=faction.standing>0?`+${faction.standing}`:`${faction.standing}`;return `Your standing with ${faction.name} ${faction.standing>previous?"improves":"worsens"} to ${signed}${reason?` — ${reason}`:""}.`};
 const standingOf=(s:GameState,id:string):number=>s.factions.find(f=>f.id===id)?.standing??0;
+/** How much of the ancient writing the player can currently read:
+ * one stage per distinct orange fragment carried. Knowledge as
+ * progression — the stone does not change; what you hold does. */
+const inscriptionStage=(s:GameState):number=>(s.player.inventory.includes("orange glass fragment")?1:0)+(s.player.inventory.includes("veined orange fragment")?1:0);
 const standingTier=(standing:number):"hostile"|"wary"|"neutral"|"friendly"|"trusted"=>standing<=-2?"hostile":standing<0?"wary":standing===0?"neutral":standing>=2?"trusted":"friendly";
 const withStandingNote=(message:string,note:string|null):string=>note?`${message} ${note}`:message;
 const recordWorldEvent=(s:GameState,description:string)=>{s.events.unshift({id:`${s.minutesElapsed}-${s.events.length}-${description.slice(0,12)}`,day:s.day,time:s.time,description});s.events=s.events.slice(0,12)};
@@ -229,6 +246,9 @@ const correctCommonTypos = (text: string): string => text.replace(/[a-z]+/g, tok
  * story branch happens to match a noun it contains (the "xyzzy the
  * bush" bug, where a nonsense verb produced an NPC's deflection). */
 const GIBBERISH_EXTRA = new Set([
+  /* the world-talks-back round's own vocabulary: feeding, showing,
+   * the boar's wallow, the keepers' rations are real things now */
+  'feed', 'show', 'wallow', 'ration', 'rations', 'portrait',
   'descend', 'lower', 'passage', 'below', 'eat', 'drink', 'sit', 'throw', 'toss', 'hurl', 'fling',
   'sing', 'cook', 'wake', 'lead', 'wave', 'hide', 'dig', 'knock', 'whistle', 'pray', 'dance', 'laugh',
   'whisper', 'smell', 'sniff', 'taste', 'jump', 'leap', 'crawl', 'peek', 'peer', 'build', 'swim',
@@ -266,7 +286,13 @@ export function createWorld(name:string,background:string,motivation="Find my ow
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- return {player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,pendingAction:null,pendingInvestigate:null,investigated:[],creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
+ const world:GameState={player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,pendingAction:null,pendingInvestigate:null,eventState:{},investigated:[],creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
+ /* The motivation with no keepsake and no direction gets its lead
+  * at birth: the joke is structural. Every other motivation's lead
+  * opens when the player first handles its trace (see the keepsake
+  * examine branch in the resolver). */
+ if(motivation==="Find my own path")world.journal.push({id:"lead-motivation-path",category:"lead",title:"NO PATH AT ALL",text:"You came here with no reason worth the name. No one is waiting, nothing is owed, nothing is lost. The road is deciding what to do with you.",day:1,time:"18:00",status:"open"});
+ return world;
 }
 /** Examinable scenery and the scenes it actually exists in. Examining
  * something that belongs to another scene gets a truthful "not here"
@@ -300,6 +326,7 @@ export const INVESTIGABLES: Investigable[] = [
   { id: 'drag-marks', name: 'the drag marks', scenes: ['clearing', 'road'], pattern: /drag marks?/, recall: 'Two deep, parallel grooves running toward the tree line, their cut edges still crumbling — something heavy was dragged that way, and recently.' },
   { id: 'lantern-glow', name: 'the lantern glow', scenes: ['clearing', 'road'], pattern: /lantern/, recall: 'A lantern burning far down the descending branch of the track, bobbing gently where the road forks — held or hung there by someone.' },
   { id: 'old-road', name: 'the old road', scenes: ['clearing', 'road'], pattern: /\broad\b|track|path/, recall: 'Wagon ruts, footprints, and the drag marks — and ahead, the track dividing: one branch down toward the lantern glow, one up into the dark pines.' },
+  { id: 'milestone', name: 'the milestone', scenes: ['clearing', 'road'], pattern: /milestone/, recall: 'A weathered milestone east of the clearing — initials cut fresh beneath the old carving, and the ground at its base dug through, one way or another.' },
   { id: 'trees', name: 'the trees', scenes: ['clearing', 'road', 'quarry'], pattern: /trees?|pines?|tree line|forest/, recall: 'Close, dark pines with cart-scraped trunks — and the birds gone quiet in that direction.' },
   { id: 'grass', name: 'the grass', scenes: ['clearing', 'road'], pattern: /\bgrass\b/, recall: 'Long grass pressed flat in one smooth sweep near the drag marks, as if something heavy slid over it — everywhere else it springs back.' },
   { id: 'shack', name: 'the shack', scenes: ['clearing', 'road'], pattern: /shack|house/, recall: 'Bare floorboards, leaf litter, mouse sign, and a cold hearth full of old ash — whoever sheltered there left nothing behind.' },
@@ -588,6 +615,18 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   * the travel catch-all that used to misroute "head into the shack"
   * and underground "leave" to the road. */
  const entryExit=resolveEntryExit(s,t);if(entryExit)return entryExit;
+ /* THE WORLD ASKS — the two authored answers. These resolve the
+  * pending questions the interruption system (below) puts to the
+  * player; they are gated on the event flags, so the same words
+  * spoken at any other time mean nothing special. */
+ if(s.flags.includes("mara_request_pending")&&/take up|accept|agree/.test(t)&&/mara|request/.test(t)){
+  s.flags=s.flags.filter(flag=>flag!=="mara_request_pending");add(s,"mara_request_accepted");addJournal(s,{id:"commitment-mara-request",category:"commitment",title:"MARA'S REQUEST",text:"Mara asked you to check the milestone east of the clearing for Tomas's mark — he used to cut his initials where the road turned. She would know his hand anywhere.",status:"open"});addJournal(s,{id:"lead-milestone",category:"lead",title:"THE MILESTONE",text:"Check the milestone east of the clearing for Tomas's initials. Mara says he marked the road where it turned, like a boy marking a tree.",status:"open"});recordWorldEvent(s,"You took up Mara's request: check the milestone for Tomas's mark.")
+  return {accepted:true,message:"“Thank you,” Mara says, and means it in a way that costs her. “East of the clearing, where the road straightens — there's a milestone. Tomas used to cut his initials in things when he thought no one was watching. Trees. Fences. Once, memorably, a magistrate's door.” Her mouth does something complicated. “If his mark's on that stone, he passed this way on purpose. If it isn't — ” She looks at the lantern instead of finishing. “Just look. Please.”",prompt:"The milestone stands east of the clearing. Mara is counting on you.",state:s}
+ }
+ if(s.flags.includes("derren_confrontation_pending")&&/show/.test(t)&&/tablet|derren/.test(t)){
+  s.flags=s.flags.filter(flag=>flag!=="derren_confrontation_pending");add(s,"derren_confronted");add(s,"derren_confronted_truth");const note=changeFactionStanding(s,"quarry-keepers",1,"you answered Derren honestly about what you took from below");addJournal(s,{id:"discovery-derren-truth",category:"discovery",title:"THE KEEPER, TOLD TRUE",text:"Derren Holt climbed out of his quarry to ask what you took from below — and you showed him the tablet. He read it the way a man reads weather: for what it will do to him.",status:"open"});recordWorldEvent(s,"You showed Derren the ancient tablet, and answered him honestly.")
+  return {accepted:true,message:withStandingNote("You unwrap the tablet and hold it out. Derren doesn't touch it — he reads it the way a man reads weather, for what it will do to him. “Counting,” he says at last. “It's a census. Of everything that walks.” He looks up, and some of the fight goes out of his shoulders. “You could have lied. Most do — it's the local crop.” He steps back. “Keep it. Bury it, burn it, I don't care — no. I do care. Just… don't let it finish counting you.”",note),prompt:"Derren has his answer. The tablet is yours to carry — and to wonder about.",state:s}
+ }
  if(intent.action==="unknown"){
   const vocab=gibberishVocab(s)
   const unknownToken=t.split(/[^a-z0-9]+/).filter(token=>token.length>=3).find(token=>!vocab.has(token))
@@ -603,6 +642,15 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/regenerat|regrow|restore.*arm|limb.*spell/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You don't know a regeneration spell. Your current training gives you no way to regrow a lost limb.");return reject(s,"Minor magic can close small wounds, not regrow a limb. You would need rare, advanced healing magic.");}
  if(/cast|spell|magic|enchant/.test(t)){if(!s.player.skills.includes("minor magic"))return reject(s,"You have no magical training or known spells.");if(/heal|mend|close.*wound/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+2);s.time="LATE DUSK";add(s,"used_minor_healing");return {accepted:true,message:"You press a trembling hand to the scrape and whisper the small mending phrase from your lessons. A faint warmth closes the shallow wound. The magic leaves you tired, but steadier.",prompt:"The clearing is quiet again. The bush watches you carefully. What do you do next?",state:s};}return reject(s,"You know only basic mending magic. No other spell is established in your spellbook.");}
  if(/shield|block|parry|deflect/.test(t)){if(!s.player.inventory.includes("wooden shield"))return reject(s,"You don't have a shield. You can still dodge, retreat, or use something you are carrying.");s.time="LATE DUSK";return {accepted:true,message:"You bring the wooden shield up. Its worn rim catches the light as you settle your footing. There is no attacker here yet, but the stance is solid and ready.",prompt:"The bush tilts toward the tree line. Something rustles beyond the broken fence. How do you respond?",state:s};}
+ if((/feed/.test(t)||(/give|offer|hand/.test(t)&&/ration|food/.test(t)))&&/dog|stray|hound|mutt/.test(t)&&!(s.scene==="quarry"&&!s.flags.includes("road_dog_shadowing"))){
+  const stray=creatureOf(s,"road-dog")
+  if(!stray?.alive)return reject(s,"The stray dog is dead. There is nothing left to feed but the crows, and they have not asked.")
+  if(!s.player.inventory.includes("dried rations"))return reject(s,"You have nothing a dog would call food. The keepers' cache beneath the milestone east of the clearing is said to hold dried rations — if a bush's memory can be trusted.")
+  const strayHere=s.scene==="road"?stray.fledDay!==s.day:(s.flags.includes("road_dog_shadowing")&&(s.scene==="clearing"||s.scene==="quarry")&&stray.fledDay!==s.day)
+  if(!strayHere)return reject(s,"There is no stray dog here to feed. It keeps to the eastbound track — and lately, to the edges of wherever you are.")
+  s.player.inventory=s.player.inventory.filter(item=>item!=="dried rations");add(s,"fed_road_dog");recordWorldEvent(s,"You fed the stray dog from the keepers' rations.")
+  return {accepted:true,message:"You tear the ration packet and toss half of it onto the ground midway between you — the ancient treaty distance. The stray dog creeps in on its belly, snatches it, and retreats exactly as far as it came before eating, watching you the whole time. Trust, purchased at the going rate: one meal, no sudden movements.",prompt:"The stray will remember who fed it. Dogs keep better ledgers than people.",state:s}
+ }
  if(/attack|stab|slash|strike|fight|swing|hit|punch|kick|lunge/.test(t)){
   if(s.scene==="quarry"&&/dog|hound|beast|mutt/.test(t)&&creatureOf(s,"quarry-dog")&&!creatureOf(s,"quarry-dog")!.alive)return reject(s,creatureMeta("quarry-dog")!.deadText);
   if(s.scene==="road"&&/boar|tusker/.test(t)&&creatureOf(s,"track-boar")&&!creatureOf(s,"track-boar")!.alive)return reject(s,creatureMeta("track-boar")!.deadText);
@@ -644,16 +692,17 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/quarry|stone pit/.test(t)&&s.scene!=="quarry"){s.player.location="The Old Quarry";s.scene="quarry";s.player.x=0;s.player.z=3;add(s,"visited_quarry");recordWorldEvent(s,"You reached the old quarry beyond the pine ridge.");return {accepted:true,message:"You follow the faint trail through the pines until it opens onto the abandoned quarry. Strange lights drift between broken stone pillars. Something orange lies near the edge of the pit.",prompt:"What do you investigate first?",state:s};}
   const registeredTarget=getIntentWorldEntities(s).find(entity=>entity.id===intent.entityId)
   const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched|writing|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
+  if(!target&&s.flags.includes("road_dog_shadowing")&&/dog|stray/.test(t)&&(s.scene==="clearing"||s.scene==="quarry"))return {accepted:true,message:"You start toward the stray dog at the edge of the trees. It retreats exactly as far as you advance, unhurried, almost bored — it has measured you and set its distance, and it keeps the measurement like a religion.",prompt:"The stray keeps its distance. It is not leaving, though. That is new.",state:s}
   if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(registeredTarget&&registeredTarget.id==="quarry-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"quarry-dog","opponent","You are already within the feral dog's reach — it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar"&&distance<=BOAR_TERRITORY_RANGE)return startCombat(s,"track-boar","opponent","You are already inside the territorial boar's ground — it wheels on you, snorting.")
-  if(registeredTarget&&registeredTarget.id==="road-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"road-dog","opponent","You are already within the stray dog's reach — it lunges, all teeth and scrabbling claws.")
+  if(registeredTarget&&registeredTarget.id==="road-dog"&&distance<=DOG_LUNGE_RANGE&&!s.flags.includes("fed_road_dog"))return startCombat(s,"road-dog","opponent","You are already within the stray dog's reach — it lunges, all teeth and scrabbling claws.")
   if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
   movePlayerToward(s,target.x,target.z,0.55)
   if(registeredTarget&&registeredTarget.id==="quarry-dog")return startCombat(s,"quarry-dog","opponent","You close in on the feral dog — and it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar")return startCombat(s,"track-boar","opponent","You close in on the territorial boar — it wheels on you, snorting, and drops its head.")
-  if(registeredTarget&&registeredTarget.id==="road-dog")return startCombat(s,"road-dog","opponent","You close in on the stray dog — and it lunges, all teeth and scrabbling claws.")
+  if(registeredTarget&&registeredTarget.id==="road-dog"){if(s.flags.includes("fed_road_dog"))return {accepted:true,message:"You close in on the stray dog slowly, hands low and open. It watches every step — then, at the last moment, it only backs up two paces and sits. Sits. Like a dog that has decided you are a person who brings food, and that this is a category worth keeping alive.",prompt:"The stray dog, at peace. It will still remember teeth if you offer them.",state:s};return startCombat(s,"road-dog","opponent","You close in on the stray dog — and it lunges, all teeth and scrabbling claws.")}
   const arrival=`You make your way to ${target.name}, keeping your attention on the surroundings.`
   if(registeredTarget&&["mara-venn","derren-holt","old-bramble"].includes(registeredTarget.id)){
    const clause=input.split(/\s+and\s+/i).slice(1).find(part=>/talk|speak|ask|say|greet|hello|hail|question|tell|chat|call/.test(part.toLowerCase()))
@@ -687,13 +736,14 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
-  if(/inspect|examine|look|study|investigate/.test(t))return {accepted:true,message:"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
+  if(/inspect|examine|look|study|investigate/.test(t))return {accepted:true,message:s.flags.includes("derren_rejammed")&&!s.flags.includes("winch_repaired")?"Fresh tool marks score the winch housing, bright in the rust. This wasn't weather or time — someone who knows the mechanism wedged a fresh stone into the lower gear, recently, and meant it. Derren's work, by the care of it. It will still clear the way it cleared before; he knows that too. This wasn't sabotage. It was a message with a return address.":"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
   if(/repair|fix|crank|turn|pull|use|clear/.test(t)){
    if(!s.flags.includes("derren_tomas_clue")&&!s.flags.includes("derren_helped")&&!s.flags.includes("derren_winch_hint")&&!s.flags.includes("mara_lower_passage_lead"))return reject(s,"You don't know enough about the winch yet. Ask Derren what happened to the lower passage.")
    if(s.flags.includes("winch_repaired")){s.pendingAction={command:"descend",label:"descending into the lower passage"};return {accepted:true,message:"The winch is already turning. The heavy stone slab has shifted enough to leave a narrow opening.",prompt:"The lower passage is open. Do you descend?",state:s}}
+   const rejammed=s.flags.includes("derren_rejammed");if(rejammed)s.flags=s.flags.filter(flag=>flag!=="derren_rejammed")
    add(s,"winch_repaired");recordWorldEvent(s,`${s.player.name} cleared the jammed winch and shifted the stone slab.`)
    s.pendingAction={command:"descend",label:"descending into the lower passage"}
-   return {accepted:true,message:"You clear the jammed gear and brace the wheel with your shoulder. The winch groans, then turns. Somewhere beneath the quarry, stone scrapes against stone as a slab shifts aside. A cold draft rises from the opening.",prompt:"The lower passage is open. Do you descend into the dark?",state:s}
+   return {accepted:true,message:rejammed?"You work the fresh stone out of the gear — it comes easier than the old one did; it was placed to be found. You brace the wheel and turn, and beneath the quarry the slab shifts aside again. Message received, keeper. Message answered.":"You clear the jammed gear and brace the wheel with your shoulder. The winch groans, then turns. Somewhere beneath the quarry, stone scrapes against stone as a slab shifts aside. A cold draft rises from the opening.",prompt:"The lower passage is open. Do you descend into the dark?",state:s}
   }
   return reject(s,"Describe how you inspect, repair, or turn the winch.")
  }
@@ -711,6 +761,11 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,tooFarMessage(s,"Derren Holt",npc.x,npc.z,"talk to","He keeps watch near the quarry entrance."))
   if(/threaten|lie to|intimidate/.test(t)){if(standingOf(s,"quarry-keepers")<=-2&&s.flags.includes("derren_wronged"))return startCombat(s,"derren-holt","opponent","You threaten Derren again, here at his own post — and the keeper's patience finally breaks. He closes the gap between you and swings his tool.");npc.trust=Math.max(-3,npc.trust-2);const note=changeFactionStanding(s,"quarry-keepers",-2,"the Keepers mark those who threaten their own");add(s,"derren_wronged");npc.mood="hostile";npc.memories.push(`${s.player.name} threatened him on day ${s.day}.`);recordWorldEvent(s,`${s.player.name} threatened Derren at the quarry.`);return {accepted:true,message:withStandingNote("Derren plants his boots in the gravel. “You don't want trouble in this place. The stones make enough of it — and unlike me, they don't have to live with you afterward.”",note),prompt:"The keeper's hand rests on the haft of his tool. What do you do?",state:s};}
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);let note:string|null=null;if(s.flags.includes("derren_wronged")&&standingOf(s,"quarry-keepers")<0){s.flags=s.flags.filter(flag=>flag!=="derren_wronged");note=changeFactionStanding(s,"quarry-keepers",1,"you apologized to Derren for threatening him, and he accepted it")}return {accepted:true,message:withStandingNote("Derren lets out a slow breath. “Fine. Apology accepted. The grudge I'll keep, for emergencies. We stay practical from here on.”",note),prompt:"What do you need to know about the quarry?",state:s};}
+  if(/marker|debt/.test(t)&&s.player.inventory.includes("debt marker")){
+   if(/give|hand|pay/.test(t)&&s.flags.includes("derren_named_debt")&&!s.flags.includes("debt_paid")){s.player.inventory=s.player.inventory.filter(item=>item!=="debt marker");add(s,"debt_paid");npc.trust=Math.min(5,npc.trust+1);const note=changeFactionStanding(s,"quarry-keepers",1,"you settled an old company debt with the last of the company");setJournalStatus(s,"lead-motivation-debt","resolved");addJournal(s,{id:"discovery-debt-paid",category:"discovery",title:"THE DEBT, SETTLED",text:"Derren Holt accepted the factor's marker in settlement of the old debt. The Quarry Keepers are square with you — the first time the company has been square with anyone, according to its last employee.",status:"open"});recordWorldEvent(s,"You settled the old debt: Derren accepted the factor's marker.");return {accepted:true,message:withStandingNote("Derren turns the marker over once, twice — then pockets it with the care of a man burying something small. “Company's square with you,” he says. “First time the company's been square with anyone. There's no one left to tell, so I'll tell the stones. They've heard worse.”",note),prompt:"The old debt is settled. The quarry, as ever, is not.",state:s};}
+   if(!s.flags.includes("derren_named_debt")){add(s,"derren_named_debt");addJournal(s,{id:"lead-motivation-debt",category:"lead",title:"THE OLD DEBT",text:"The stamp on your debt marker is the Quarry Keepers' old company mark — Derren Holt recognized it on sight. The debt is owed to the company, and he is what's left of it.",status:"open"});recordWorldEvent(s,"Derren recognized the stamp on the debt marker: a Quarry Keepers company mark.");return {accepted:true,message:"Derren goes still at the sight of the brass marker — the way men go still at a voice from a shut room. “Where did you — ” He takes it, turns it to the light, and reads the stamp with his thumb. “Factor's marker. Company stamp, company number. That debt's owed to the quarry company, friend.” He hands it back like it weighs more than brass. “And I'm what's left of the company. I do the collecting now. It's mostly symbolic. Like the company.”",prompt:"Derren knows the marker. The debt has a face now — his.",state:s};}
+   return {accepted:true,message:"Derren nods at the marker in your hand. “Company paper, company debt. When you're ready to settle it, settle it. I'll be here. It's the one appointment in my life that's never been kept, so you'll forgive me for not holding my breath.”",prompt:"The marker, the debt, the keeper. What do you do?",state:s};
+  }
   if(standingOf(s,"quarry-keepers")<=-2)return reject(s,"Derren turns his back and will not speak with you. The Quarry Keepers have marked you as a threat since you threatened him at his own post. Apologize to Derren (try \"apologize to Derren\") to begin making it right.")
   if(/mara|traveler/.test(t)&&s.flags.includes("mara_helped")){changeNpcRelationship(s,"derren-holt","mara-venn",1,"Learned that Mara is searching for her missing brother Tomas.");return {accepted:true,message:"Derren's expression softens a fraction. “Mara's been on that road every day. Tomas shouldn't have gone below alone. If you see her, tell her the quarry keeper hasn't forgotten. Don't tell her I said it nicely — I have a reputation.”",prompt:"Derren has begun to see Mara's search differently. What do you ask him?",state:s};}
   if(/winch|mechanism|lower passage/.test(t)&&npc.trust<0)return reject(s,"Derren won't explain the winch after the way you treated him. Apologize or earn back his trust.")
@@ -719,7 +774,14 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/light|glow|pillar|strange/.test(t)){add(s,"derren_light_clue");hearRumor(s,RUMOR_CATALOG["quarry-lights-storm"]);npc.memories.push("Explained the quarry lights began after a storm.");return {accepted:true,message:"“They started after the storm three weeks back. First one light, then two. The pillars ring when they move. I keep people away because the ground shifts under them.”",prompt:"Derren watches the lights between the pillars. What do you ask or do?",state:s};}
   if(/help|offer|assist/.test(t)){npc.trust=Math.min(5,npc.trust+1);const firstHelp=!s.flags.includes("derren_helped");const note=firstHelp?changeFactionStanding(s,"quarry-keepers",1,"you offered to help Derren watch over the lower passage"):null;npc.mood="cooperative";add(s,"derren_helped");addJournal(s,{id:"commitment-derren-holt",category:"commitment",title:"DERREN HOLT",text:"You offered to help Derren investigate the lower passage.",status:"open"});recordWorldEvent(s,`${s.player.name} offered to help Derren investigate the lower passage.`);return {accepted:true,message:withStandingNote("Derren studies you, then points to a cracked winch beside the north wall. “If you're serious, that old mechanism might shift the fallen stone. I won't go down there — a man should know his limits, and mine is exactly at the top of those stairs — but I'll tell you what I know.”",note),prompt:"The winch is damaged. What do you inspect or try?",state:s};}
   if(!s.flags.includes("met_derren")){add(s,"met_derren");npc.trust+=1;npc.memories.push(`Met ${s.player.name} at the quarry on day ${s.day}.`);const tier=standingTier(standingOf(s,"quarry-keepers"));const intro=tier==="friendly"||tier==="trusted"?"A broad-shouldered keeper steps away from the lantern. “Derren Holt. I keep this quarry. Word travels the ridge — I hear you've been straight with folk. Still: don't touch the lights, don't go under the pillars, and we won't have a problem.”":tier==="hostile"||tier==="wary"?"A broad-shouldered keeper steps away from the lantern with his hand already on the haft of his tool. “Derren Holt. I keep this quarry — and I've heard about you. Don't touch the lights, don't go under the pillars, and don't test me.”":"A broad-shouldered keeper steps away from the lantern. “Derren Holt. I keep this quarry — 'keep' meaning I stand here telling people not to die, because their dying becomes my paperwork. Don't touch the lights, don't go under the pillars, and we won't have a problem.”";return {accepted:true,message:intro,prompt:"What do you ask Derren?",state:s};}
-  const derrenTier=standingTier(standingOf(s,"quarry-keepers"));const derrenClosing=derrenTier==="friendly"||derrenTier==="trusted"?"Derren gives a short nod as you approach. “Keeper's honest word: the lower passage is sealed, and the lights aren't natural. Ask what you need — I'll answer straight.”":derrenTier==="hostile"||derrenTier==="wary"?"Derren folds his arms and looks past you toward the pillars. “I told you what I know. The lower passage is sealed, and the lights aren't natural. That's all you're getting.”":"Derren folds his arms. “I told you what I know. The lower passage is sealed, and the lights aren't natural. If you're still standing here, you're either lost or hoping I'll soften. Neither is my department.”";return {accepted:true,message:derrenClosing,prompt:"Ask about Tomas, the lights, or offer to help with the winch.",state:s};
+  const derrenTier=standingTier(standingOf(s,"quarry-keepers"));let derrenClosing=derrenTier==="friendly"||derrenTier==="trusted"?"Derren gives a short nod as you approach. “Keeper's honest word: the lower passage is sealed, and the lights aren't natural. Ask what you need — I'll answer straight.”":derrenTier==="hostile"||derrenTier==="wary"?"Derren folds his arms and looks past you toward the pillars. “I told you what I know. The lower passage is sealed, and the lights aren't natural. That's all you're getting.”":"Derren folds his arms. “I told you what I know. The lower passage is sealed, and the lights aren't natural. If you're still standing here, you're either lost or hoping I'll soften. Neither is my department.”"
+  /* MEMORY: the keeper's greeting remembers what you actually did
+   * down his quarry. One callback per deed, spoken once. */
+  if(s.flags.includes("quarry_dog_dead")&&!s.flags.includes("callback_derren_dog")){add(s,"callback_derren_dog");derrenClosing="Derren's eyes go, once, to the empty ground where the dog used to range. “You killed it, then. It wasn't mine — it belonged to the quarry, same as me. It barked at who I told it to bark at.” A pause. “It was good at its job. There's less of that every year.”"}
+  else if(s.flags.includes("derren_confronted_refused")&&!s.flags.includes("callback_derren_refused")){add(s,"callback_derren_refused");derrenClosing="Derren looks at you the way a man looks at a locked door he's stopped expecting to open. “Still nothing to show me? Then we've said all there is. The quarry keeps its secrets. So, apparently, do you.”"}
+  else if(s.flags.includes("found_ancient_tablet")&&!s.flags.includes("derren_confronted")&&!s.flags.includes("callback_derren_tablet")){add(s,"callback_derren_tablet");derrenClosing="Derren's gaze drops to the shape under your pack's flap, and his face does something complicated and settles on tired. “You've got deep dust on you. And a weight that isn't rations. We'll talk about it, you and I. Above ground, where I can see your hands.”"}
+  else if(s.flags.includes("entered_lower_passage")&&!s.flags.includes("callback_derren_below")){add(s,"callback_derren_below");derrenClosing="Derren sniffs once, pointedly, as you near. “You went down. I can smell the deep on you — cold stone and old orange. I won't ask what you saw. A man's limits, remember. Mine are at the top of those stairs, and they're load-bearing.”"}
+  return {accepted:true,message:derrenClosing,prompt:"Ask about Tomas, the lights, or offer to help with the winch.",state:s};
  }
  if(/light|glow|glimmer|pillar/.test(t)&&s.scene==="quarry"){
   const distance=Math.hypot(s.player.x+1.5,s.player.z+5.5)
@@ -728,20 +790,51 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   s.player.inventory.push("orange glass fragment");add(s,"studied_quarry_light");addJournal(s,{id:"discovery-orange-glass",category:"discovery",title:"ORANGE GLASS",text:"A strange light collapsed into a humming orange fragment between the quarry pillars.",status:"open"});resolveRumor(s,"quarry-lights-storm","confirmed");recordWorldEvent(s,"You studied a strange light and recovered a humming orange glass fragment.")
   return {accepted:true,message:"The light hangs in the air like a drop of liquid amber. When you reach toward it, it collapses into a small orange glass fragment that hums against your palm. The pillars answer with a distant ringing.",prompt:"You found something that does not belong in an ordinary quarry. What do you do with it?",state:s};
  }
+ if(/open|unseal|break/.test(t)&&/letter/.test(t)&&s.player.inventory.includes("sealed letter")){
+  if(s.flags.includes("letter_opened"))return {accepted:true,message:"You have read it. The words have not improved with keeping: an itemized account of everything your old life cost, in a hand that never once shook. You fold it along its old creases. Some things you carry because putting them down feels like agreeing with them.",prompt:"The letter is read. It changes nothing and everything, in the usual proportions.",state:s}
+  add(s,"letter_opened");setJournalStatus(s,"lead-motivation-letter","resolved");addJournal(s,{id:"discovery-letter-read",category:"discovery",title:"READ, AT LAST",text:"You opened the letter. It was a bill. For everything — itemized, dated, and correct. Your old life was never chasing you. It was invoicing you.",status:"open"});recordWorldEvent(s,`${s.player.name} finally opened the sealed letter.`)
+  return {accepted:true,message:"Your hands are steadier than you expected. The seal breaks like it was never strong — only unchallenged. Inside: one page, in the hand you have not seen in years. It is a bill. Itemized. Dated. Correct to the last penny — every kindness costed, every debt of the heart given a figure and a due date. Your old life was never chasing you. It was invoicing you. You read it twice, and then you laugh, once, in a way that would worry a bystander.",prompt:"The letter is read. It changes nothing and everything, in the usual proportions.",state:s}
+ }
+ if(/portrait/.test(t)&&/bramble|bush/.test(t)){
+  if(!s.player.inventory.includes("creased family portrait"))return reject(s,"You don't carry a portrait to show.")
+  const bush=s.npcs.find(n=>n.id==="old-bramble")
+  if(!bush||!(s.scene==="clearing"||s.scene==="road"))return reject(s,"Old Bramble is back in the clearing — there is no one here to show it to.")
+  if(Math.hypot(s.player.x-bush.x,s.player.z-bush.z)>2.1)return reject(s,tooFarMessage(s,"Old Bramble",bush.x,bush.z,"show it the portrait","It watches from beside the old road."))
+  if(s.flags.includes("bramble_portrait_seen"))return {accepted:true,message:"Old Bramble looks again, dutifully, the way the very old look at photographs of the less old. “Still that face. Still gone the way they went. The lights, friend. Everyone I lose, I lose upward — toward the quarry, toward the glow.”",prompt:"The one you lost went toward the lights. So did Tomas.",state:s}
+  add(s,"bramble_portrait_seen");addJournal(s,{id:"lead-motivation-lost",category:"lead",title:"THE ONE YOU LOST",text:"The face beside yours in the portrait has been rubbed almost blank — by your thumb, over years. Someone out there has that face. The road is long, but it is not infinite.",status:"open"});addJournal(s,{id:"discovery-portrait-known",category:"discovery",title:"THE FACE, REMEMBERED",text:"Old Bramble knew the face in your portrait. They came through years ago, asking after the lights, and went up toward the quarry — the way everyone the road loses seems to go.",status:"open"});recordWorldEvent(s,"Old Bramble recognized the face in the portrait — they went toward the quarry lights, years ago.")
+  return {accepted:true,message:"Old Bramble goes very still — for a bush, a significant achievement. “Oh,” it says. “Oh, that face. I knew that face when it had a body under it and somewhere to be. Came through here years back, asking after the lights, same as everyone I lose. Polite about it, too. Thanked a bush. You don't forget being thanked by the doomed.” It creaks, softer. “They went up toward the quarry, friend. They all do. It's the local exit.”",prompt:"The one you lost went toward the lights. So did Tomas.",state:s}
+ }
  if(/portrait|debt marker|field notebook|notebook|sealed letter/.test(t)){
   const keepsake=s.player.inventory.find(item=>/creased family portrait|debt marker|field notebook|sealed letter/.test(item))
   const matchesKeepsake=keepsake==="creased family portrait"?/portrait/.test(t):keepsake==="debt marker"?/debt|marker/.test(t):keepsake==="field notebook"?/notebook/.test(t):/sealed letter|letter/.test(t)
   if(!keepsake||(!matchesKeepsake&&!/keepsake|personal item/.test(t)))return reject(s,"You don't have that keepsake. Check your inventory to see what you brought from home.")
   const detail=keepsake==="creased family portrait"?"The portrait is worn soft at the folds. Two figures stand in front of a summer house, but the face of the person beside you has been rubbed almost blank.":keepsake==="debt marker"?"The brass marker bears a merchant's stamp and a number scratched into the back. Whoever holds it is owed a favor—or expects one.":keepsake==="field notebook"?"The notebook is full of careful sketches: drifting lights, compass bearings, and dates from places far beyond this road. One symbol matches the strange glow you saw at the quarry.":"The letter is sealed with dark red wax. The name on the front is yours, written in a hand you haven't seen in years."
+  if(keepsake==="creased family portrait")addJournal(s,{id:"lead-motivation-lost",category:"lead",title:"THE ONE YOU LOST",text:"The face beside yours in the portrait has been rubbed almost blank — by your thumb, over years. Someone out there has that face. The road is long, but it is not infinite.",status:"open"})
+  else if(keepsake==="debt marker")addJournal(s,{id:"lead-motivation-debt",category:"lead",title:"THE OLD DEBT",text:"A brass marker, a merchant's stamp, a number scratched in the back. Whoever holds it is owed a favor — or expects one. Debts do not die of distance; they wait.",status:"open"})
+  else if(keepsake==="field notebook")addJournal(s,{id:"lead-motivation-lights",category:"lead",title:"THE TRUTH OF THE LIGHTS",text:"Your notebook is full of lights that should not be: bearings, dates, one symbol drawn again and again. You came to learn what they are. The quarry is humming with them.",status:"open"})
+  else if(keepsake==="sealed letter")addJournal(s,{id:"lead-motivation-letter",category:"lead",title:"THE SEALED LETTER",text:"A letter in a hand you have not seen in years, addressed to you, carried unopened all this way. Whatever it says, you have been outrunning it. It is patient. Paper is.",status:"open"})
   add(s,"examined_personal_keepsake");recordWorldEvent(s,`${s.player.name} examined their ${keepsake}.`)
   return {accepted:true,message:detail,prompt:"The keepsake reminds you why you left home. What do you do with that memory?",state:s};
+ }
+ if(/tablet/.test(t)&&/read|examine|study|inspect|look/.test(t)&&s.player.inventory.includes("ancient stone tablet")){
+  const stage=inscriptionStage(s)
+  if(stage<=0)return {accepted:true,message:"The tablet's markings shift under your eyes and refuse to hold still — a map one moment, a warning the next. Without the orange glass near, the stone keeps its own counsel.",prompt:"The tablet wants its glass.",state:s}
+  if(stage>=2){
+   if(!s.flags.includes("inscription_stage_2")){add(s,"inscription_stage_2");addJournal(s,{id:"discovery-inscription-2",category:"discovery",title:"THE INSCRIPTION, MOST OF IT",text:"With both fragments held near, the tablet's inscription reads almost whole: the lights are a census. They count what walks. What the counters do when the counting finishes, the last line said — before a newer hand scratched it out.",status:"open"});recordWorldEvent(s,"With both fragments, the tablet's inscription read almost whole.")}
+   let payoff=""
+   if(s.player.motivation==="Discover the truth behind strange lights"&&!s.flags.includes("lights_payoff")){add(s,"lights_payoff");setJournalStatus(s,"lead-motivation-lights","resolved");addJournal(s,{id:"discovery-notebook-last-page",category:"discovery",title:"THE NOTEBOOK'S LAST PAGE",text:"The final sketch in your field notebook is the inscription's own diagram, drawn years before you ever saw this tablet. You did not come here to find the lights. You came because, somehow, you had already started answering them.",status:"open"});payoff=" Then your hand stills. The diagram at the inscription's heart — the wheel of lights, the counting spokes — is the final sketch in your own field notebook, drawn years before you ever came to this road. You did not find the lights, traveler. Some part of you had already started answering them."}
+   if(s.player.motivation==="Find someone I lost"&&!s.flags.includes("lost_payoff")){add(s,"lost_payoff");setJournalStatus(s,"lead-motivation-lost","resolved");addJournal(s,{id:"discovery-a-name-below",category:"discovery",title:"A NAME BELOW",text:"Among the inscription's later scratches, in a hand far newer than the stone: the initials of the one you lost, and two words — WENT DEEPER. They were here. They went the way Tomas went.",status:"open"});payoff=" Then, low on the tablet where the ancient text gives out, you find the later scratches — a hand much newer than the stone, letters you know better than your own: the initials of the one you lost, and beneath them, two words. WENT DEEPER. They stood where you are standing. They chose the way Tomas chose."}
+   return {accepted:true,message:`You hold the veined fragment beside the first, and the tablet wakes like something remembering its lines. Most of the inscription resolves now: “We did not build the lights. We found them counting. They count what walks, what breathes, what burrows — everything, once. When the count is complete, they come to read it aloud.” The last line should follow. It doesn't. Someone scratched it out — not worn away, scratched, stroke by deliberate stroke, by a hand much newer than the rest.${payoff}`,prompt:"The inscription, most of it. The last line is a scar.",state:s}
+  }
+  if(!s.flags.includes("inscription_stage_1")){add(s,"inscription_stage_1");addJournal(s,{id:"discovery-inscription-1",category:"discovery",title:"THE INSCRIPTION, FIRST LINES",text:"Held near the orange fragment, part of the tablet's inscription resolves: the sky broke politely; they wore its teeth for luck. The rest refuses — for now.",status:"open"});recordWorldEvent(s,"The tablet's inscription partly resolved beside the orange fragment.")}
+  return {accepted:true,message:"You hold the tablet near the orange fragment in your pack, and the humming syncs — and where the fragment's light falls, some of the markings stop shifting and hold still long enough to read: “…the sky broke politely, and we were underneath it…” “…we wore its teeth for luck, and called the wearing worship…” “…when the lights return, stand where…” The rest slides away from your eyes like water off wax. It is not locked. It is unfinished — as if the text is waiting for more of its own glass.",prompt:"Part of the inscription reads. The rest wants more light.",state:s}
  }
  if(/door|rune|stone gate/.test(t)&&s.scene==="lower-passage"&&!(s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t))){
   if(Math.hypot(s.player.x,s.player.z+10)>2.0)return reject(s,tooFarMessage(s,"The sealed stone door",0,-10,"open it","It stands at the far end of the lower passage."))
   if(s.flags.includes("stone_door_open")){s.pendingAction={command:"step through the door",label:"entering the chamber"};return {accepted:true,message:"The stone door is already open. Orange light spills through the gap into the chamber beyond.",prompt:"Do you enter the chamber?",state:s}}
   if(/use|place|insert|press|fit/.test(t)&&s.player.inventory.includes("orange glass fragment")){add(s,"stone_door_open");recordWorldEvent(s,"The orange glass fragment unlocked the sealed stone door.");return {accepted:true,message:"The orange fragment fits a shallow socket in the door. Runes flare in sequence, and the stone grinds open. Beyond it lies a chamber lit by a slow pulse of orange light.",prompt:"The doorway is open. What do you do?",state:s};}
   if(/use|place|insert|press|fit/.test(t))return reject(s,"The door has a socket shaped for something small and orange. You need the fragment from the strange quarry light.")
-  return {accepted:true,message:"The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of orange glass.",prompt:"The socket looks deliberate. What do you try?",state:s};
+  const runeStage=inscriptionStage(s);return {accepted:true,message:`The door is covered in worn runes. A shallow socket sits at its center, shaped like a piece of orange glass.${runeStage>=1?" But the orange light in your pack leans toward the stone, and two runes beside the socket sharpen long enough to read: WEAR — and TEETH. The rest refuse, politely, the way everything down here refuses.":" The runes are worn smooth as river stones. Whatever they said, they said it to someone carrying better light than yours."}`,prompt:"The socket looks deliberate. What do you try?",state:s};
  }
  if(s.scene==="lower-passage"&&s.flags.includes("stone_door_open")&&/enter|pass through|go beyond|step through|open chamber/.test(t)){s.scene="deep-chamber";s.player.location="The Deep Chamber";s.player.x=0;s.player.z=3;add(s,"entered_deep_chamber");recordWorldEvent(s,"You entered the chamber beyond the sealed stone door.");return {accepted:true,message:"You step into a broad chamber hidden beneath the quarry. A stone altar stands in the center, surrounded by orange crystal veins. The air hums with the same low note as the lights above.",prompt:"Something has been left on the altar. What do you inspect?",state:s};}
  if(/altar|inscription|tablet|record/.test(t)&&s.scene==="deep-chamber"){
@@ -767,6 +860,34 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(s.player.inventory.includes("blue scarf"))return {accepted:true,message:"The blue scarf is already in your pack. Its frayed edge is marked with pale quarry dust.",prompt:"You can take it back to Mara or keep exploring the quarry.",state:s}
   s.player.inventory.push("blue scarf");add(s,"found_blue_scarf");addJournal(s,{id:"lead-tomass-scarf",category:"lead",title:"TOMAS'S SCARF",text:"Return the blue scarf to Mara near the eastbound track.",status:"open"});recordWorldEvent(s,"You found Tomas's blue scarf beside the quarry stones.")
   return {accepted:true,message:"You lift the blue scarf from the gravel. The fabric is torn, and pale dust is ground into its folds. A faint warmth lingers in the cloth, though the night air is cold.",prompt:"You have found Tomas's scarf. Mara is waiting near the eastbound track. What do you do?",state:s};
+ }
+ if(/milestone/.test(t)&&(s.scene==="clearing"||s.scene==="road")&&!/mara|traveler|derren|bramble|bush/.test(t)){
+  const milestoneDistance=Math.hypot(s.player.x-6.5,s.player.z+2)
+  let milestoneNote=""
+  if(milestoneDistance>2.5){
+   if(milestoneDistance>AUTO_APPROACH_RANGE)return reject(s,tooFarMessage(s,"The milestone",6.5,-2,"investigate it","It stands east of the clearing, where the old road straightens."))
+   movePlayerToward(s,6.5,-2,1.6);milestoneNote="You walk east along the old road to the milestone. "
+  }
+  if(!s.flags.includes("found_milestone_mark")){
+   add(s,"found_milestone_mark");addJournal(s,{id:"discovery-milestone-mark",category:"discovery",title:"INITIALS AT THE MILESTONE",text:"Fresh initials — T.V. — are cut into the old milestone east of the clearing. Tomas passed this way and wanted it known.",status:"open"});recordWorldEvent(s,"You found Tomas's initials cut into the milestone east of the clearing.")
+   if((s.flags.includes("mara_went_alone")||(s.flags.includes("mara_refused_request")&&(s.eventState?.maraRequestDay??0)<s.day))&&!s.flags.includes("cache_looted")){add(s,"cache_looted");return {accepted:true,message:`${milestoneNote}The milestone is older than the road's disuse — and below the carved miles, fresher work: initials, T.V., cut by a careful hand. The ground at the base has been dug up and roughly refilled, recently. Whatever the old keepers sealed beneath it, someone has already been at it — the hole is empty but for a torn scrap of oilcloth. Mara said she would come herself if you would not. She keeps her word the way she keeps everything: completely, and at a cost to herself.`,prompt:"The cache is gone. Mara will want to know — or will she?",state:s}}
+   if(!s.flags.includes("cache_looted")){add(s,"cache_looted");s.player.inventory.push("dried rations");resolveRumor(s,"bramble-keepers-cache","confirmed");addJournal(s,{id:"discovery-keepers-cache",category:"discovery",title:"THE KEEPERS' CACHE",text:"Beneath the milestone: the old keepers' supply cache, right where Old Bramble said. Dried rations, still sealed. The bush's memory was exact.",status:"open"});recordWorldEvent(s,"You dug out the keepers' cache beneath the milestone: dried rations, still sealed.");return {accepted:true,message:`${milestoneNote}The milestone is older than the road's disuse — and below the carved miles, fresher work: initials, T.V., cut by a careful hand. Tomas passed this way and wanted it known. The earth at the base is soft, and digging with your hands you find it: a sealed oilcloth bundle — the old keepers' supply cache, exactly where Old Bramble said it would be. Inside, dried rations, still good. A bush's memory, it turns out, is better than most people's paperwork.`,prompt:"You found Tomas's mark and the keepers' cache. Mara will want to hear about the initials.",state:s}}
+   return {accepted:true,message:`${milestoneNote}The milestone is older than the road's disuse — and below the carved miles, fresher work: initials, T.V., cut by a careful hand. Tomas passed this way and wanted it known.`,prompt:"Tomas marked the milestone. What do you do with that?",state:s}
+  }
+  return {accepted:true,message:`${milestoneNote}The milestone stands as you left it: old miles above, Tomas's initials below, and the ground at its base dug through.`,prompt:"What do you do?",state:s}
+ }
+ if(/wallow/.test(t)&&s.scene==="road"){
+  const boar=creatureOf(s,"track-boar")
+  const wallowDistance=Math.hypot(s.player.x-5.5,s.player.z+6)
+  let wallowNote=""
+  if(wallowDistance>2.5){
+   if(wallowDistance>AUTO_APPROACH_RANGE)return reject(s,tooFarMessage(s,"The boar's wallow",5.5,-6,"search it","It is a churned mud hollow in the boar's ground, farther down the track."))
+   movePlayerToward(s,5.5,-6,1.6);wallowNote="You pick your way into the boar's ground to the wallow. "
+  }
+  if(boar?.alive&&boar.fledDay!==s.day)return {accepted:true,message:`${wallowNote}A churned hollow of mud and matted grass — the boar's wallow, and the boar is standing in it, watching you with the calm of a landlord who has read the lease and found you wanting. Whatever it rolls in down there, it is not sharing while it breathes.`,prompt:"The boar owns this ground. For now.",state:s}
+  if(s.flags.includes("found_second_fragment"))return {accepted:true,message:`${wallowNote}The wallow is mud, hair, and old hoofprints now. You took the one bright thing it was keeping.`,prompt:"What do you do?",state:s}
+  add(s,"found_second_fragment");s.player.inventory.push("veined orange fragment");addJournal(s,{id:"discovery-second-fragment",category:"discovery",title:"THE SECOND FRAGMENT",text:"A second piece of orange glass, veined like a leaf, pried from the mud of the boar's wallow. The boar had been rolling on it for weeks, guarding it the only way it knew.",status:"open"});recordWorldEvent(s,"You pried a second orange glass fragment from the boar's wallow.")
+  return {accepted:true,message:`${wallowNote}With the boar gone, the wallow gives up its secret: something in the mud catches the light — orange, veined like a leaf. The boar had been rolling on a second fragment of the orange glass for weeks, guarding it the only way it knew how: by lying on it. You work it free of the mud. It hums against your palm in a different key than the first.`,prompt:"Two fragments now. The writing below the quarry may have more to say.",state:s}
  }
  if(/investigate|check out|look into/.test(t)&&(/twig|snap|sound|noise|rustl|something|tick/.test(t)||(s.flags.includes("twig_snap_heard")&&!/drag|marks|shack|road|trees?|grass|lantern|pillars?|pit|scarf|lights?|door|altar|winch|writing|footprints?|mara|derren|bush|bramble|stones?|crystal/.test(t)))){
   s.flags=s.flags.filter(flag=>flag!=="twig_snap_heard");s.time="NIGHT"
@@ -826,12 +947,20 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/give|return|show/.test(t)&&s.player.inventory.includes("blue scarf")){s.player.inventory=s.player.inventory.filter(item=>item!=="blue scarf");add(s,"returned_scarf");setJournalStatus(s,"lead-tomas-venn","resolved");setJournalStatus(s,"lead-tomass-scarf","resolved");setJournalStatus(s,"commitment-mara-venn","resolved");npc.trust=Math.min(5,npc.trust+2);const note=changeFactionStanding(s,"roadfolk",2,"you returned Tomas's blue scarf to his sister");npc.mood="grateful";npc.memories.push(`${s.player.name} returned Tomas's blue scarf.`);recordWorldEvent(s,`${s.player.name} returned Tomas's blue scarf to Mara.`);return {accepted:true,message:withStandingNote("Mara takes the scarf with both hands. For a moment she says nothing. Then she presses it to her face and closes her eyes. “Thank you. It was his. I know it was.” She looks up, steadier now. “I won't forget this.”",note),prompt:"Mara has the scarf. The quarry still holds unanswered questions. What do you do next?",state:s};}
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);let note:string|null=null;if(s.flags.includes("mara_wronged")&&standingOf(s,"roadfolk")<0){s.flags=s.flags.filter(flag=>flag!=="mara_wronged");note=changeFactionStanding(s,"roadfolk",1,"you apologized to Mara, and word of it will travel the road")}return {accepted:true,message:withStandingNote("Mara studies you, then gives a small nod. “All right. We can start again. Just don't make me regret it.”",note),prompt:"What do you want to ask Mara?",state:s};}
   if(/threaten|lie to|steal from|attack/.test(t)){npc.trust=Math.max(-3,npc.trust-2);const note=changeFactionStanding(s,"roadfolk",-2,"word of it travels fast along the road");add(s,"mara_wronged");npc.mood="hostile";npc.memories.push(`Felt threatened by ${s.player.name} on day ${s.day}.`);return {accepted:true,message:withStandingNote("Mara steps back, one hand closing around the lantern handle. “Careful. I don't know you, I don't owe you anything, and I've buried enough family to know the paperwork isn't the hard part.”",note),prompt:"Mara watches your hands. How do you respond?",state:s};}
+  if(/note/.test(t)&&s.flags.includes("found_tomas_note")&&!s.flags.includes("told_mara_note")){add(s,"told_mara_note");npc.trust=Math.min(5,npc.trust+1);const note=changeFactionStanding(s,"roadfolk",1,"you brought Mara word of Tomas in his own hand");if(s.journal.some(entry=>entry.id==="lead-tomas-venn"))setJournalStatus(s,"lead-tomas-venn","confirmed");else addJournal(s,{id:"lead-tomas-venn",category:"lead",title:"TOMAS VENN",text:"Last seen at the old quarry. Look for a blue scarf and strange lights.",status:"confirmed"});addJournal(s,{id:"discovery-mara-knows",category:"discovery",title:"MARA KNOWS",text:"You showed Mara Tomas's message from the lower passage. He went deeper, following the lights — and he thought of her on the way down.",status:"open"});npc.memories.push(`${s.player.name} brought word of Tomas's note.`);recordWorldEvent(s,"You showed Mara the message Tomas scratched into the passage wall.");return {accepted:true,message:withStandingNote("You tell her about the writing in the passage — his words, cut fresh: the lights are leading me below; tell her I kept going. Mara is quiet for a long time. “He always did leave notes instead of goodbyes,” she says at last. “Cheaper. And they can't argue back.” She wipes her eyes with the heel of her hand, furious at them. “He's alive, then. Or he was, when he cut that. Thank you for not — ” She stops. “Thank you.”",note),prompt:"Mara knows Tomas went deeper. What do you do?",state:s};}
+  if(/milestone|initials/.test(t)&&s.flags.includes("found_milestone_mark")&&!s.flags.includes("told_mara_milestone")){add(s,"told_mara_milestone");npc.trust=Math.min(5,npc.trust+1);const hadRequest=s.journal.some(entry=>entry.id==="commitment-mara-request"&&entry.status==="open");if(hadRequest)setJournalStatus(s,"commitment-mara-request","resolved");const note=hadRequest?changeFactionStanding(s,"roadfolk",1,"you kept your word to Mara about the milestone"):null;recordWorldEvent(s,"You told Mara about Tomas's initials at the milestone.");return {accepted:true,message:withStandingNote("“Initials,” Mara repeats. “He carved his initials, like a boy marking a tree.” She laughs once, wetly. “He wanted to be found, then. Even going — he wanted someone to know the way he went. That's my brother: leaving a trail and calling it a disappearance.” She looks toward the quarry ridge. “Thank you. For looking. Most people just tell me to stop.”",note),prompt:"Mara has Tomas's trail: the milestone, then the quarry, then below.",state:s};}
   if(/help|offer|look for|find him|search for/.test(t)){npc.trust=Math.min(5,npc.trust+2);const firstHelp=!s.flags.includes("mara_helped");const note=firstHelp?changeFactionStanding(s,"roadfolk",1,"you offered to help find her brother Tomas"):null;npc.mood="hopeful";npc.memories.push(`${s.player.name} offered to help find her brother.`);add(s,"mara_helped");addJournal(s,{id:"commitment-mara-venn",category:"commitment",title:"MARA VENN",text:"You offered to help find her missing brother.",status:"open"});recordWorldEvent(s,`${s.player.name} offered to help Mara find Tomas.`);return {accepted:true,message:withStandingNote("Mara's expression softens, though the worry doesn't leave her eyes. “Then start at the old quarry. He was following a line of strange lights when he vanished. If you find his blue scarf, bring it back to me. If you find him instead — bring him. I'll take either. I'm not proud.”",note),prompt:"The old quarry lies beyond the pine ridge. What preparations do you make before heading there?",state:s};}
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)&&npc.trust<0)return reject(s,"Mara doesn't trust you enough to share more about Tomas. You may need to make amends.")
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");addJournal(s,{id:"lead-tomas-venn",category:"lead",title:"TOMAS VENN",text:"Last seen at the old quarry. Look for a blue scarf and strange lights.",status:"open"});if(!npc.memories.includes("shared_quarry_lead")){npc.memories.push("Told the player about the old quarry and the blue scarf.");recordWorldEvent(s,"Mara revealed that her brother Tomas vanished near the old quarry.");}return {accepted:true,message:"“His name is Tomas. Last seen near the old quarry, chasing strange lights between the stones — like a moth with a death wish and my mother's stubbornness. He wore a blue scarf. That's all I know, and it's all anyone's bothered to learn.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
   if(standingOf(s,"roadfolk")>=2&&s.flags.includes("met_mara")&&!s.flags.includes("mara_lower_passage_lead")&&!s.flags.includes("derren_tomas_clue")){add(s,"mara_lower_passage_lead");addJournal(s,{id:"lead-lower-passage",category:"lead",title:"LOWER PASSAGE",text:"Mara told you what Derren saw: Tomas entered the lower passage, and the old winch moves the slab that sealed it.",status:"open"});npc.memories.push("Trusted the player with what Derren saw at the quarry.");recordWorldEvent(s,"Mara trusted you with what Derren saw: Tomas entered the lower passage.");return {accepted:true,message:"Mara lowers her voice. “You've done right by me, so hear this plainly — it's more than I'd tell a stranger. Derren saw Tomas go down into the lower passage beneath the quarry, and stone sealed it behind him. The old winch by the north wall is what moves that slab. If Tomas is alive, that's the way down to him.”",prompt:"Mara has trusted you with the way into the lower passage. What do you do?",state:s};}
   if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);const tier=standingTier(standingOf(s,"roadfolk"));const intro=tier==="friendly"||tier==="trusted"?"The traveler glances up from the lantern and her expression eases. “Mara Venn. Word on the road says you help people — I hope it's true. I'm looking for my brother. He was last seen somewhere beyond the pines.”":tier==="hostile"||tier==="wary"?"The traveler glances up from the lantern and angles it between you like a shield. “Mara Venn. I've heard how you treat people on this road. I'm looking for my brother — and no, I don't expect help from the likes of you.”":"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines — which is where everyone I love ends up, eventually, so forgive me if I skip the small talk.” She studies you for a moment, weighing whether to trust you.";return {accepted:true,message:intro,prompt:"What do you say or ask Mara?",state:s};}
-  const maraTier=standingTier(standingOf(s,"roadfolk"));const maraClosing=maraTier==="friendly"||maraTier==="trusted"?"Mara turns the lantern toward you, glad of the company. “I'm still looking for Tomas. If you've found something, say it — I trust your word.”":maraTier==="hostile"||maraTier==="wary"?"Mara keeps the lantern between you and her. “I'm still looking for Tomas. Say what you came to say, and keep your distance.”":"Mara turns the lantern slightly, studying you. “I'm still looking for Tomas. If you have something useful, say it plainly. If you don't — the road's lovely this time of year. Go stand in it.”";return {accepted:true,message:maraClosing,prompt:"Ask about her brother, offer help, or leave her to her search.",state:s};
+  const maraTier=standingTier(standingOf(s,"roadfolk"));let maraClosing=maraTier==="friendly"||maraTier==="trusted"?"Mara turns the lantern toward you, glad of the company. “I'm still looking for Tomas. If you've found something, say it — I trust your word.”":maraTier==="hostile"||maraTier==="wary"?"Mara keeps the lantern between you and her. “I'm still looking for Tomas. Say what you came to say, and keep your distance.”":"Mara turns the lantern slightly, studying you. “I'm still looking for Tomas. If you have something useful, say it plainly. If you don't — the road's lovely this time of year. Go stand in it.”"
+  /* MEMORY: her greeting remembers what you actually did. One
+   * callback per deed, spoken once, keyed off real flags. */
+  if(s.flags.includes("mara_went_alone")&&!s.flags.includes("callback_mara_cold")){add(s,"callback_mara_cold");maraClosing="Mara's lantern stays angled away from you, and there's a hitch in her step that wasn't there before. “Went to the milestone myself, since it was beneath you. Ground's dug through, in case you were wondering. I found the hole, anyway. It was exactly as informative as your help.”"}
+  else if(s.flags.includes("track_boar_dead")&&!s.flags.includes("callback_mara_boar")){add(s,"callback_mara_boar");maraClosing="Mara glances east, toward the boar's old ground. “Heard you killed that boar. The road's safer and the quiet's worse — I keep listening for it anyway. Tomas used to say a road should have something on it that wants you dead. Said it kept a traveler honest.”"}
+  else if(s.flags.includes("returned_scarf")&&!s.flags.includes("callback_mara_scarf")){add(s,"callback_mara_scarf");maraClosing="Mara's hand goes, without her seeming to notice, to the blue scarf knotted at her own throat now. “I sleep with it under my pillow. Ma would call that morbid. Ma also married Da, so her judgment's a matter of record.”"}
+  return {accepted:true,message:maraClosing,prompt:"Ask about her brother, offer help, or leave her to her search.",state:s};
  }
  if(/talk|ask|say|tell|question|greet|hello|hail|bush/.test(t)&&!gestureOnly(t)){
   const bush=s.npcs.find(n=>n.id==="old-bramble")
@@ -844,7 +973,14 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    return {accepted:true,message:"Old Bramble's branches sway toward the ridge. “Told you what I saw, and I'll tell it again plainly. Three figures, a stretcher between two of them, and the third forever looking back at the quarry. Whatever they carried up there, they didn't carry it back down — the drag marks by the road are the end of that story that I know. Roots don't wander, and neither does my gossip. Neither, I notice, do you.”",prompt:"The quarry keeps coming up. What do you investigate?",state:s};
   }
   if(standingOf(s,"old-road")>=1&&!s.rumors.some(rumor=>rumor.id==="bramble-keepers-cache")){hearRumor(s,RUMOR_CATALOG["bramble-keepers-cache"]);bush.memories.push("Trusted the player with the keepers' cache rumor.");recordWorldEvent(s,"Old Bramble shared a rumor it only tells those the old road favors.");return {accepted:true,message:"Old Bramble rustles closer, lowering its voice as much as a bush can. “You've listened to the road, so I'll tell you something I don't tell every passerby. The old keepers sealed a supply cache beneath the milestone east of this clearing, before the road was abandoned. Nobody ever came back for it. If it's empty, someone lied to a bush, which tells you everything about people. Mind you — that's a bush's memory, not a promise.”",prompt:"A new rumor is recorded in your journal. What do you ask Old Bramble?",state:s};}
-  return {accepted:true,message:"Old Bramble shifts its branches. “Well? I've stood in this one spot for sixty years. My time is worthless — and you're somehow still wasting it.”",prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
+  /* MEMORY: even the bush remembers what you actually did. One
+   * callback per deed, spoken once, keyed off real flags. */
+  let brambleLine="Old Bramble shifts its branches. “Well? I've stood in this one spot for sixty years. My time is worthless — and you're somehow still wasting it.”"
+  if(s.flags.includes("track_boar_dead")&&!s.flags.includes("callback_bramble_boar")){add(s,"callback_bramble_boar");brambleLine="Old Bramble rustles toward the east. “The boar's gone. Sixty years I've listened to it argue with the dark, and now the dark's arguing with nobody. The road feels it too. Roads notice an absence the way teeth notice a gap.”"}
+  else if(s.flags.includes("entered_deep_chamber")&&!s.flags.includes("callback_bramble_deep")){add(s,"callback_bramble_deep");brambleLine="Old Bramble goes quiet as you pass, which for it is a kind of shouting. “You smell of deep stone and old counting. The roots know what's under this hill, friend. The roots have always known. The roots just have the sense not to say.”"}
+  else if(s.flags.includes("returned_scarf")&&!s.flags.includes("callback_bramble_scarf")){add(s,"callback_bramble_scarf");brambleLine="“The girl walks lighter,” Old Bramble says, to no one in particular, which is how it says everything it means. “A scarf's a small thing to carry home. Grief's the heavy one, and she's still carrying that — but she carries it like a person now, not a porter.”"}
+  else if(s.flags.includes("mara_wronged")&&!s.flags.includes("callback_bramble_wronged")){add(s,"callback_bramble_wronged");brambleLine="Old Bramble's little eyes narrow. “Word travels the road, and the road tells me everything, because I am famously discreet.” It is not discreet. “You threatened the lantern girl. Sixty years rooted here and I've never once threatened anybody. I just outlive them. Slower, but the paperwork's better.”"}
+  return {accepted:true,message:brambleLine,prompt:"Ask about the road, the shack, or the figures it saw near the quarry.",state:s};
  }
  if(/rest|sleep|sit down|catch my breath/.test(t)){s.player.health=Math.min(s.player.maxHealth,s.player.health+1);s.time="NIGHT";add(s,"twig_snap_heard");const wasWinded=s.flags.includes("winded");if(wasWinded)s.flags=s.flags.filter(flag=>flag!=="winded");const restSpot=s.scene==="quarry"?"a flat stone at the quarry's edge, clear of the pillars":s.scene==="lower-passage"||s.scene==="deep-chamber"?"a dry stretch of stone, your back to the passage wall":"the shack's least-rotten wall";const restPrompt=s.scene==="quarry"?"A twig snaps somewhere among the pillars. Do you investigate, stay quiet, or do something else?":s.scene==="lower-passage"||s.scene==="deep-chamber"?"A small stone ticks down somewhere in the dark. Do you investigate, stay quiet, or do something else?":"A twig snaps somewhere beyond the clearing. Do you investigate, stay quiet, or do something else?";s.pendingAction={command:"investigate the sound",label:"investigating the sound"};return {accepted:true,message:`You settle against ${restSpot} and catch your breath. The cold creeps in, but the brief rest helps. The world, for once, waits — it does so love an audience.${wasWinded?" The rest settles your breathing — the windedness from the last fight passes.":""}`,prompt:restPrompt,state:s};}
  if(/inventory|check my|what do i have|look at my gear/.test(t))return {accepted:true,message:"You check what you're carrying: "+s.player.inventory.join(", ")+".",prompt:"With your gear in mind, what do you do?",state:s};
@@ -873,12 +1009,12 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
 const AUTO_APPROACH_RANGE = 4.0
 export const INTERACTION_RADIUS: Record<string, number> = {
   'old-bramble': 2.1, 'mara-venn': 2.5, 'derren-holt': 2.5, 'shack': 2.8,
-  'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5,
+  'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5, 'milestone': 2.5,
   'scratched-writing': 1.8, 'rune-door': 2.0, 'altar': 2.0,
 }
 const ENTITY_SCENES: Record<string, string[]> = {
   'old-bramble': ['clearing', 'road'], 'mara-venn': ['clearing', 'road'], 'shack': ['clearing', 'road'],
-  'derren-holt': ['quarry'], 'winch': ['quarry'], 'strange-light': ['quarry'], 'blue-scarf': ['quarry'],
+  'derren-holt': ['quarry'], 'winch': ['quarry'], 'strange-light': ['quarry'], 'blue-scarf': ['quarry'], 'milestone': ['clearing', 'road'],
   'scratched-writing': ['lower-passage'], 'rune-door': ['lower-passage', 'deep-chamber'], 'altar': ['deep-chamber'],
 }
 export const NPC_SCENES: Record<string, string[]> = {
@@ -1858,7 +1994,7 @@ const splitCompound = (raw: string): [string, string] | null => {
 const YES_REPLY = /^(?:yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please|yes please)$/
 const NO_REPLY = /^(?:no|nope|nah|cancel|never mind|don't|do not|stop)$/
 
-export function resolveScenario(raw: string, current: GameState): Resolution {
+function resolveScenarioBase(raw: string, current: GameState): Resolution {
   const text = raw.trim()
   // In combat a compound still resolves ONE action — the first — and
   // the outcome text says why the rest went unacted.
@@ -1953,6 +2089,143 @@ export function resolveScenario(raw: string, current: GameState): Resolution {
   return resolveSingle(text, start)
 }
 
+
+/* ---------- THE WORLD TALKS BACK ----------
+ * Interruptions, memory asides, and fast consequences, applied as
+ * a post-pass over every resolution. The base resolver answers the
+ * player's action; this pass lets the world answer back — an NPC
+ * seeking the player out, a dog that has started following, the
+ * narrator-stone noticing what you did. Everything keys off real
+ * flags and the eventState ledger; each beat fires once; nothing
+ * interrupts combat, overrides a question the game itself is
+ * asking, or escalates on a timer. The mystery stays exactly
+ * where the player left it. */
+const MARA_REQUEST_COMMAND = "take up Mara's request"
+const DERREN_ASK_COMMAND = "show Derren the tablet"
+const SURFACE_SCENES = ["clearing", "road"]
+const evGet = (s: GameState, key: string): number => s.eventState?.[key] ?? 0
+const evSet = (s: GameState, key: string, value: number) => { s.eventState = { ...(s.eventState ?? {}), [key]: value } }
+
+function postProcessWorld(raw: string, current: GameState, result: Resolution): Resolution {
+  if (!result.accepted) return result
+  const s = result.state
+  const reply = correctCommonTypos(normalizeCommonCommandPhrases(raw.trim().toLowerCase())).replace(/[.!]+$/, '').trim()
+  /* A refusal is an answer, and answers have consequences. The base
+   * resolver's "no" is generic; the world is not. */
+  if (current.pendingAction?.command === MARA_REQUEST_COMMAND && NO_REPLY.test(reply)) {
+    if (s.flags.includes("mara_request_pending")) {
+      s.flags = s.flags.filter(f => f !== "mara_request_pending")
+      add(s, "mara_refused_request")
+      recordWorldEvent(s, "You turned down Mara's request. She will go to the milestone herself.")
+    }
+    return { ...result, message: `${result.message} Mara looks at you for a moment — not angry, which is worse. “Right,” she says. “Course. It's only my brother.” She turns back to the road. “I'll go myself, then. Tomorrow. It isn't far. Nothing's ever far, when you're the one not going.”` }
+  }
+  if (current.pendingAction?.command === DERREN_ASK_COMMAND && NO_REPLY.test(reply)) {
+    if (s.flags.includes("derren_confrontation_pending")) {
+      s.flags = s.flags.filter(f => f !== "derren_confrontation_pending")
+      add(s, "derren_confronted"); add(s, "derren_confronted_refused")
+      const note = changeFactionStanding(s, "quarry-keepers", -1, "word travels: you had something to hide from the keeper")
+      if (s.flags.includes("winch_repaired")) { s.flags = s.flags.filter(f => f !== "winch_repaired"); add(s, "derren_rejammed") }
+      recordWorldEvent(s, "You refused Derren an answer. He went back down to his quarry — and to his winch.")
+      return { ...result, message: withStandingNote(`${result.message} Derren looks at your empty hands, then at your face, and something in his closes like a gate. “Right,” he says. “Nothing to show me. Then hear this: that winch was turning free this morning. It won't be, by the time you're next down my quarry. A keeper keeps. That's the whole of the job.” He walks back toward the ridge without hurrying, the way men walk when they're deciding things.`, note) }
+    }
+    return result
+  }
+  /* Track honest encounters with the stray: every fight that
+   * starts with it is one more entry in its ledger of you. */
+  if (!current.combat && s.combat?.opponents[0]?.id === "road-dog") evSet(s, "dogEncounters", evGet(s, "dogEncounters") + 1)
+  if (s.combat || s.pendingAction || (s.pendingInvestigate && s.pendingInvestigate.length > 0)) return result
+  if (current.pendingAction || (current.pendingInvestigate && current.pendingInvestigate.length > 0)) return result
+
+  const sceneChanged = current.scene !== s.scene
+  const restedOrWaited = /rest|sleep|wait|sit down/.test(reply)
+  const shackToggled = current.flags.includes("inside_shack") !== s.flags.includes("inside_shack")
+  const onSurface = SURFACE_SCENES.includes(s.scene)
+  let extra = ""
+
+  /* The stray dog begins shadowing you. Its trigger history is the
+   * engine's own record: you fed it, you fought and neither of you
+   * finished it (it fled, or you did), or it has fought you twice. */
+  const stray = (s.creatures ?? []).find(c => c.id === "road-dog")
+  if (stray?.alive && !s.flags.includes("road_dog_shadowing") && ["clearing", "road", "quarry"].includes(s.scene) &&
+      (s.flags.includes("fed_road_dog") || s.flags.includes("road_dog_fled") || s.flags.includes("fled_from_road-dog") || evGet(s, "dogEncounters") >= 2)) {
+    add(s, "road_dog_shadowing")
+    addJournal(s, { id: "discovery-stray-shadow", category: "discovery", title: "THE STRAY KEEPS ITS DISTANCE", text: "The stray dog from the track has begun following you — forty paces off, at the tree line, never closer. It has decided something about you. It has not said what.", status: "open" })
+    recordWorldEvent(s, "The stray dog has begun shadowing you, keeping its distance.")
+    extra += " And then — there, at the tree line. The stray dog from the track. Forty paces off, sitting in the open where it can be seen, watching you with the patience of a debt collector. It followed you here. It is not hiding, and it is not leaving."
+  }
+  /* Derren comes up from the quarry looking for you — if you took
+   * the tablet from below. He meets you on the surface, where he
+   * can see your hands. */
+  if (!extra && onSurface && s.flags.includes("found_ancient_tablet") && !s.flags.includes("derren_confronted") && !s.flags.includes("derren_confrontation_pending") && (sceneChanged || restedOrWaited)) {
+    add(s, "derren_confrontation_pending")
+    s.pendingAction = { command: DERREN_ASK_COMMAND, label: "answering Derren" }
+    recordWorldEvent(s, "Derren Holt came up from the quarry looking for you.")
+    extra += " Boots on the track — coming fast, then slowing, the way men slow when they've rehearsed a speech and reached the part with the audience. Derren Holt. Out of his quarry, which he swore he'd never leave unwatched, with deep dust on his own boots that he has not brushed off. “I went down,” he says, before you can speak. “Noted for the record: I went down, which I said I wouldn't, because the altar's empty and the door was standing open and someone had to know.” His eyes go to your pack. “You took something from below. Show me what it was — or don't, and we'll both learn what that's worth.”"
+    return { ...result, state: s, message: `${result.message}${extra}`, prompt: "Derren is waiting. Do you show him the tablet?" }
+  }
+  /* Mara seeks you out — once she has reason to think you'll act:
+   * you helped her, returned the scarf, know about Tomas, or the
+   * road speaks well of you. She comes to where you are. */
+  const maraFoothold = s.flags.includes("mara_helped") || s.flags.includes("returned_scarf") || s.flags.includes("mara_brother_lead") || standingOf(s, "roadfolk") >= 1
+  if (!extra && onSurface && maraFoothold && !s.flags.includes("event_mara_request") && !s.flags.includes("mara_request_pending") && (sceneChanged || restedOrWaited || shackToggled) && !/mara|traveler/.test(reply)) {
+    add(s, "event_mara_request"); add(s, "mara_request_pending")
+    evSet(s, "maraRequestDay", s.day)
+    s.pendingAction = { command: MARA_REQUEST_COMMAND, label: "taking up Mara's request" }
+    recordWorldEvent(s, "Mara sought you out with a request of her own.")
+    extra += " Mara is coming up the track toward you — not at her post, not waiting to be found. Seeking. Her lantern swings with the hurry of it. “There you are. I've been watching the road both ways, which is a talent.” She stops in front of you, breath short. “I need something looked at that I can't look at myself — not because it's far. Because if his mark's there I'll fall apart, and if it isn't I will too, and I'd rather a witness with a spine.” She swallows. “The milestone, east of here. Tomas used to carve his initials where the road turned. Will you check it for me?”"
+    return { ...result, state: s, message: `${result.message}${extra}`, prompt: "Mara is asking. Do you take up her request?" }
+  }
+  /* Refuse Mara, and she goes herself: the next day she is back at
+   * her post, limping, and the milestone ground has been dug
+   * through by her hands, not yours. */
+  if (!extra && onSurface && s.flags.includes("mara_refused_request") && !s.flags.includes("mara_return_seen") && s.day > evGet(s, "maraRequestDay")) {
+    add(s, "mara_return_seen"); add(s, "mara_went_alone")
+    recordWorldEvent(s, "Mara went to the milestone herself, and came back limping.")
+    extra += s.flags.includes("cache_looted")
+      ? " Mara is back at her post — and moving like it costs her. There's a bandage around one hand, self-tied and badly. “Milestone's dug through,” she says, before you ask. “Fresh hole, empty. Someone got there first.” Her eyes stay on yours a moment too long. “Wasn't me, before you wonder. I just got to admire the work.”"
+      : " Mara is back at her post — and moving like it costs her. There's a bandage around one hand, self-tied and badly, and mud to her elbows. “Went myself,” she says, before you ask. “Found his initials. Found the keepers' cache too — what's left of it's in my pack, which is more than your help amounted to.” She says it flatly, inventorying. “I keep my own requests from now on.”"
+  }
+  /* While the stray shadows you, arriving somewhere new means
+   * finding it already there — once per scene per day. */
+  if (!extra && s.flags.includes("road_dog_shadowing") && sceneChanged && ["clearing", "road", "quarry"].includes(s.scene) && evGet(s, `shadow_${s.scene}`) !== s.day) {
+    evSet(s, `shadow_${s.scene}`, s.day)
+    extra += s.day % 2 === 0
+      ? " The stray dog is already here — at the edge of things, in the open, sitting. It watches you arrive the way landlords watch rent come due."
+      : " Forty paces off, at the tree line: the stray dog, keeping the distance it chose. It followed you between places like a rumor with legs."
+  }
+  /* The pathless motivation lands its joke: the road notices a
+   * reason forming whether you meant one or not. */
+  if (!extra && s.player.motivation === "Find my own path" && !s.flags.includes("path_payoff") && (s.flags.includes("entered_deep_chamber") || s.flags.includes("returned_scarf") || s.flags.includes("found_ancient_tablet"))) {
+    add(s, "path_payoff")
+    setJournalStatus(s, "lead-motivation-path", "resolved")
+    addJournal(s, { id: "discovery-a-path", category: "discovery", title: "A PATH, APPARENTLY", text: "You came with no reason worth the name. Somewhere between the clearing and the deep places, one grew anyway — the way paths do: by being walked. The road has noticed, even if you haven't.", status: "open" })
+    recordWorldEvent(s, "The road has decided what to do with you: it gave you a path.")
+    extra += " The stone face in the narration of your life clears its throat. You came here with no reason — no one lost, nothing owed, nothing fled. And yet: here you are, deep in the world's business, carrying its glass and its gossip. A path is just a reason that grew while you were walking. Yours has. The road has noticed, even if you haven't."
+  }
+  /* The narrator-stone remarks on deeds — once each, in the places
+   * where the deed still hangs in the air. */
+  if (!extra) {
+    const asides: Array<{ flag: string; deed: string; scenes: string[]; text: string }> = [
+      { flag: "aside_boar", deed: "track_boar_dead", scenes: ["clearing", "road"], text: " The track east feels wider without the boar on it. You walk it like you own it now. You don't — but the stone face has noticed you walk it that way, and is keeping the observation where it keeps the others." },
+      { flag: "aside_below", deed: "entered_lower_passage", scenes: ["quarry", "clearing"], text: " You carry the smell of the deep out of the quarry with you — cold stone, old orange. The surface world smells of pine and rain and seems, by comparison, almost honest about what it is." },
+      { flag: "aside_door", deed: "stone_door_open", scenes: ["lower-passage", "quarry", "clearing"], text: " Somewhere below, a stone door stands open that was shut for longer than this road has had a name. Doors remember being opened. So does whatever counted on them staying shut." },
+      { flag: "aside_scarf", deed: "returned_scarf", scenes: ["clearing", "road"], text: " A blue scarf changed hands, and the road is measurably less sad for it — a small unit of grief, carried to the right address at last. The stone face approves. It does not say so. Approval is not its department; noticing is." },
+    ]
+    for (const aside of asides) {
+      if (s.flags.includes(aside.deed) && !s.flags.includes(aside.flag) && aside.scenes.includes(s.scene)) {
+        add(s, aside.flag)
+        extra += aside.text
+        break
+      }
+    }
+  }
+  return extra ? { ...result, state: s, message: `${result.message}${extra}` } : result
+}
+
+export function resolveScenario(raw: string, current: GameState): Resolution {
+  return postProcessWorld(raw, current, resolveScenarioBase(raw, current))
+}
 
 export function advanceWorldTime(state: GameState, minutes: number): GameState {
   const next = structuredClone(state)
@@ -2092,7 +2365,17 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
   return {
     ...base,
     ...saved,
-    journal: (savedJournal ?? derived.journal).map(renameShardEntry),
+    journal: (() => {
+      const entries = (savedJournal ?? derived.journal).map(renameShardEntry)
+      /* A pathless character's lead is written at creation; a save
+       * from before the thread existed has the motivation but not
+       * the entry. Restore it, at the status its flags have earned. */
+      if ((saved.player?.motivation ?? 'Find my own path') === 'Find my own path' && !entries.some(entry => entry.id === 'lead-motivation-path')) {
+        const flags = Array.isArray(saved.flags) ? saved.flags : []
+        entries.push({ id: 'lead-motivation-path', category: 'lead', title: 'NO PATH AT ALL', text: 'You came here with no reason worth the name. No one is waiting, nothing is owed, nothing is lost. The road is deciding what to do with you.', day: saved.day ?? 1, time: typeof saved.time === 'string' ? saved.time : '18:00', status: flags.includes('path_payoff') ? 'resolved' : 'open' })
+      }
+      return entries
+    })(),
     rumors: savedRumors ?? derived.rumors,
     player: {
       ...base.player,

@@ -171,6 +171,9 @@ const INVESTIGATE_GATES: Record<string, { x: number; z: number; range: number; a
   'blue-scarf': { ...SCARF_POS, range: 1.5, approachLabel: 'Approach the Blue Scarf', approachCommand: 'approach the blue scarf' },
   'strange-light': { ...LIGHT_POS, range: 2.0, approachLabel: 'Approach the Strange Light', approachCommand: 'approach the strange light' },
   'shack': { ...SHACK_POS, range: 2.8, approachLabel: 'Approach the Shack', approachCommand: 'approach the shack' },
+  /* The milestone's handler auto-approaches inside 4.0 and refuses
+   * beyond it, so the picker's approach offer uses that same 4.0. */
+  'milestone': { x: 6.5, z: -2, range: 4.0, approachLabel: 'Approach the Milestone', approachCommand: 'approach the milestone' },
 }
 /* Combat ranges, mirrored from the engine's combat constants. */
 const MELEE_RANGE = 1.3
@@ -195,6 +198,11 @@ function colorFor(action: DeckAction): TileColor {
   /* mending first: in a fight it arrives wearing kind 'combat',
    * and its amber must survive that — the override is the point */
   if (action.command === 'cast mending') return 'seek'
+  /* Reading the tablet and opening the letter are knowledge, not
+   * loot: the inscription is the mystery itself, and the letter is
+   * the personal layer — both wear amber wherever they appear. */
+  if (action.command === 'read the ancient stone tablet') return 'seek'
+  if (action.command === 'open the sealed letter') return 'seek'
   if (action.kind === 'combat' || action.kind === 'creature') return 'danger'
   if (action.command === 'stay quiet') return 'rest'
   if (action.command === 'climb') return 'move'
@@ -356,6 +364,8 @@ function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
   const inv = s.player.inventory
   if (npc.id === 'mara-venn') {
     if (npc.trust >= 0) children.push({ label: 'Ask About Her Brother', command: 'ask Mara about her brother', kind: 'talk' })
+    if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) children.push({ label: "Tell Her About Tomas's Note", command: 'tell Mara about the note', kind: 'talk' })
+    if (has(s, 'found_milestone_mark') && !has(s, 'told_mara_milestone')) children.push({ label: 'Tell Her About the Milestone', command: 'tell Mara about the milestone', kind: 'talk' })
     if (inv.includes('blue scarf')) children.push({ label: 'Give Her the Blue Scarf', command: 'give the blue scarf to Mara', kind: 'item' })
     if (!has(s, 'mara_helped')) children.push({ label: 'Offer to Help', command: 'offer to help Mara', kind: 'talk' })
     if (has(s, 'mara_wronged')) children.push({ label: 'Apologize', command: 'apologize to Mara', kind: 'talk' })
@@ -364,6 +374,7 @@ function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
   } else if (npc.id === 'old-bramble') {
     children.push({ label: 'Ask About the Road', command: 'ask Old Bramble about the road', kind: 'talk' })
     children.push({ label: 'Ask About the Quarry', command: 'ask Old Bramble about the quarry', kind: 'talk' })
+    if (inv.includes('creased family portrait') && !has(s, 'bramble_portrait_seen')) children.push({ label: 'Show the Portrait', command: 'show the portrait to Old Bramble', kind: 'talk' })
   } else if (npc.id === 'derren-holt') {
     const keepers = standingOf(s, 'quarry-keepers')
     if (keepers <= -2) {
@@ -373,6 +384,10 @@ function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
     }
     children.push({ label: 'Ask About Tomas', command: 'ask Derren about Tomas', kind: 'talk' })
     children.push({ label: 'Ask About the Lights', command: 'ask Derren about the lights', kind: 'talk' })
+    if (inv.includes('debt marker') && !has(s, 'debt_paid')) {
+      if (!has(s, 'derren_named_debt')) children.push({ label: 'Ask About the Debt Marker', command: 'ask Derren about the debt marker', kind: 'talk' })
+      else children.push({ label: 'Give Him the Debt Marker', command: 'give the debt marker to Derren', kind: 'item' })
+    }
     if (npc.trust >= 0 && !has(s, 'derren_winch_hint')) children.push({ label: 'Ask About the Winch', command: 'ask Derren about the winch', kind: 'talk' })
     if (!has(s, 'derren_helped')) children.push({ label: 'Offer to Help', command: 'offer to help Derren', kind: 'talk' })
     if (has(s, 'derren_wronged')) children.push({ label: 'Apologize', command: 'apologize to Derren', kind: 'talk' })
@@ -427,6 +442,26 @@ function sceneEntries(s: GameState): DeckAction[] {
   const inv = s.player.inventory
   if (s.scene === 'clearing' || s.scene === 'road') {
     out.push({ label: 'Enter the Shack', command: 'go in the shack', kind: 'enter', meta: 'MOVE · THE SHACK' })
+  }
+  if (s.scene === 'road') {
+    const stray = (s.creatures ?? []).find(c => c.id === 'road-dog')
+    if (stray?.alive && stray.fledDay !== s.day && inv.includes('dried rations') && !has(s, 'fed_road_dog')) {
+      out.push({ label: 'Feed the Stray Dog', command: 'feed the stray dog', kind: 'talk', meta: 'TALK · IT REMEMBERS MEALS' })
+    }
+    /* The wallow only gives up its secret once the boar is off its
+     * ground — dead, or driven off for the day. While the boar
+     * stands in it, the deck offers nothing: the resolver would
+     * only describe the landlord. */
+    const boar = (s.creatures ?? []).find(c => c.id === 'track-boar')
+    if (boar && (!boar.alive || boar.fledDay === s.day) && !has(s, 'found_second_fragment')) {
+      out.push({ label: "Search the Boar's Wallow", command: "search the boar's wallow", kind: 'investigate', meta: 'INVESTIGATE · WHAT IT GUARDED' })
+    }
+  }
+  if ((s.scene === 'clearing' || s.scene === 'quarry') && has(s, 'road_dog_shadowing') && inv.includes('dried rations') && !has(s, 'fed_road_dog')) {
+    const stray = (s.creatures ?? []).find(c => c.id === 'road-dog')
+    if (stray?.alive && stray.fledDay !== s.day) {
+      out.push({ label: 'Feed the Stray Dog', command: 'feed the stray dog', kind: 'talk', meta: 'TALK · IT REMEMBERS MEALS' })
+    }
   }
   if (s.scene === 'quarry') {
     if (!has(s, 'winch_repaired')) {
@@ -526,6 +561,8 @@ function packGroup(s: GameState): DeckGroup | null {
   if (inv.includes('spellbook')) children.push({ label: 'Read the Spellbook', command: 'read my spellbook', kind: 'item' })
   const keepsake = inv.find(item => KEEPSAKES.includes(item))
   if (keepsake) children.push({ label: `Examine the ${keepsake}`, command: `examine my ${keepsake}`, kind: 'item' })
+  if (inv.includes('sealed letter') && !has(s, 'letter_opened')) children.push({ label: 'Open the Sealed Letter', command: 'open the sealed letter', kind: 'item' })
+  if (inv.includes('ancient stone tablet')) children.push({ label: 'Read the Ancient Tablet', command: 'read the ancient stone tablet', kind: 'item' })
   if (s.player.skills.includes('minor magic') && s.player.health < s.player.maxHealth) {
     children.push({ label: 'Mend My Wounds', command: 'cast mending', kind: 'item' })
   }

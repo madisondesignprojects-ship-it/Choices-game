@@ -574,7 +574,9 @@ describe('field journal categories and rumors', () => {
     hearRumor(world, RUMOR_CATALOG['bramble-three-figures'])
     resolveRumor(world, 'bramble-three-figures', 'false')
     expect(world.rumors[0].status).toBe('false')
-    expect(world.journal[0].status).toBe('false')
+    /* journal[0] is the pathless character's own lead (written at
+     * creation); the rumor's entry is found by its id. */
+    expect(world.journal.find(entry => entry.id === 'rumor-bramble-three-figures')?.status).toBe('false')
   })
 
   it('rebuilds journal categories for older saves that only have flags', () => {
