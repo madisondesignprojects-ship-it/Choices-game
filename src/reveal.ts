@@ -25,7 +25,7 @@
  * The two coincided on average and drifted on every real line.
  */
 
-export const REVEAL_MS_PER_CHAR = 32
+export const REVEAL_MS_PER_CHAR = 78
 export const REVEAL_FAST_MULTIPLIER = 4
 export const SENTENCE_HOLD_MS = 190
 export const CLAUSE_HOLD_MS = 95
