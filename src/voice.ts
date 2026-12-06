@@ -54,20 +54,7 @@ const liveLines = new Set<VoiceLine>()
 
 export function setVoiceEnabled(value: boolean): void {
   enabled = value
-}
-
-export function isVoiceEnabled(): boolean {
-  return enabled
-}
-
-export function stopNarrator(): void {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
-  activeNarration = null
-}
-
-export function setVoiceEnabled(value: boolean) {
-  enabled = value
-  if (!value) { stopNarrator(); for (const line of [...liveLines]) line.stop() }
+  if (!value) for (const line of [...liveLines]) line.stop()
 }
 
 /** The sound of one syllable: a vowel-formant blip, fired at the
