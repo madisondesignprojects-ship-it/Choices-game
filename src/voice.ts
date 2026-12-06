@@ -65,7 +65,7 @@ function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoi
   const stable = [...english].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
   const preferredNames = ['guy', 'daniel', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'george', 'arthur', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
   cachedNarratorVoice = preferredNames
-    .map(name => stable.find(voice => new RegExp('\\\\b' + name + '\\\\b', 'i').test(voice.name)))
+    .map(name => stable.find(voice => voice.name.toLowerCase().includes(name)))
     .find((voice): voice is SpeechSynthesisVoice => !!voice)
     ?? stable.find(voice => voice.localService && /natural|enhanced/i.test(voice.name))
     ?? stable.find(voice => voice.localService)
