@@ -3,7 +3,7 @@ import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolve
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { setVoiceEnabled, startVoiceLine } from './voice'
+import { setVoiceEnabled, speakNarrator, startVoiceLine, stopNarrator } from './voice'
 import { TextReveal, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
@@ -188,7 +188,7 @@ function SettingsPanel(props: SettingsProps) {
     <label className="setting-row"><span><b>MUSIC</b><small>Exploration, location, and combat themes</small></span><input type="checkbox" checked={musicEnabled} onChange={e => setMusicEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>SOUND EFFECTS</b><small>Combat, movement, and interface sounds</small></span><input type="checkbox" checked={sfxEnabled} onChange={e => setSfxEnabledState(e.target.checked)} /></label>
     <label className="setting-row"><span><b>AMBIENCE</b><small>Environmental atmosphere and subtle world sounds</small></span><input type="checkbox" checked={ambientEnabled} onChange={e => setAmbientEnabledState(e.target.checked)} /></label>
-    <label className="setting-row"><span><b>CHARACTER VOICES</b><small>Chirpy, Animal Crossing-style vocal sounds for spoken text</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
+    <label className="setting-row"><span><b>VOICE NARRATION</b><small>Natural spoken male narrator using your device’s built-in voice</small></span><input type="checkbox" checked={voiceEnabled} onChange={e => setVoiceEnabledState(e.target.checked)} /></label>
     <label className="setting-volume"><span><b>MASTER VOLUME</b><strong>{Math.round(audioVolume * 100)}%</strong></span><input type="range" min="0" max="1" step="0.01" value={audioVolume} onChange={e => setAudioVolumeState(Number(e.target.value))} /></label>
     <p className="quiet settings-note">Settings are saved automatically on this device.</p>
     {onBack && <button className="primary settings-back" onClick={onBack}>BACK TO GAME</button>}
@@ -222,7 +222,9 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
   const revealRef = useRef<TextReveal | null>(null)
 
   useEffect(() => {
-    const line = startVoiceLine(text, voiceStyleForLine(text, scene, combat))
+    const style = voiceStyleForLine(text, scene, combat)
+    const usesSpeech = style === 'narrator' && speakNarrator(text)
+    const line = usesSpeech ? null : startVoiceLine(text, style)
     const reveal = new TextReveal(text, {
       onChar: index => line?.feed(index),
     })
@@ -244,6 +246,7 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
     return () => {
       cancelAnimationFrame(raf)
       line?.stop()
+      if (usesSpeech) stopNarrator()
       revealRef.current = null
     }
   }, [text, scene, combat])
