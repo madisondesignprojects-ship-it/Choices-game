@@ -63,8 +63,10 @@ function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoi
   const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
   if (!english.length) return undefined
   const stable = [...english].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
-  const preferred = /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\b/i
-  cachedNarratorVoice = stable.find(voice => preferred.test(voice.name))
+  const preferredNames = ['guy', 'daniel', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'george', 'arthur', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
+  cachedNarratorVoice = preferredNames
+    .map(name => stable.find(voice => new RegExp('\\\\b' + name + '\\\\b', 'i').test(voice.name)))
+    .find((voice): voice is SpeechSynthesisVoice => !!voice)
     ?? stable.find(voice => voice.localService && /natural|enhanced/i.test(voice.name))
     ?? stable.find(voice => voice.localService)
     ?? stable[0]
@@ -84,6 +86,7 @@ export function speakNarrator(text: string): boolean {
     const utterance = new SpeechSynthesisUtterance(text)
     const voice = chooseNarratorVoice(synthesis.getVoices())
     if (voice) utterance.voice = voice
+    else if (cachedNarratorVoice === undefined) cachedNarratorVoice = null // lock to the system default if this device exposes no voice list
     utterance.pitch = 0.9
     utterance.rate = 0.9
     utterance.volume = 0.42
