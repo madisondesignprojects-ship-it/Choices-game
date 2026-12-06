@@ -50,34 +50,68 @@ const STYLES: Record<string, VoiceStyle> = {
 }
 
 let enabled = true
+let narratorVolume = 0.88
 const liveLines = new Set<VoiceLine>()
 let activeNarration: SpeechSynthesisUtterance | null = null
+let narrationRequest = 0
 
 /**
- * Use the browser's built-in speech engine for the narrator. This is
- * free, requires no API key or network service, and lets the operating
- * system provide its installed voices. Prefer a recognizably masculine
- * English voice; fall back to the best available English system voice.
+ * Prefer a low, natural English voice, but never depend on a paid service
+ * or a network request. Voice inventories can arrive asynchronously on
+ * Safari, so wait briefly for voiceschanged before choosing the fallback.
  */
+function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
+  if (!english.length) return undefined
+  const masculineNames = /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko|oliver|liam|george|arthur|andrew)\\b/i
+  const namedMale = english.find(voice => masculineNames.test(voice.name) || /male/i.test(voice.name))
+  if (namedMale) return namedMale
+  const enhanced = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
+  if (enhanced) return enhanced
+  return english.find(voice => voice.localService) ?? english[0]
+}
+
+export function setNarratorVolume(value: number): void {
+  narratorVolume = Math.max(0, Math.min(1, value))
+  if (activeNarration) activeNarration.volume = narratorVolume
+}
+
 export function speakNarrator(text: string): boolean {
   if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
   const synthesis = window.speechSynthesis
+  const request = ++narrationRequest
   synthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
+  activeNarration = null
+
+  const begin = () => {
+    if (request !== narrationRequest || !enabled) return
+    const utterance = new SpeechSynthesisUtterance(text)
+    const selected = chooseNarratorVoice(synthesis.getVoices())
+    if (selected) utterance.voice = selected
+    /* Keep the delivery measured and low without pushing pitch so far
+       down that the built-in voice becomes muddy or robotic. */
+    utterance.pitch = 0.68
+    utterance.rate = 0.88
+    utterance.volume = narratorVolume
+    activeNarration = utterance
+    utterance.onend = () => { if (activeNarration === utterance) activeNarration = null }
+    utterance.onerror = () => { if (activeNarration === utterance) activeNarration = null }
+    synthesis.speak(utterance)
+  }
+
   const voices = synthesis.getVoices()
-  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
-  const maleVoice = english.find(voice => /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko)\b|english.*male|male.*english/i.test(voice.name))
-    ?? english.find(voice => /\bmale\b/i.test(voice.name))
-  const naturalVoice = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
-  const selected = maleVoice ?? naturalVoice ?? english.find(voice => voice.localService) ?? english[0]
-  if (selected) utterance.voice = selected
-  utterance.pitch = 0.72
-  utterance.rate = 0.9
-  utterance.volume = 0.95
-  activeNarration = utterance
-  utterance.onend = () => { if (activeNarration === utterance) activeNarration = null }
-  utterance.onerror = () => { if (activeNarration === utterance) activeNarration = null }
-  synthesis.speak(utterance)
+  if (voices.length) begin()
+  else {
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      synthesis.removeEventListener?.('voiceschanged', finish)
+      begin()
+    }
+    synthesis.addEventListener?.('voiceschanged', finish, { once: true })
+    window.setTimeout(finish, 450)
+  }
   return true
 }
 
