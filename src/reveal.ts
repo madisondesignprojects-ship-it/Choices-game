@@ -182,25 +182,25 @@ export type DialogueVoiceSegment = { start: number; end: number; text: string; s
 export function splitNarrationAndDialogue(text: string): { narration: string; dialogue: DialogueVoiceSegment[] } {
   const dialogue: DialogueVoiceSegment[] = []
   const removed: Array<{ start: number; end: number }> = []
-  const quotePattern = /“([^”]+)”|"([^"\\n]+)"/g
+  const quotePattern = /“([^”]+)”|"([^"\n]+)"/g
   let match: RegExpExecArray | null
   while ((match = quotePattern.exec(text)) !== null) {
     const spoken = match[1] ?? match[2] ?? ''
     if (!spoken.trim()) continue
     const before = text.slice(Math.max(0, match.index - 150), match.index)
     const after = text.slice(match.index + match[0].length, match.index + match[0].length + 90)
-    const label = before.match(/\\*\\*(Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\\*\\*\\s*$/i)
-    const namedSpeaker = /\\b(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\\b[\\s\\S]{0,90}\\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?|creaks?)\\b/i.test(before)
-    const attributedPronoun = /\\b(?:he|she|they|it)\\s+(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\\b/i.test(after)
-    const attributedSpeech = /\\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\\b/i.test(before.slice(-65))
+    const label = before.match(/\*\*(Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\*\*\s*$/i)
+    const namedSpeaker = /\b(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\b[\s\S]{0,90}\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?|creaks?)\b/i.test(before)
+    const attributedPronoun = /\b(?:he|she|they|it)\s+(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(after)
+    const attributedSpeech = /\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(before.slice(-65))
     if (!label && !namedSpeaker && !attributedPronoun && !attributedSpeech) continue
 
     const start = match.index + 1
     const prefix = before
     let style = 'village'
-    if (/old\\s+bramble|bramble/i.test(prefix)) style = 'bush'
-    else if (/mara(?:\\s+venn)?/i.test(prefix)) style = 'mara'
-    else if (/derren(?:\\s+holt)?/i.test(prefix)) style = 'derren'
+    if (/old\s+bramble|bramble/i.test(prefix)) style = 'bush'
+    else if (/mara(?:\s+venn)?/i.test(prefix)) style = 'mara'
+    else if (/derren(?:\s+holt)?/i.test(prefix)) style = 'derren'
     dialogue.push({ start, end: start + spoken.length, text: spoken, style })
     removed.push({ start: match.index, end: match.index + match[0].length })
   }
@@ -213,8 +213,8 @@ export function splitNarrationAndDialogue(text: string): { narration: string; di
   }
   narrationParts.push(text.slice(cursor))
   const narration = narrationParts.join(' ')
-    .replace(/\\*\\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\\*\\*\\s*/gi, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\*\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\*\*\s*/gi, '')
+    .replace(/\s+/g, ' ')
     .trim()
   return { narration, dialogue }
 }
