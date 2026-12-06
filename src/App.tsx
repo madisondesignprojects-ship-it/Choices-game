@@ -3,7 +3,7 @@ import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolve
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
-import { setVoiceEnabled, startVoiceLine } from './voice'
+import { setVoiceEnabled, speakNarrator, stopNarrator, startVoiceLine } from './voice'
 import { TextReveal, voiceStyleForLine } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
@@ -223,7 +223,8 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
 
   useEffect(() => {
     const style = voiceStyleForLine(text, scene, combat)
-    const line = startVoiceLine(text, style)
+    const line = style === 'narrator' ? null : startVoiceLine(text, style)
+    if (style === 'narrator') speakNarrator(text)
     const reveal = new TextReveal(text, {
       onChar: index => line?.feed(index),
     })
@@ -245,6 +246,7 @@ function NarrationBox({ text, scene, combat, situation, accelerateRef }: Narrati
     return () => {
       cancelAnimationFrame(raf)
       line?.stop()
+      if (style === 'narrator') stopNarrator()
       revealRef.current = null
     }
   }, [text, scene, combat])
