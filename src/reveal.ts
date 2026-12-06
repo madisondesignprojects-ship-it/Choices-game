@@ -170,3 +170,36 @@ export function voiceStyleForLine(text: string, scene = 'field', combat = false)
   void scene // narration is the narrator's, wherever it happens
   return 'narrator'
 }
+
+
+export type DialogueVoiceSegment = { start: number; end: number; text: string; style: string }
+
+/**
+ * Quoted dialogue belongs to an NPC; unquoted prose belongs to the
+ * narrator. The text itself remains untouched for display/reveal.
+ * Bold speaker labels are attribution, not narration.
+ */
+export function splitNarrationAndDialogue(text: string): { narration: string; dialogue: DialogueVoiceSegment[] } {
+  const dialogue: DialogueVoiceSegment[] = []
+  const parts: string[] = []
+  const quotePattern = /“([^”]+)”|"([^"\\n]+)"/g
+  let cursor = 0
+  let match: RegExpExecArray | null
+  while ((match = quotePattern.exec(text)) !== null) {
+    const spoken = match[1] ?? match[2] ?? ''
+    if (!spoken.trim()) continue
+    const openingLength = match[0].startsWith('“') ? 1 : 1
+    const start = match.index + openingLength
+    const prefix = text.slice(Math.max(0, match.index - 120), match.index)
+    let style = 'village'
+    if (/old\\s+bramble|bramble/i.test(prefix)) style = 'bush'
+    else if (/mara(?:\\s+venn)?/i.test(prefix)) style = 'mara'
+    else if (/derren(?:\\s+holt)?/i.test(prefix)) style = 'derren'
+    dialogue.push({ start, end: start + spoken.length, text: spoken, style })
+    parts.push(text.slice(cursor, match.index))
+    cursor = match.index + match[0].length
+  }
+  parts.push(text.slice(cursor))
+  const narration = parts.join(' ').replace(/\\*\\*(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\\*\\*\\s*:?/gi, '').replace(/\\s+/g, ' ').trim()
+  return { narration, dialogue }
+}
