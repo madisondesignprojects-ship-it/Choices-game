@@ -66,8 +66,8 @@ export function speakNarrator(text: string): boolean {
   const utterance = new SpeechSynthesisUtterance(text)
   const voices = synthesis.getVoices()
   const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
-  const maleVoice = english.find(voice => /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko)\\b|english.*male|male.*english/i.test(voice.name))
-    ?? english.find(voice => /\\bmale\\b/i.test(voice.name))
+  const maleVoice = english.find(voice => /\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko)\b|english.*male|male.*english/i.test(voice.name))
+    ?? english.find(voice => /\bmale\b/i.test(voice.name))
   const naturalVoice = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
   const selected = maleVoice ?? naturalVoice ?? english.find(voice => voice.localService) ?? english[0]
   if (selected) utterance.voice = selected
