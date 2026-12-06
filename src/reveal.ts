@@ -190,7 +190,7 @@ export function splitNarrationAndDialogue(text: string): { narration: string; di
     const before = text.slice(Math.max(0, match.index - 150), match.index)
     const after = text.slice(match.index + match[0].length, match.index + match[0].length + 90)
     const label = before.match(/\*\*(Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?):?\*\*\s*$/i)
-    const namedSpeaker = /\b(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\b[\s\S]{0,90}\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?|creaks?)\b/i.test(before)
+    const namedSpeaker = /\b(?:Old Bramble|Mara(?: Venn)?|Derren(?: Holt)?)\b/i.test(before.slice(-110))
     const attributedPronoun = /\b(?:he|she|they|it)\s+(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(after)
     const attributedSpeech = /\b(?:says?|asks?|replies?|answers?|whispers?|mutters?|calls?|shouts?)\b/i.test(before.slice(-65))
     if (!label && !namedSpeaker && !attributedPronoun && !attributedSpeech) continue
