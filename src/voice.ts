@@ -54,66 +54,183 @@ const liveLines = new Set<VoiceLine>()
 
 let activeNarration: SpeechSynthesisUtterance | null = null
 let narrationRequest = 0
-let cachedNarratorVoice: SpeechSynthesisVoice | null | undefined
 
-/** Resolve the system voice once, then reuse that exact voice for every
- * line. Sorting makes the fallback deterministic when voice order varies. */
-function chooseNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
-  if (cachedNarratorVoice !== undefined) return cachedNarratorVoice ?? undefined
+/* ------------------------------------------------------------------
+ * THE NARRATOR'S ONE VOICE.
+ *
+ * The narrator is spoken by the browser's speech synthesis, and the
+ * voice it uses is chosen HERE, once, deterministically — because
+ * the previous selector let load timing choose instead, and Jacob
+ * heard the result: "It keeps giving different voices. I need the
+ * same one, the whisper creepy one that it usually plays."
+ *
+ * The old mechanism, and why it wandered: speechSynthesis
+ * .getVoices() is EMPTY until the browser finishes loading its
+ * voice list asynchronously, and the list grows in stages (a
+ * partial list first, the full list later). The old code raced
+ * that load against a 500ms timeout and cached whatever the
+ * moment produced:
+ *   - timeout with the list still empty → the cache was written
+ *     as null, "no voice", i.e. the OS DEFAULT voice — locked
+ *     for the whole session;
+ *   - a partial list at the first line → a pick made from the
+ *     partial list (a compact variant, or a different name than
+ *     the full list would have given) — also locked all session;
+ *   - the full list ready in time → the preferred voice — locked.
+ * Same device, same settings, different narrators, decided by a
+ * coin flip at page load. The string of "stabilize/lock the
+ * narrator voice" commits in this file's history all patched the
+ * PICK; the race that fed it survived every one.
+ *
+ * The rule now: a voice is locked ONLY from a settled list. The
+ * first narration line waits until the list has been non-empty
+ * and quiet (no voiceschanged) for NARRATOR_VOICE_SETTLE_MS, with
+ * a hard cap of NARRATOR_VOICE_WAIT_CAP_MS; if the cap passes
+ * with the list still empty, that one line speaks with no
+ * explicit voice and NOTHING is locked — the next line tries
+ * again. Once locked, that exact voice object serves every
+ * narrator line, at the fixed delivery below (pitch 0.9, rate
+ * 0.9, volume 0.42 — low, slow and quiet: the whisper-creepy
+ * delivery Jacob asked to keep). The preference order itself is
+ * unchanged from the version Jacob approved by ear: it is the
+ * pick he usually hears, now made the pick he ALWAYS hears.
+ * ------------------------------------------------------------------ */
+
+export const NARRATOR_PITCH = 0.9
+export const NARRATOR_RATE = 0.9
+export const NARRATOR_VOLUME = 0.42
+export const NARRATOR_VOICE_SETTLE_MS = 250
+export const NARRATOR_VOICE_WAIT_CAP_MS = 2500
+
+const NARRATOR_VOICE_PREFERENCES = ['guy', 'daniel', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'george', 'arthur', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
+
+/** The narrator voice pick, as a pure function of the voice list:
+ * the same list always yields the same voice, in any order.
+ * Sorting by voiceURI makes the fallback deterministic when the
+ * browser reports its voices in varying order. Returns null when
+ * the list holds no English voice — null means "no decision yet",
+ * never a decision in favour of the default voice. */
+export function pickNarratorVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
-  if (!english.length) return undefined
+  if (!english.length) return null
   const stable = [...english].sort((a, b) => a.voiceURI.localeCompare(b.voiceURI))
-  const preferredNames = ['guy', 'daniel', 'david', 'alex', 'mark', 'james', 'aaron', 'thomas', 'ryan', 'george', 'arthur', 'andrew', 'liam', 'oliver', 'fred', 'bruce', 'albert', 'eddy', 'rocko']
-  cachedNarratorVoice = preferredNames
+  return NARRATOR_VOICE_PREFERENCES
     .map(name => stable.find(voice => voice.name.toLowerCase().includes(name)))
     .find((voice): voice is SpeechSynthesisVoice => !!voice)
     ?? stable.find(voice => voice.localService && /natural|enhanced/i.test(voice.name))
     ?? stable.find(voice => voice.localService)
     ?? stable[0]
-  return cachedNarratorVoice
 }
 
-/** Browser-native spoken narration. The conservative volume and pitch
- * avoid the harsh, strained delivery some system voices produce. */
+type SpeechChannel = {
+  synthesis: SpeechSynthesis
+  createUtterance: (text: string) => SpeechSynthesisUtterance
+}
+
+let speechChannelOverride: SpeechChannel | null = null
+
+function speechChannel(): SpeechChannel | null {
+  if (speechChannelOverride) return speechChannelOverride
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return null
+  return { synthesis: window.speechSynthesis, createUtterance: text => new SpeechSynthesisUtterance(text) }
+}
+
+let lockedNarratorVoice: SpeechSynthesisVoice | null = null
+let voiceWaiters: Array<(voice: SpeechSynthesisVoice | null) => void> = []
+type VoiceWait = {
+  synthesis: SpeechSynthesis
+  settleTimer: ReturnType<typeof setTimeout> | null
+  capTimer: ReturnType<typeof setTimeout> | null
+  onVoicesChanged: () => void
+}
+let voiceWait: VoiceWait | null = null
+
+function endVoiceWait(): void {
+  if (!voiceWait) return
+  const wait = voiceWait
+  voiceWait = null
+  if (wait.settleTimer !== null) clearTimeout(wait.settleTimer)
+  if (wait.capTimer !== null) clearTimeout(wait.capTimer)
+  wait.synthesis.removeEventListener?.('voiceschanged', wait.onVoicesChanged)
+}
+
+/** Resolve with the narrator's voice: immediately when one is
+ * already locked; otherwise once the voice list has settled. The
+ * callback fires exactly once. A null resolution means the list
+ * never arrived inside the cap — the caller speaks this line
+ * without an explicit voice and nothing is locked, so a later
+ * line can still claim the real voice when the list shows up. */
+function whenNarratorVoiceReady(synthesis: SpeechSynthesis, cb: (voice: SpeechSynthesisVoice | null) => void): void {
+  if (lockedNarratorVoice) { cb(lockedNarratorVoice); return }
+  voiceWaiters.push(cb)
+  if (voiceWait) return
+  const wait: VoiceWait = { synthesis, settleTimer: null, capTimer: null, onVoicesChanged: () => {} }
+  voiceWait = wait
+  const settle = (voice: SpeechSynthesisVoice | null) => {
+    if (voice) lockedNarratorVoice = voice
+    endVoiceWait()
+    const waiters = voiceWaiters
+    voiceWaiters = []
+    for (const waiter of waiters) waiter(voice)
+  }
+  const armSettle = () => {
+    if (!synthesis.getVoices().length) return
+    if (wait.settleTimer !== null) clearTimeout(wait.settleTimer)
+    wait.settleTimer = setTimeout(() => settle(pickNarratorVoice(synthesis.getVoices())), NARRATOR_VOICE_SETTLE_MS)
+  }
+  wait.onVoicesChanged = armSettle
+  synthesis.addEventListener?.('voiceschanged', armSettle)
+  armSettle()
+  wait.capTimer = setTimeout(() => settle(pickNarratorVoice(synthesis.getVoices())), NARRATOR_VOICE_WAIT_CAP_MS)
+}
+
+/** Test seam, in the spirit of VoiceLine's injectable SyllableSink:
+ * lets tests drive speakNarrator against a staged fake
+ * speechSynthesis (empty list → partial → full) and observe every
+ * utterance created. Installing or clearing a channel forgets any
+ * locked voice and any pending wait, so no state leaks between
+ * scenarios. */
+export function _setSpeechChannelForTests(channel: SpeechChannel | null): void {
+  speechChannelOverride = channel
+  lockedNarratorVoice = null
+  voiceWaiters = []
+  endVoiceWait()
+}
+
+/** Browser-native spoken narration — always the narrator's one
+ * locked voice (see the block comment above), at the fixed low,
+ * slow, quiet delivery. The conservative volume and pitch avoid
+ * the harsh, strained delivery some system voices produce. */
 export function speakNarrator(text: string): boolean {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
-  const synthesis = window.speechSynthesis
+  if (!enabled) return false
+  const channel = speechChannel()
+  if (!channel) return false
+  const { synthesis } = channel
   const request = ++narrationRequest
   synthesis.cancel()
   activeNarration = null
-  const begin = () => {
+  const speak = (voice: SpeechSynthesisVoice | null) => {
     if (request !== narrationRequest || !enabled) return
-    const utterance = new SpeechSynthesisUtterance(text)
-    const voice = chooseNarratorVoice(synthesis.getVoices())
+    const utterance = channel.createUtterance(text)
     if (voice) utterance.voice = voice
-    else if (cachedNarratorVoice === undefined) cachedNarratorVoice = null // lock to the system default if this device exposes no voice list
-    utterance.pitch = 0.9
-    utterance.rate = 0.9
-    utterance.volume = 0.42
+    utterance.pitch = NARRATOR_PITCH
+    utterance.rate = NARRATOR_RATE
+    utterance.volume = NARRATOR_VOLUME
     activeNarration = utterance
     const clear = () => { if (activeNarration === utterance) activeNarration = null }
     utterance.onend = clear
     utterance.onerror = clear
     synthesis.speak(utterance)
   }
-  if (synthesis.getVoices().length) begin()
-  else {
-    let settled = false
-    const finish = () => {
-      if (settled) return
-      settled = true
-      synthesis.removeEventListener?.('voiceschanged', finish)
-      begin()
-    }
-    synthesis.addEventListener?.('voiceschanged', finish, { once: true })
-    window.setTimeout(finish, 500)
-  }
+  if (lockedNarratorVoice) speak(lockedNarratorVoice)
+  else whenNarratorVoiceReady(synthesis, speak)
   return true
 }
 
 export function stopNarrator(): void {
   narrationRequest++
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  const channel = speechChannel()
+  if (channel) channel.synthesis.cancel()
   activeNarration = null
 }
 
