@@ -15,7 +15,7 @@ describe('Wayward World engine', () => {
     const world = createWorld('Rowan', 'Wanderer')
     const result = resolveScenario('I use', world)
     expect(result.accepted).toBe(false)
-    expect(result.message).toMatch(/clearer target or detail/i)
+    expect(result.message).toMatch(/clearer target/i)
     expect(result.state.player.inventory).toEqual(world.player.inventory)
   })
 
@@ -952,7 +952,7 @@ describe('accepted actions always produce fresh outcome text', () => {
     const refused = resolveScenario('I ask Derren about Tomas', threatened.state)
     expect(refused.accepted).toBe(false)
     expect(refused.message).toMatch(/will not speak with you/)
-    expect(refused.message).toMatch(/apologize to Derren/i)
+    expect(refused.message).toMatch(/Apologize button at his post/i)
     const apology = resolveScenario('I apologize to Derren', threatened.state)
     expect(apology.accepted).toBe(true)
     expect(apology.state.factions.find(faction => faction.id === 'quarry-keepers')?.standing).toBe(-1)

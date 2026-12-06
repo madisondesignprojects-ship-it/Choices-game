@@ -19,8 +19,14 @@ const GENERIC = [
   /I don't understand that/i,
   /couldn't work out a concrete action/i,
   /couldn't work out a combat action/i,
-  /I understand that you want to .+ but I need a clearer target/i,
+  /I understand that you want to .+ but the world needs a clearer target/i,
   /Describe what you are approaching/i,
+  /* Typed-era instructions must never resurface in a refusal an
+   * offered button can draw: no quoted commands to "try", no
+   * being told to describe or type. The game is buttons only. */
+  /\(try\s*["“]/i,
+  /\btry\s*["“][a-z]/i,
+  /Describe (what|how|which|one)\b/i,
 ]
 
 const flatten = (entries: DeckEntry[]): DeckAction[] =>

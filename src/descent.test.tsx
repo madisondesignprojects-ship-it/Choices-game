@@ -41,8 +41,10 @@ const GENERIC = [
   /I don't understand that/i,
   /couldn't work out a concrete action/i,
   /couldn't work out a combat action/i,
-  /I understand that you want to .+ but I need a clearer target/i,
+  /I understand that you want to .+ but the world needs a clearer target/i,
   /Describe what you are approaching/i,
+  /\(try\s*["“]/i,
+  /Describe (what|how|which|one)\b/i,
 ]
 
 function play(state: GameState, command: string): GameState {

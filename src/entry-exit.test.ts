@@ -152,7 +152,7 @@ describe('entry/exit movement phrasing', () => {
     it('from the clearing, entering the passage is a travel-first rejection', () => {
       const result = resolveScenario('enter the passage', base())
       expect(result.accepted).toBe(false)
-      expect(result.message).toMatch(/reach the quarry first/i)
+      expect(result.message).toMatch(/travel to the quarry first/i)
     })
 
     it.each(PASSAGE_EXITS)('from the passage, "%s" climbs back up to the quarry', (phrase) => {

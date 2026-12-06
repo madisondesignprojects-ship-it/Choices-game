@@ -195,7 +195,7 @@ export const resolveRumor=(s:GameState,id:string,status:Exclude<RumorStatus,'ope
  * and -z is north, matching the movement keys. Display/guidance only. */
 export const directionName=(dx:number,dz:number):string=>{if(Math.hypot(dx,dz)<0.4)return 'right here';const ns=dz<-0.4?'north':dz>0.4?'south':'';const ew=dx>0.4?'east':dx<-0.4?'west':'';return ns&&ew?`${ns}${ew}`:ns||ew};
 export const pacesFrom=(s:GameState,x:number,z:number):number=>Math.max(1,Math.round(Math.hypot(x-s.player.x,z-s.player.z)*5));
-const tooFarMessage=(s:GameState,name:string,x:number,z:number,attempt:string,extra='')=>`${name} is too far away to ${attempt} — about ${pacesFrom(s,x,z)} paces ${directionName(x-s.player.x,z-s.player.z)} of you. Approach ${name} first (try "approach ${name}")${extra?` ${extra}`:''}`;
+const tooFarMessage=(s:GameState,name:string,x:number,z:number,attempt:string,extra='')=>`${name} is too far away to ${attempt} — about ${pacesFrom(s,x,z)} paces ${directionName(x-s.player.x,z-s.player.z)} of you. The Approach button will take you to ${name}.${extra?` ${extra}`:''}`;
 const changeNpcRelationship=(s:GameState,fromId:string,toId:string,amount:number,memory:string)=>{
  const npc=s.npcs.find(person=>person.id===fromId)
  if(!npc)return
@@ -206,7 +206,7 @@ const changeNpcRelationship=(s:GameState,fromId:string,toId:string,amount:number
  const other=s.npcs.find(person=>person.id===toId)
  recordWorldEvent(s,npc.name+"'s relationship with "+(other?.name??toId)+" changed to "+next+".")
 };
-const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"Try a different approach. Describe one action your character could reasonably attempt.",state:s});
+const reject=(s:GameState,message:string):Resolution=>({accepted:false,message,prompt:"That doesn't work. The buttons below are everything you can do from here.",state:s});
 /** Deterministic typo tolerance for the engine's own text matching: a
  * token is rewritten to a known name or verb only when it is at least
  * four letters long (five for names, so "mark" can never become
@@ -564,7 +564,7 @@ const resolveEntryExit = (s: GameState, t: string): Resolution | null => {
     if ((EXIT_WORD.test(t) || /\b(?:go|step|come|get)\s+(?:out|outside)\b/.test(t)) && !SHACK_T.test(t)) return reject(s, "You're not inside anything — the quarry is open ground under open sky. There's nothing here to exit.")
   } else {
     /* clearing or road: one continuous space, and the shack stands in it. */
-    if (entryVerb && PASSAGE_T.test(t)) return reject(s, "The lower passage lies beneath the Old Quarry, sealed under a fallen slab. Reach the quarry first (try \"travel to the quarry\") — the way down starts there.")
+    if (entryVerb && PASSAGE_T.test(t)) return reject(s, "The lower passage lies beneath the Old Quarry, sealed under a fallen slab. Travel to the quarry first — the way down starts there, and the Travel buttons will take you.")
     if (entryVerb && CHAMBER_T.test(t)) return reject(s, "The deep chamber lies beyond the sealed stone door at the far end of the lower passage, beneath the quarry. Reach the lower passage first.")
     if (insideShack && exitishFull(t)) return exitShack()
     /* The shack, its (unmodified) door, or a bare "go in / go
@@ -630,7 +630,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(intent.action==="unknown"){
   const vocab=gibberishVocab(s)
   const unknownToken=t.split(/[^a-z0-9]+/).filter(token=>token.length>=3).find(token=>!vocab.has(token))
-  if(unknownToken)return reject(s,`I don't understand that — I couldn't work out a concrete action from it, and "${unknownToken}" isn't something your character can do here. Try one clear attempt — look around, approach someone by name, question the bush, check your gear, rest, or head down the road.`)
+  if(unknownToken)return reject(s,`I don't understand that — I couldn't work out a concrete action from it, and "${unknownToken}" isn't something your character can do here. The buttons below are the whole of what you can do from here — look around, approach someone, question the bush, check your gear, rest, or head down the road.`)
  }
  if(/\bread\b/.test(t)&&!/notebook|letter|writing|inscription|tablet|scratched|altar|field note|rune|door/.test(t)){
   if(/spellbook|spell book/.test(t)){
@@ -670,11 +670,11 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(targetId==="road-dog")return startCombat(s,"road-dog","player","You set yourself against the stray dog ranging the eastbound track. This is a fight now.",true);
   if(targetId){
    const npc=s.npcs.find(person=>person.id===targetId)!;
-   if(!(NPC_SCENES[npc.id]??[]).includes(s.scene))return reject(s,npc.id==="derren-holt"?"That target is at the Old Quarry, beyond the pine ridge. Travel there first (try \"travel to the quarry\") before attacking it.":`${npc.name} is not here to fight.`);
+   if(!(NPC_SCENES[npc.id]??[]).includes(s.scene))return reject(s,npc.id==="derren-holt"?"That target is at the Old Quarry, beyond the pine ridge. Travel to the quarry first — he is not going anywhere.":`${npc.name} is not here to fight.`);
    return startCombat(s,npc.id,"player",`You turn on ${npc.name}, weapon hand ready. This is a fight now.`,true);
   }
  }
- if(/attack|stab|slash|strike|fight|swing/.test(t)){if(!s.player.inventory.some(x=>/knife|dagger|sword/.test(x)))return reject(s,"You don't have a weapon equipped. You could improvise, but describe what you're using.");s.time="LATE DUSK";return {accepted:true,message:"You draw your small blade and test its balance. There is no clear target in the clearing, so you hold your strike rather than cutting blindly into the dark.",prompt:"The movement in the trees stops. You have a moment to choose your next move.",state:s};}
+ if(/attack|stab|slash|strike|fight|swing/.test(t)){if(!s.player.inventory.some(x=>/knife|dagger|sword/.test(x)))return reject(s,"You don't have a weapon equipped — and there's no clear target in reach anyway. The Attack buttons name everything here you could honestly swing at.");s.time="LATE DUSK";return {accepted:true,message:"You draw your small blade and test its balance. There is no clear target in the clearing, so you hold your strike rather than cutting blindly into the dark.",prompt:"The movement in the trees stops. You have a moment to choose your next move.",state:s};}
  if((/lantern/.test(t)||(/\bglow\b/.test(t)&&!/strange/.test(t)))&&/head|walk|go|move|approach|follow|descend|make my way/.test(t)&&!["quarry","lower-passage","deep-chamber"].includes(s.scene)){
   const mara=s.npcs.find(person=>person.id==="mara-venn")
   if(mara){
@@ -685,7 +685,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   }
  }
  if(/approach|move toward|move closer to|walk toward|walk up to|walk over to|come closer to|sneak toward|sneak over to|sneak to|creep toward|creep closer to|head toward|head over to/.test(t)||(/walk to|walk over to|move to|go to|go over to|run to/.test(t)&&/mara|bush|bramble|shack|door|scarf|derren|winch|light|glow/.test(t))){
-  if(/derren|keeper|guard|quarryman|scarf|blue cloth|winch|light|glow/.test(t)&&s.scene!=="quarry")return reject(s,"That target is at the Old Quarry, beyond the pine ridge. Travel there first (try \"travel to the quarry\") before approaching it.")
+  if(/derren|keeper|guard|quarryman|scarf|blue cloth|winch|light|glow/.test(t)&&s.scene!=="quarry")return reject(s,"That target is at the Old Quarry, beyond the pine ridge. Travel to the quarry first — then it will be within approach.")
   if(/notebook|scratched|writing|footprints/.test(t)&&s.scene!=="lower-passage")return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/door|rune|stone gate/.test(t)&&!["lower-passage","deep-chamber"].includes(s.scene))return reject(s,"That clue is deeper in the lower passage. Reach the passage first.")
   if(/altar|inscription|tablet/.test(t)&&s.scene!=="deep-chamber")return reject(s,"The altar is beyond the sealed door. Reach the deep chamber first.")
@@ -693,7 +693,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   const registeredTarget=getIntentWorldEntities(s).find(entity=>entity.id===intent.entityId)
   const target=registeredTarget?{x:registeredTarget.x,z:registeredTarget.z,name:registeredTarget.name}:/notebook|scratched|writing|footprints/.test(t)?{x:-3.8,z:-4,name:"the scratched writing"}:null
   if(!target&&s.flags.includes("road_dog_shadowing")&&/dog|stray/.test(t)&&(s.scene==="clearing"||s.scene==="quarry"))return {accepted:true,message:"You start toward the stray dog at the edge of the trees. It retreats exactly as far as you advance, unhurried, almost bored — it has measured you and set its distance, and it keeps the measurement like a religion.",prompt:"The stray keeps its distance. It is not leaving, though. That is new.",state:s}
-  if(!target)return reject(s,"Describe what you are approaching: Mara, Derren, the bush, the shack, or a quarry clue.")
+  if(!target)return reject(s,"There's nothing here that answers to that. The Approach buttons name everyone — and everything — you can walk to from where you stand.")
   const dx=target.x-s.player.x,dz=target.z-s.player.z,distance=Math.hypot(dx,dz)
   if(registeredTarget&&registeredTarget.id==="quarry-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"quarry-dog","opponent","You are already within the feral dog's reach — it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar"&&distance<=BOAR_TERRITORY_RANGE)return startCombat(s,"track-boar","opponent","You are already inside the territorial boar's ground — it wheels on you, snorting.")
@@ -733,7 +733,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   passWorldTime(s,4)
   return {accepted:true,message:`You fall in a few paces behind ${npc.name}, matching step without crowding. ${targetId==="mara-venn"?"She glances back once — checking whether you're following her or just sharing the road — and, deciding it's the road, lets you be.":"He checks over his shoulder once, weighs you, and goes back to his rounds without a word."} For now, the way you're both walking is the same way.`,prompt:"What do you do?",state:s}
  }
- if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Describe which way you go and how you approach it.",state:s};}
+ if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Which way do you take from here?",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
   if(/inspect|examine|look|study|investigate/.test(t))return {accepted:true,message:s.flags.includes("derren_rejammed")&&!s.flags.includes("winch_repaired")?"Fresh tool marks score the winch housing, bright in the rust. This wasn't weather or time — someone who knows the mechanism wedged a fresh stone into the lower gear, recently, and meant it. Derren's work, by the care of it. It will still clear the way it cleared before; he knows that too. This wasn't sabotage. It was a message with a return address.":"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
@@ -745,7 +745,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    s.pendingAction={command:"descend",label:"descending into the lower passage"}
    return {accepted:true,message:rejammed?"You work the fresh stone out of the gear — it comes easier than the old one did; it was placed to be found. You brace the wheel and turn, and beneath the quarry the slab shifts aside again. Message received, keeper. Message answered.":"You clear the jammed gear and brace the wheel with your shoulder. The winch groans, then turns. Somewhere beneath the quarry, stone scrapes against stone as a slab shifts aside. A cold draft rises from the opening.",prompt:"The lower passage is open. Do you descend into the dark?",state:s}
   }
-  return reject(s,"Describe how you inspect, repair, or turn the winch.")
+  return reject(s,"The winch can be examined — and, once you know how it works, repaired. Its buttons are the whole of it.")
  }
  if(/mara|traveler/.test(t)&&/derren|keeper/.test(t)&&s.flags.includes("derren_tomas_clue")){
   const mara=s.npcs.find(person=>person.id==="mara-venn")
@@ -755,7 +755,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   return {accepted:true,message:"Mara looks toward the quarry ridge. “Derren told you what he saw? He's difficult — a man who'd argue with his own shadow over the rent — but he watches that place more closely than anyone. If he says Tomas went below, I believe him.”",prompt:"Mara's opinion of Derren has warmed. What do you do next?",state:s}
  }
  if((/derren|keeper|quarryman/.test(t)||(/\bguard\b/.test(t)&&/talk|speak|ask|tell|greet|hello|question|approach|threaten|apologize|help|offer|follow|meet/.test(t)))&&!gestureOnly(t)){
-  if(s.scene!=="quarry")return reject(s,"Derren Holt is too far away to talk to — he keeps the Old Quarry, beyond the pine ridge, and you haven't reached his post yet. Travel there first (try \"travel to the quarry\"), then approach Derren at the quarry entrance.")
+  if(s.scene!=="quarry")return reject(s,"Derren Holt is too far away to talk to — he keeps the Old Quarry, beyond the pine ridge, and you haven't reached his post yet. Travel to the quarry first, then approach Derren at the quarry entrance.")
   const npc=s.npcs.find(n=>n.id==="derren-holt")
   if(!npc)return reject(s,"The quarry keeper is nowhere to be found.")
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,tooFarMessage(s,"Derren Holt",npc.x,npc.z,"talk to","He keeps watch near the quarry entrance."))
@@ -766,7 +766,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
    if(!s.flags.includes("derren_named_debt")){add(s,"derren_named_debt");addJournal(s,{id:"lead-motivation-debt",category:"lead",title:"THE OLD DEBT",text:"The stamp on your debt marker is the Quarry Keepers' old company mark — Derren Holt recognized it on sight. The debt is owed to the company, and he is what's left of it.",status:"open"});recordWorldEvent(s,"Derren recognized the stamp on the debt marker: a Quarry Keepers company mark.");return {accepted:true,message:"Derren goes still at the sight of the brass marker — the way men go still at a voice from a shut room. “Where did you — ” He takes it, turns it to the light, and reads the stamp with his thumb. “Factor's marker. Company stamp, company number. That debt's owed to the quarry company, friend.” He hands it back like it weighs more than brass. “And I'm what's left of the company. I do the collecting now. It's mostly symbolic. Like the company.”",prompt:"Derren knows the marker. The debt has a face now — his.",state:s};}
    return {accepted:true,message:"Derren nods at the marker in your hand. “Company paper, company debt. When you're ready to settle it, settle it. I'll be here. It's the one appointment in my life that's never been kept, so you'll forgive me for not holding my breath.”",prompt:"The marker, the debt, the keeper. What do you do?",state:s};
   }
-  if(standingOf(s,"quarry-keepers")<=-2)return reject(s,"Derren turns his back and will not speak with you. The Quarry Keepers have marked you as a threat since you threatened him at his own post. Apologize to Derren (try \"apologize to Derren\") to begin making it right.")
+  if(standingOf(s,"quarry-keepers")<=-2)return reject(s,"Derren turns his back and will not speak with you. The Quarry Keepers have marked you as a threat since you threatened him at his own post. The Apologize button at his post is how you begin making it right.")
   if(/mara|traveler/.test(t)&&s.flags.includes("mara_helped")){changeNpcRelationship(s,"derren-holt","mara-venn",1,"Learned that Mara is searching for her missing brother Tomas.");return {accepted:true,message:"Derren's expression softens a fraction. “Mara's been on that road every day. Tomas shouldn't have gone below alone. If you see her, tell her the quarry keeper hasn't forgotten. Don't tell her I said it nicely — I have a reputation.”",prompt:"Derren has begun to see Mara's search differently. What do you ask him?",state:s};}
   if(/winch|mechanism|lower passage/.test(t)&&npc.trust<0)return reject(s,"Derren won't explain the winch after the way you treated him. Apologize or earn back his trust.")
   if(/winch|mechanism|lower passage/.test(t)){add(s,"derren_winch_hint");recordWorldEvent(s,"Derren explained how the old winch opens the lower passage.");return {accepted:true,message:"“The winch is on the north wall. The lower gear is jammed with stone. Clear it, brace the wheel, then turn slowly. And don't stand beneath the slab — if it drops on you, I'm the one who has to explain the shape of you to Mara.”",prompt:"You know how to operate the winch. What do you do?",state:s};}
@@ -996,8 +996,8 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  }
  const generic=resolveGenericAction(s,t)
  if(generic)return generic
- if(intent.needsClarification&&intent.action!=="unknown")return reject(s,`I understand that you want to ${intent.action}, but I need a clearer target or detail before the world can resolve it. Describe what you are acting on and how.`);
- return reject(s,"I couldn't work out a concrete action from that. Try one clear attempt — look around, approach someone by name, question the bush, check your gear, rest, or head down the road. If someone is too far away or an item is missing, the world will tell you exactly what is in the way.");
+ if(intent.needsClarification&&intent.action!=="unknown")return reject(s,`I understand that you want to ${intent.action}, but the world needs a clearer target before it can resolve it. The buttons below name everything you can act on from here.`);
+ return reject(s,"I couldn't work out a concrete action from that. The buttons below are the whole of what you can do from here — look around, approach someone by name, question the bush, check your gear, rest, or head down the road. If someone is too far away or an item is missing, the world will tell you exactly what is in the way.");
 }
 
 /** How close (world units) a target can be before an interaction attempt
@@ -1834,7 +1834,7 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
   }
   if (/\bwait\b|hold my ground|hold position|do nothing/.test(t)) return takeTurnWithOffer('You hold your ground and let the moment pass, giving nothing away.')
   if (/defend|brace|block|parry|dodge|evade|\bguard\b|shield/.test(t)) {
-    if (/shield/.test(t) && !s.player.inventory.includes('wooden shield')) return combatReject('You don\'t have a shield. You can still brace, dodge, or set your feet — try "brace for the blow".')
+    if (/shield/.test(t) && !s.player.inventory.includes('wooden shield')) return combatReject('You don\'t have a shield. You can still brace, dodge, or set your feet — Defend is in the Position box.')
     combat.playerBraced = true
     /* Dodging also readies you to MOVE: a charge aimed at a dodging
      * player misses outright, where a brace only softens it. */
@@ -1931,7 +1931,7 @@ function resolveCombatTurn(s: GameState, t: string): Resolution {
   }
   if (/attack|stab|slash|strike|\bhit\b|punch|kick|swing|lunge|\bfight\b/.test(t)) {
     if (combat.playerHighGround) return combatReject("You can't strike from up here — throw something, shout, or climb down first.")
-    if (dist > MELEE_RANGE) return combatReject(`Too far to strike — ${midName(opp)} is about ${paces} paces off. Close the distance first (try "close the distance").`)
+    if (dist > MELEE_RANGE) return combatReject(`Too far to strike — ${midName(opp)} is about ${paces} paces off. Close the distance first — Close the Distance is in the Position box.`)
     const strike = applyPlayerStrike(s, opp)
     return takeTurnWithOffer(strike.text)
   }
