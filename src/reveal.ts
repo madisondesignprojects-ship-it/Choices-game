@@ -151,6 +151,53 @@ export function syllableEvents(text: string): SyllableEvent[] {
   return events
 }
 
+export type QuoteSegment = { text: string; quoted: boolean }
+
+/** Split a line into quoted and unquoted segments — the dialogue
+ * and the narration around it (Jacob: quoted text renders BOLD, so
+ * the person reading isn't getting bored — speech must pop off the
+ * narration instead of blending into the wall of text). The game's
+ * dialogue is set in curly double quotes (“…”); straight double
+ * quotes toggle the same way. Apostrophes — curly or straight —
+ * are never quotes: the text is full of contractions, and a
+ * segmenter that bolded from the apostrophe in "don't" onward
+ * would be worse than none. The quote marks themselves belong to
+ * the quoted segment, so a whole spoken span reads as one bold
+ * breath. An unterminated opening quote quotes the rest of the
+ * line — which is also exactly right for a reveal prefix cut
+ * mid-sentence: the partial quote is bold for the part that has
+ * landed. Pure and pinned by reveal.test.ts; the narration box
+ * segments the REVEALED prefix, so styling rides the reveal clock
+ * without touching its pacing. */
+export function quoteSegments(text: string): QuoteSegment[] {
+  const segments: QuoteSegment[] = []
+  let quoted = false
+  let current = ''
+  /* flush takes the segment's state explicitly: at a closing
+   * mark the state flips as part of the same step, and reading
+   * the live flag after the flip would file the speech under
+   * narration. */
+  const flush = (state: boolean) => {
+    if (current) { segments.push({ text: current, quoted: state }); current = '' }
+  }
+  for (const char of text) {
+    if (char === '“') {
+      if (!quoted) { flush(false); quoted = true }
+      current += char
+    } else if (char === '”') {
+      current += char
+      if (quoted) { flush(true); quoted = false }
+    } else if (char === '"') {
+      if (!quoted) { flush(false); quoted = true; current += char }
+      else { current += char; flush(true); quoted = false }
+    } else {
+      current += char
+    }
+  }
+  flush(quoted)
+  return segments
+}
+
 /** Which voice speaks a line. Deterministic, and deliberately
  * conservative — this replaces ChatGPT's content regexes, which
  * scanned the WHOLE line and switched voices whenever a line

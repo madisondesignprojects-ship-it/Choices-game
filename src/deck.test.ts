@@ -566,22 +566,25 @@ describe('the fit rule: the grid sizes itself to the view', () => {
   /* Jacob: "I don't want to scroll. The point of the tiles is so
      we don't have to scroll." tileGridShape is the whole rule in
      one function: the fewest columns whose rows stay within the
-     fitted ceiling, the wide tile counting as a full row. */
+     fitted ceiling. Every tile takes exactly one cell — the
+     double-wide priority tile is dead (Jacob: "Why is 1 so long
+     for that selection box? Just make them all fit."), so the
+     shape is a pure function of the count. */
   it('picks the fewest columns that keep the view within the row ceiling', () => {
-    expect(tileGridShape(2, true)).toEqual({ cols: 2, rows: 2 }) // a yes/no: wide answer + one
-    expect(tileGridShape(3, true)).toEqual({ cols: 2, rows: 2 }) // inside the shack
-    expect(tileGridShape(5, true)).toEqual({ cols: 2, rows: 3 }) // an opened Explore
-    expect(tileGridShape(8, true)).toEqual({ cols: 3, rows: 4 }) // the clearing's top level
-    expect(tileGridShape(10, true)).toEqual({ cols: 3, rows: 4 }) // a full Position box + BACK
-    expect(tileGridShape(13, true)).toEqual({ cols: 4, rows: 4 }) // beyond the boxes: a fourth column before a fifth row
-    expect(tileGridShape(0, false)).toEqual({ cols: 2, rows: 1 })
-    /* the ceiling is guaranteed up to 13 tiles led by a wide one
-       (13 normal cells + the wide tile's full row = 16 cells in
-       four columns); no real view comes near it — the battery
-       below tops out at 10 — and past it the rows simply grow,
-       which the stylesheet's 5–6 row density rules are for. */
-    for (let n = 1; n <= 13; n++) {
-      expect(tileGridShape(n, true).rows, `${n} tiles`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+    expect(tileGridShape(2)).toEqual({ cols: 2, rows: 1 }) // a yes/no: two equal answers
+    expect(tileGridShape(3)).toEqual({ cols: 2, rows: 2 }) // inside the shack
+    expect(tileGridShape(5)).toEqual({ cols: 2, rows: 3 }) // an opened Explore
+    expect(tileGridShape(8)).toEqual({ cols: 2, rows: 4 }) // the clearing's top level
+    expect(tileGridShape(9)).toEqual({ cols: 3, rows: 3 }) // the clearing with Bramble's talk tile up
+    expect(tileGridShape(10)).toEqual({ cols: 3, rows: 4 }) // a full Position box + BACK
+    expect(tileGridShape(13)).toEqual({ cols: 4, rows: 4 }) // beyond the boxes: a fourth column before a fifth row
+    expect(tileGridShape(0)).toEqual({ cols: 2, rows: 1 })
+    /* the ceiling is guaranteed up to 16 tiles (four columns ×
+       four rows of equal cells); no real view comes near it —
+       the battery below tops out at 10 — and past it the rows
+       simply grow. */
+    for (let n = 1; n <= 16; n++) {
+      expect(tileGridShape(n).rows, `${n} tiles`).toBeLessThanOrEqual(TILE_MAX_ROWS)
     }
   })
 
@@ -589,13 +592,13 @@ describe('the fit rule: the grid sizes itself to the view', () => {
     for (const [name, make] of STATES) {
       const model = deriveDeckActions(make())
       if (model.pending) {
-        expect(tileGridShape(model.pending.length, true).rows, `${name} / pending`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+        expect(tileGridShape(model.pending.length).rows, `${name} / pending`).toBeLessThanOrEqual(TILE_MAX_ROWS)
         continue
       }
-      expect(tileGridShape(model.entries.length, model.entries.length > 0).rows, `${name} / top level`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+      expect(tileGridShape(model.entries.length).rows, `${name} / top level`).toBeLessThanOrEqual(TILE_MAX_ROWS)
       for (const entry of model.entries) {
         if (entry.kind === 'group') {
-          expect(tileGridShape(1 + entry.children.length, true).rows, `${name} / ${entry.label}`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+          expect(tileGridShape(1 + entry.children.length).rows, `${name} / ${entry.label}`).toBeLessThanOrEqual(TILE_MAX_ROWS)
         }
       }
     }

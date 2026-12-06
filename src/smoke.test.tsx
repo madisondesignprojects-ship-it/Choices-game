@@ -1065,11 +1065,15 @@ describe('dashboard smoke pass', () => {
     expect(dogXs.length).toBeGreaterThan(10)
     expect(Math.max(...dogXs) - Math.min(...dogXs)).toBeGreaterThanOrEqual(3)
 
-    /* combat still enters and a round resolves */
+    /* combat still enters and a round resolves. (The round used
+       to be read off the OPTIONS header's "COMBAT · ROUND n" —
+       the header says ACTIONS in every state now, at Jacob's
+       word, so the round is read where it still lives: the
+       situation line's own "Round n —" opening.) */
     await submitAction('attack the dog')
-    expect(document.body.textContent).toMatch(/ROUND \d+/)
+    expect(document.body.textContent).toMatch(/Round \d+ —/)
     await submitAction('observe')
-    expect(document.body.textContent).toMatch(/ROUND \d+/)
+    expect(document.body.textContent).toMatch(/Round \d+ —/)
 
     /* journal overlay opens and closes */
     await act(async () => { buttonByText('JOURNAL')!.click() })
@@ -1126,15 +1130,16 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
     /* THE FIT, at the DOM level (Jacob: no scrolling): the list
        carries the shape the fit rule computed for these 8 tiles —
-       3 columns × 4 rows — as data attributes and CSS vars, and
-       every tile of the view is present in it. (jsdom has no
-       layout engine, so scrollHeight proves nothing here; the
-       arithmetic battery in the next test is the fit proof, and
-       this pins that the app asks for the shape it derived.) */
+       2 columns × 4 rows of EQUAL cells (no wide tile any more) —
+       as data attributes and CSS vars, and every tile of the view
+       is present in it. (jsdom has no layout engine, so
+       scrollHeight proves nothing here; the arithmetic battery in
+       the next test is the fit proof, and this pins that the app
+       asks for the shape it derived.) */
     const tileList = document.querySelector<HTMLElement>('.deck-list.deck-tiles')!
-    expect(tileList.dataset.tileCols).toBe('3')
+    expect(tileList.dataset.tileCols).toBe('2')
     expect(tileList.dataset.tileRows).toBe('4')
-    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('3')
+    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('2')
     expect(tileList.style.getPropertyValue('--tile-rows')).toBe('4')
     expect(tileList.querySelectorAll('.deck-tile').length).toBe(8)
     expect(options.querySelector('.deck-scene')).toBeNull()
@@ -1199,12 +1204,16 @@ describe('deck layout: the options are on the surface, not buried', () => {
 
     /* The grid itself swears off scrolling in the stylesheet: the
        fitted rows divide the panel, overflow is hidden, and no
-       mask fades a bottom edge that no longer hides anything. */
+       mask fades a bottom edge that no longer hides anything. The
+       list is also the size container the density ladder keys on,
+       and the wide tile's rule is gone from the file entirely. */
     const tilesRule = /\.deck-list\.deck-tiles \{([^}]*)\}/.exec(css)![1]
     expect(tilesRule).toContain('overflow: hidden')
     expect(tilesRule).toContain('grid-template-rows: repeat(var(--tile-rows')
+    expect(tilesRule).toContain('container-type: size')
     expect(tilesRule).not.toContain('overflow-y: auto')
     expect(tilesRule).not.toContain('grid-auto-rows')
+    expect(css).not.toContain('.tile-wide')
 
     /* Representative states, built the way deck.test.ts builds
        them: walk the resolver to the state, then derive. */
@@ -1244,7 +1253,7 @@ describe('deck layout: the options are on the surface, not buried', () => {
     /* the battery is not small, and it includes the crowded ones */
     expect(views.length).toBeGreaterThanOrEqual(40)
     for (const { state, view, tiles } of views) {
-      const shape = tileGridShape(tiles, true)
+      const shape = tileGridShape(tiles)
       const label = `${state} / ${view} (${tiles} tiles → ${shape.cols}×${shape.rows})`
       /* the no-scroll guarantee itself: the shape never asks for
          more rows than the fitted ceiling, at any size */
@@ -1256,6 +1265,55 @@ describe('deck layout: the options are on the surface, not buried', () => {
         expect(tileW, `${label} at ${size}`).toBeGreaterThanOrEqual(100)
       }
     }
+
+    /* THE LADDER (the fix for the clipping Jacob photographed):
+       fitting the panel was never the whole promise — a tile's
+       CONTENT must fit the tile, at the height the screen
+       actually gives it. The old density steps keyed on row
+       COUNT, but the same 4-row view stands 52px a row at the
+       iPad's full height and ~38px a row at 700px of screen —
+       where the row-count step's ~47px of content pushed the
+       label past the tile's edge and it was sliced mid-word.
+       The stylesheet now keys its steps on the row HEIGHT (list
+       height × row count, via container queries); this battery
+       pins the two sides together: every (step, rows) threshold
+       in the table exists in the CSS at exactly the computed
+       list height, and for every battery view at desktop, iPad
+       and the shorter iPad height, the applicable step's content
+       budget — computed for a TWO-LINE label, the honest worst
+       case — fits inside the row the shape lands on. (jsdom
+       still proves no layout; the browser run is the layout
+       proof. This battery's job is that the arithmetic the CSS
+       encodes can never silently drift from the arithmetic
+       checked here.) */
+    const LADDER: Array<{ top: number; content: number }> = [
+      { top: Number.POSITIVE_INFINITY, content: 98.7 }, // A: pad 20 + icon 24 + 2×17.5×1.15 + meta ≈14.4
+      { top: 100, content: 72.8 }, // B: pad 16 + icon 20 + 2×16×1.15
+      { top: 75, content: 61.4 }, //  C: pad 12 + icon 16 + 2×14.5×1.15
+      { top: 62, content: 42.2 }, //  D: pad 10 + 2×14×1.15 (icon off)
+      { top: 45, content: 34.8 }, //  E: pad 6 + 2×12.5×1.15 (icon off)
+      { top: 36, content: 30.5 }, //  F: pad 4 + 2×11.5×1.15 (icon off)
+    ]
+    for (const step of LADDER.slice(1)) {
+      for (let rows = 1; rows <= 4; rows++) {
+        const threshold = step.top * rows + (rows - 1) * tileGap
+        expect(css, `ladder step (top ${step.top}) at ${rows} rows`).toContain(
+          `@container (max-height: ${threshold}px) { .deck-list.deck-tiles[data-tile-rows="${rows}"]`)
+      }
+    }
+    /* the winning step is the smallest band that still contains
+       the row — the same winner the CSS cascade produces, where
+       the steps are written B → F and later blocks override */
+    const stepFor = (rowH: number) => [...LADDER].reverse().find(step => rowH <= step.top) ?? LADDER[0]
+    for (const { state, view, tiles } of views) {
+      const shape = tileGridShape(tiles)
+      const label = `${state} / ${view} (${tiles} tiles → ${shape.cols}×${shape.rows})`
+      for (const shellH of [900, 820, 700]) {
+        const rowH = (listH(shellH) - (shape.rows - 1) * tileGap) / shape.rows
+        if (rowH < 32) continue // below the ladder: the short-screen rules own it (see the phone note)
+        expect(stepFor(rowH).content, `${label} at shell ${shellH}: content fits its ${Math.round(rowH)}px row`).toBeLessThanOrEqual(rowH + 0.5)
+      }
+    }
     /* Phone landscape 844×390, stated plainly: the shape still
        fits (the same ≤4 rows divide a ~112px list), so nothing
        scrolls there either — but the tiles stand ≈24px tall,
@@ -1263,7 +1321,7 @@ describe('deck layout: the options are on the surface, not buried', () => {
        answers with label-only tiles; the number is pinned here so
        it is a fact on record, not a quiet failure. */
     const phoneListH = 390 * 0.58 - 10 - 60 - 10 - 34
-    const clearing = tileGridShape(8, true)
+    const clearing = tileGridShape(8)
     const phoneTileH = (phoneListH - (clearing.rows - 1) * 6) / clearing.rows
     expect(phoneTileH).toBeGreaterThan(20)
     expect(phoneTileH).toBeLessThan(44)
@@ -1370,17 +1428,22 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
       expect(el.querySelector('.deck-num')?.textContent, `button ${i + 1} carries its number`).toBe(String(i + 1))
     })
     /* key 1 presses the first option exactly as a click would: at
-       spawn that is Enter the Shack, and the world moves inside */
-    expect(host.querySelector('.main-box .view-label')?.textContent).not.toContain('INSIDE')
+       spawn that is Enter the Shack, and the world moves inside.
+       (Where-you-are is read off the world-status box now: the
+       centre display's plate names the display — "Main" — in
+       every state, at Jacob's word.) */
+    expect(host.querySelector('.main-box .view-label')?.textContent).toBe('Main')
+    expect(host.querySelector('.worldbox-place')?.textContent).not.toContain('Inside')
     await act(async () => { key('1') })
-    expect(host.querySelector('.main-box .view-label')?.textContent).toContain('INSIDE THE SHACK')
+    expect(host.querySelector('.main-box .view-label')?.textContent).toBe('Main')
+    expect(host.querySelector('.worldbox-place')?.textContent).toContain('Inside the Shack')
     /* an open overlay keeps its own keys: with the Journal up, a
        number key must NOT fire an option behind it */
     await act(async () => { btn(host, 'JOURNAL')!.click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
     await act(async () => { key('2') })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
-    expect(host.querySelector('.main-box .view-label')?.textContent).toContain('INSIDE THE SHACK')
+    expect(host.querySelector('.worldbox-place')?.textContent).toContain('Inside the Shack')
     await act(async () => { (host.querySelector('.overlay-card .close') as HTMLButtonElement).click() })
     expect(host.querySelector('[role="dialog"]')).toBeNull()
     /* the arrows walk FOCUS through the tiles now, a column at a
@@ -1408,12 +1471,17 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     /* grid level: tiles, one per group or lone action, group
        tiles carrying their choice counts in the meta line */
     expect(host.querySelector('.deck-list.deck-tiles'), 'the OPTIONS section opens as a tile grid').not.toBeNull()
-    /* the priority tile at spawn is double-wide, and it is the
-       way onward: Enter the Shack, wearing movement teal */
-    const wide = host.querySelector<HTMLElement>('.deck-tile.tile-wide')
-    expect(wide, 'one tile leads double-wide').not.toBeNull()
-    expect(deckLabelOf(wide!)).toBe('Enter the Shack')
-    expect(wide!.className).toContain('tile-move')
+    /* every tile is ONE cell — the double-wide priority tile is
+       dead (Jacob: "Why is 1 so long for that selection box? Just
+       make them all fit."). The first tile is still the way
+       onward, Enter the Shack in movement teal, but it stands the
+       same size as everything beside it, and the panel's header
+       says ACTIONS in every state. */
+    expect(host.querySelector('.deck-tile.tile-wide'), 'no tile spans wide').toBeNull()
+    expect(host.querySelector('.deck-list-title span')?.textContent).toBe('ACTIONS')
+    const first = host.querySelector<HTMLElement>('.deck-tile')
+    expect(deckLabelOf(first!)).toBe('Enter the Shack')
+    expect(first!.className).toContain('tile-move')
     const approachBox = [...host.querySelectorAll<HTMLElement>('.deck-tile.deck-group-head')]
       .find(el => deckLabelOf(el) === 'Approach')
     expect(approachBox).not.toBeUndefined()
@@ -1614,8 +1682,11 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
        count is the top level's danger tiles, not the old flat
        dozen */
     expect(actionsEl.querySelectorAll('.deck-tile.tile-danger').length).toBeGreaterThanOrEqual(4)
-    /* Strike leads double-wide in a fight */
-    expect(deckLabelOf(actionsEl.querySelector<HTMLElement>('.deck-tile.tile-wide')!)).toMatch(/Strike/)
+    /* Strike still leads a fight — by position, not by size:
+       the double-wide tile is dead, so the first tile is Strike
+       and no tile in the fight spans wide */
+    expect(actionsEl.querySelector('.deck-tile.tile-wide')).toBeNull()
+    expect(deckLabelOf(actionsEl.querySelector<HTMLElement>('.deck-tile')!)).toMatch(/Strike/)
     /* the verbs of body live one level down, in the same coral */
     const positionBox = [...actionsEl.querySelectorAll<HTMLElement>('.deck-tile')]
       .find(el => deckLabelOf(el) === 'Position')!

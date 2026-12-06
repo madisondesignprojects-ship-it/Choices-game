@@ -4,7 +4,7 @@ import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, 
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, speakNarrator, stopNarrator, startVoiceLine } from './voice'
-import { TextReveal, splitNarrationAndDialogue } from './reveal'
+import { quoteSegments, TextReveal, splitNarrationAndDialogue } from './reveal'
 
 const SAVE_KEY = 'wayward-world-save-v4'
 const LEGACY_SAVE_KEYS = ['wayward-world-save-v3', 'wayward-world-save-v2']
@@ -274,7 +274,16 @@ function NarrationBox({ text, situation, accelerateRef }: NarrationBoxProps) {
       </div>
       <div className="deck-narration-body">
         <p className="deck-scene">
-          {shown}
+          {/* Dialogue pops (Jacob): the text inside quotation marks
+           * renders BOLD, so speech stands off the narration and
+           * reading never becomes a wall. The segmentation runs on
+           * the revealed prefix each frame — a quote is bold from
+           * the moment its opening mark lands — and it is styling
+           * only: the reveal's letters, holds and syllable feeds
+           * are untouched. */}
+          {quoteSegments(shown).map((segment, i) => segment.quoted
+            ? <strong key={i}>{segment.text}</strong>
+            : <span key={i}>{segment.text}</span>)}
           {speaking && <span className="type-caret" aria-hidden="true">▍</span>}
         </p>
         {situation && <p className="deck-situation">{situation}</p>}
@@ -637,13 +646,11 @@ export default function App() {
    * presents choices under the place's name. */
   const situation = prompt.replace(/\s*What do you do( next)?\?\s*$/i, '').trim()
   const openEntry = openBox ? deck.entries.find(e => e.kind === 'group' && e.label === openBox) : undefined
-  /* The panel's slim header (the mock's shape): the place on the
-   * top level, the open group's name inside it, the question's own
-   * words when the world is asking. */
-  const optionsTitle = deck.pending
-    ? (deck.pendingTitle === 'THE WORLD ASKS' ? 'THE WORLD ASKS' : 'CHOOSE')
-    : openEntry ? openEntry.label.toUpperCase()
-    : deck.inCombat ? `COMBAT · ROUND ${world.combat?.round ?? 1}` : sceneName(world.scene).toUpperCase()
+  /* The panel's slim header says ACTIONS — always (Jacob: instead
+   * of it saying "the clearing", have it say "Actions"). The place
+   * still lives where place belongs — the world-status box beside
+   * the narration — and the world's verdict on the last act still
+   * rides the header's right end. */
 
   /* The OPTIONS box wears the world's state (Jacob: it should
    * pop — "if I fight someone a shield symbol comes up and the
@@ -683,35 +690,15 @@ export default function App() {
    * animation and its sub-tiles take over the section, led by a
    * dark BACK tile; a pick closes the group behind it.
    *
-   * THE PRIORITY RULE — one tile per view is DOUBLE-WIDE, the
-   * choice the state itself points at:
-   *   · a pending question: the Yes (the answer the world waits on)
-   *   · combat: accepting a surrender while one stands, else Strike
-   *   · inside the shack: Leave the Shack (the way out leads)
-   *   · otherwise: the first enter/exit (the way onward), and
-   *     when a view has none, its first tile
-   *   · inside a group: its first sub-choice
-   * Everything else is a square tile in the fitted grid. */
-  const wideIndexFor = (entries: DeckEntry[]): number => {
-    if (deck.inCombat) {
-      const accept = entries.findIndex(e => e.kind !== 'group' && e.command === 'accept their surrender')
-      if (accept >= 0) return accept
-      const strike = entries.findIndex(e => e.kind !== 'group' && e.command === 'strike')
-      if (strike >= 0) return strike
-      return 0
-    }
-    if (isInsideShack(world)) {
-      const leave = entries.findIndex(e => e.kind === 'exit')
-      if (leave >= 0) return leave
-    }
-    const onward = entries.findIndex(e => e.kind !== 'group' && (e.kind === 'enter' || e.kind === 'exit'))
-    return onward >= 0 ? onward : 0
-  }
-
-  const renderTile = (action: DeckAction, num: number, wide: boolean) => (
+   * EVERY tile is the same size — one cell each, in every view.
+   * The double-wide priority tile is gone (Jacob, over his photo
+   * of tile 1 spanning the row: "Why is 1 so long for that
+   * selection box? Just make them all fit."): no state points at
+   * a chosen tile by making it bigger any more. */
+  const renderTile = (action: DeckAction, num: number) => (
     <button
       key={`tile-${action.kind}-${action.command}-${action.label}`}
-      className={`deck-action deck-tile tile-${action.color ?? 'seek'}${wide ? ' tile-wide' : ''}`}
+      className={`deck-action deck-tile tile-${action.color ?? 'seek'}`}
       disabled={isSubmitting}
       onClick={() => { void submitCommand(action.command) }}
     >
@@ -723,17 +710,17 @@ export default function App() {
       </span>
     </button>
   )
-  const numberedTile = (action: DeckAction, wide: boolean) => {
+  const numberedTile = (action: DeckAction) => {
     keyTargets.push(() => { if (!submittingRef.current) void submitCommand(action.command) })
-    return renderTile(action, keyTargets.length, wide)
+    return renderTile(action, keyTargets.length)
   }
-  const renderGroupTile = (entry: DeckGroup, wide: boolean) => {
+  const renderGroupTile = (entry: DeckGroup) => {
     keyTargets.push(() => { if (!submittingRef.current) { playSfx('ui'); setOpenBox(entry.label) } })
     const num = keyTargets.length
     return (
       <button
         key={`tile-${entry.label}`}
-        className={`deck-action deck-tile deck-group-head tile-${entry.color ?? 'seek'}${wide ? ' tile-wide' : ''}`}
+        className={`deck-action deck-tile deck-group-head tile-${entry.color ?? 'seek'}`}
         disabled={isSubmitting}
         onClick={() => { playSfx('ui'); setOpenBox(entry.label) }}
       >
@@ -751,8 +738,8 @@ export default function App() {
       </button>
     )
   }
-  /* The mock's dark BACK tile: half-width at the head of an open
-   * group, the way back named by the place it returns to. */
+  /* The mock's dark BACK tile: one uniform cell at the head of an
+   * open group, the way back named by the place it returns to. */
   const renderBackTile = () => (
     <button key="tile-back" className="deck-tile tile-back deck-back-btn" onClick={() => { playSfx('ui'); setOpenBox(null) }}>
       <span className="deck-tile-top"><DeckIcon name="back" /></span>
@@ -763,19 +750,17 @@ export default function App() {
     </button>
   )
   const optionsView = deck.pending ? 'pending' : openEntry ? `box-${openEntry.label}` : 'grid'
-  const pendingWide = deck.pending ? Math.max(0, deck.pending.findIndex(a => a.kind === 'confirm')) : 0
-  const gridWide = wideIndexFor(deck.entries)
   const optionsBody = deck.pending
-    ? deck.pending.map((action, i) => numberedTile(action, i === pendingWide))
+    ? deck.pending.map(action => numberedTile(action))
     : openEntry && openEntry.kind === 'group'
-      ? <>{renderBackTile()}{openEntry.children.map((child, i) => numberedTile(child, i === 0))}</>
-      : deck.entries.map((entry, i) => entry.kind === 'group'
-        ? renderGroupTile(entry, i === gridWide)
-        : numberedTile(entry, i === gridWide))
+      ? <>{renderBackTile()}{openEntry.children.map(child => numberedTile(child))}</>
+      : deck.entries.map(entry => entry.kind === 'group'
+        ? renderGroupTile(entry)
+        : numberedTile(entry))
   keyTargetsRef.current = keyTargets
 
   /* THE FIT (deck.ts holds the rule): the grid is shaped for the
-   * view it currently shows — this many tiles, one of them wide —
+   * view it currently shows — this many tiles, all of them equal —
    * and the shape rides the list element as CSS vars, so the rows
    * and columns divide the panel exactly and nothing ever scrolls.
    * An opened group counts its BACK tile; a pending view counts
@@ -786,7 +771,7 @@ export default function App() {
     : openEntry && openEntry.kind === 'group'
       ? 1 + openEntry.children.length
       : deck.entries.length
-  const tileShape = tileGridShape(viewTileCount, viewTileCount > 0)
+  const tileShape = tileGridShape(viewTileCount)
 
   return (
     <main className="game-shell">
@@ -798,7 +783,12 @@ export default function App() {
             <FirstPersonView world={world} />
           </div>
           <div className="view-box main-box">
-            <span className="view-label">{isInsideShack(world) ? 'INSIDE THE SHACK' : sceneName(world.scene).toUpperCase()}</span>
+            {/* The centre display's plate names the DISPLAY, not the
+             * place (Jacob: for the middle visual sim box, change
+             * "the clearing" to "Main"). The place keeps its name
+             * everywhere it means the place — the world-status box,
+             * the narration, the map. */}
+            <span className="view-label">Main</span>
             <SceneView world={world} interactive />
           </div>
           <div className="view-box cine-box">
@@ -888,12 +878,11 @@ export default function App() {
               <DeckIcon name={optionsEmblem} />
             </div>
             {/* No heading bar (Jacob: the labels go, the content
-             * fills the box) — but the title row stays: it is not a
-             * label, it is information (where you are, or the combat
-             * round, or what the world is asking), set as one slim
-             * line inside the panel with the verdict beside it. */}
+             * fills the box) — but the title row stays, and it now
+             * carries one word of Jacob's choosing: ACTIONS, in
+             * every state, with the world's verdict beside it. */}
             <div className="deck-list-title">
-              <span>{optionsTitle}</span>
+              <span>ACTIONS</span>
               {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
             </div>
             <div

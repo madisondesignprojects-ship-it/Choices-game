@@ -115,28 +115,29 @@ export type DeckModel = {
 /* tile and starts being a list row with ambitions. So a view may   */
 /* stand at most TILE_MAX_ROWS rows tall there, and the grid picks  */
 /* the fewest columns (2, then 3, then 4) that keep it within that  */
-/* budget: the wide priority tile spans a whole row, every other    */
-/* tile takes one cell, and the row count is exact under the grid's */
-/* dense flow. Where even four columns can't hold a view at that    */
-/* size, the answer is not smaller tiles — it is fewer tiles: the   */
+/* budget. EVERY tile takes exactly one cell: the double-wide       */
+/* priority tile is dead (Jacob, over his photo of tile 1 spanning  */
+/* the row: "Why is 1 so long for that selection box? Just make     */
+/* them all fit.") — all tiles in a view are the same size, full    */
+/* stop. Where even four columns can't hold a view at that size,    */
+/* the answer is not smaller tiles — it is fewer tiles: the         */
 /* derivation condenses (combat's verbs fold into boxes, below).    */
 /* App.tsx sets the returned shape on the grid as CSS vars; the     */
 /* fit battery in deck.test.ts proves every representative view     */
-/* fits at desktop and iPad metrics.                              */
+/* fits at desktop and iPad metrics, and style.css's height-keyed   */
+/* density ladder (container queries on the list) sizes each tile's */
+/* content to the row height the shape actually lands at.           */
 /* ------------------------------------------------------------------ */
 
 export const TILE_MAX_ROWS = 4
 
-export function tileGridShape(tileCount: number, hasWide: boolean): { cols: number; rows: number } {
+export function tileGridShape(tileCount: number): { cols: number; rows: number } {
   if (tileCount <= 0) return { cols: 2, rows: 1 }
-  const wide = hasWide ? 1 : 0
   for (const cols of [2, 3, 4]) {
-    const cells = (tileCount - wide) + wide * cols
-    const rows = Math.ceil(cells / cols)
+    const rows = Math.ceil(tileCount / cols)
     if (rows <= TILE_MAX_ROWS) return { cols, rows }
   }
-  const cells = (tileCount - wide) + wide * 4
-  return { cols: 4, rows: Math.ceil(cells / 4) }
+  return { cols: 4, rows: Math.ceil(tileCount / 4) }
 }
 
 const dist = (s: GameState, x: number, z: number) => Math.hypot(x - s.player.x, z - s.player.z)

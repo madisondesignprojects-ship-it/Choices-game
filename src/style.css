@@ -429,6 +429,12 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   display: block; cursor: pointer; user-select: none; -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* Dialogue pops (Jacob): quoted speech in the narration renders
+   BOLD and a touch brighter than the narration around it, so the
+   eye lands on who is talking instead of wading through a wall
+   of one-weight text. Styling only — reveal.ts's quoteSegments
+   decides what is quoted; the reveal clock is untouched. */
+.deck-scene strong { font-weight: 700; color: #f7ecd0; }
 .deck-scene:focus-visible { outline: 1px solid rgba(230, 217, 184, 0.55); outline-offset: 3px; }
 .type-caret {
   display: inline-block; margin-left: 1px; color: #d7bd83;
@@ -463,12 +469,12 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    chunky rounded TILES on the panel's near-black field. Color
    means action type (the code is painted in deck.ts): teal to
    move, amber to investigate, violet for rest and time, coral
-   for danger, blue for loot, sage for talk. One tile per view
-   is DOUBLE-WIDE — the priority the state points at (App.tsx
-   holds the rule) — the rest are squares, so the grid reads
-   varied, never like a list. A group tile's meta line carries
-   pip dots and its choice count; an opened group leads with
-   the dark BACK tile, half-width, its sub-choices numbered
+   for danger, blue for loot, sage for talk. EVERY tile is the
+   same size — one cell each: the double-wide priority tile is
+   gone (Jacob: "Why is 1 so long for that selection box? Just
+   make them all fit."). A group tile's meta line carries pip
+   dots and its choice count; an opened group leads with the
+   dark BACK tile, one uniform cell, its sub-choices numbered
    from 1 (the badge IS the number key). Choosing a group tile
    plays the open animation as its sub-tiles take over the
    section; picking an option closes the group behind the pick;
@@ -483,10 +489,36 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    the container never scrolls: overflow is hidden, the old fade
    mask is gone, and there is no scrollbar to style. Tile size is
    the grid's business alone (the min-height floors elsewhere in
-   this file are for the deck's other buttons), and the tiles'
-   typography steps down with the row count (the data-tile-rows
-   rules below): labels are sacred, icons shrink next, and the
-   meta line is the garnish that yields first. */
+   this file are for the deck's other buttons).
+ *
+ * THE DENSITY LADDER — the round that shipped the fit keyed its
+ * type steps to the ROW COUNT (data-tile-rows), and that was the
+ * bug Jacob photographed: row count is not row height. The same
+ * four-row view stands 52px a row on his iPad at full height and
+ * 37px a row when the screen gives the deck less (Safari chrome,
+ * a shorter window) — and at 37px the row-count step's content
+ * (padding + icon + label ≈ 47px) could not fit its tile, so the
+ * flex column pushed the label past the tile's bottom edge and
+ * overflow: hidden sliced the glyphs mid-word. The ladder below
+ * keys on the thing that actually decides: the list is a size
+ * container, and each step is chosen by the LIST's height and
+ * the row count together — which is to say, by the row height
+ * itself (row = (list − (rows−1)×gap) / rows). Every step's
+ * content budget is computed for a TWO-LINE label (the long
+ * ones — "Descend into the Lower Passage" — wrap in narrow
+ * tiles, and a budget that assumes one line is a lie) and keeps
+ * ≥ ~1.5px of slack at the smallest tile of its band:
+ *   A tile >100px: pad 10/12, icon 24, label 17.5, meta on  ≈ 99
+ *   B tile 76–100: pad 8/11,  icon 20, label 16, meta off  ≈ 73
+ *   C tile 63–75:  pad 6/10,  icon 16, label 14.5, off    ≈ 61
+ *   D tile 46–62:  pad 5/9,   icon off, label 14, off     ≈ 42
+ *   E tile 37–45:  pad 3/7,   icon off, label 12.5, off   ≈ 35
+ *   F tile 32–36:  pad 2/6,   icon off, label 11.5, off   ≈ 30
+ * Below 32px the short-screen rules at the file's end take over
+ * (label-only, one clamped line — the phone's honest state).
+ * And as a structural backstop, the tile's icon block is the
+ * one part allowed to shrink (flex, below): if a label ever
+ * outgrows its budget, the icon yields before a glyph can. */
 .deck-list.deck-tiles {
   display: grid;
   grid-template-columns: repeat(var(--tile-cols, 2), minmax(0, 1fr));
@@ -497,6 +529,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   padding-right: 0;
   -webkit-mask-image: none;
   mask-image: none;
+  container-type: size;
 }
 
 .deck-list.view-grid { animation: deck-grid-in .22s ease-out; }
@@ -522,15 +555,18 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   border-color: #55432a;
   box-shadow: inset 0 1px 0 #4a3823, 0 3px 8px rgba(0, 0, 0, .35);
 }
-.tile-wide { grid-column: 1 / -1; }
 .deck-tile .deck-num {
   position: absolute; top: 8px; right: 8px;
   font-family: var(--mono); font-size: 11.5px; font-weight: 700;
   color: #fff; background: #17110a; border-radius: 5px; padding: 2px 6px;
 }
-.deck-tile-top { display: flex; }
-.deck-tile .deck-icon { width: 26px; height: 26px; color: inherit; stroke-width: 2.3; }
-.deck-tile-text { display: block; min-height: 0; }
+/* The icon block is the tile's shock absorber: it may shrink
+   (and clip its own icon) if a label ever outgrows the ladder's
+   budget, so the label — flex-none, below — is never the part
+   that gets sliced. */
+.deck-tile-top { display: flex; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.deck-tile .deck-icon { width: 24px; height: 24px; color: inherit; stroke-width: 2.3; flex: none; }
+.deck-tile-text { display: block; min-height: 0; flex: none; }
 .deck-tile .deck-label {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   font-size: 17.5px; font-weight: 700; line-height: 1.15;
@@ -549,29 +585,39 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    own arithmetic is what keeps tiles at honest sizes, and the
    battery proves it at the sizes that matter. */
 .deck-list.deck-tiles .deck-tile { min-height: 0; }
-/* Four rows is the fitted ceiling at the sizes that matter: the
-   tiles stand a step smaller so a full four-row view still reads
-   as tiles, not as a squeezed list — tighter padding, a smaller
-   icon and label, and the meta line (the garnish) yields, so the
-   tile's own content never outgrows its row. (The tile also
-   clips at its own border — overflow: hidden above — so content
-   can never make the LIST scrollable, whatever a future view
-   brings.) */
-.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 6px 10px; }
-.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 15px; }
-.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-icon { width: 18px; height: 18px; }
-.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; }
-/* Beyond four rows (the shape function's fallback, reached only
-   if a future view outgrows the condensing) the meta line goes —
-   labels never do. */
-.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile,
-.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile { padding: 6px 9px; }
-.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile .deck-label,
-.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile .deck-label { font-size: 14.5px; }
-.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile .deck-icon,
-.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile .deck-icon { width: 18px; height: 18px; }
-.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile-meta,
-.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile-meta { display: none; }
+/* THE DENSITY LADDER, keyed on row height (see THE FIT above for
+   the budgets and the bug this replaces). The list is the size
+   container; a step applies per row count at the list height
+   where the row height crosses the step's band edge — the
+   thresholds are L = bandTop × rows + (rows−1) × gap, gap 10px.
+   Steps cascade B → F: each later step's blocks match a subset
+   of the earlier ones' heights, so the smallest applicable step
+   wins. Base styles (above) are step A. */
+/* Step B — tile ≤100px: pad 8/11, icon 20, label 16, meta off (≈73px of content, two-line budget) */
+@container (max-height: 430px) { .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 8px 11px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-icon { width: 20px; height: 20px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 16px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; } }
+@container (max-height: 320px) { .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile { padding: 8px 11px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-icon { width: 20px; height: 20px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-label { font-size: 16px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-meta { display: none; } }
+@container (max-height: 210px) { .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile { padding: 8px 11px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-icon { width: 20px; height: 20px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-label { font-size: 16px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-meta { display: none; } }
+@container (max-height: 100px) { .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile { padding: 8px 11px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-icon { width: 20px; height: 20px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-label { font-size: 16px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-meta { display: none; } }
+/* Step C — tile ≤75px: pad 6/10, icon 16, label 14.5, meta off (≈61px) */
+@container (max-height: 330px) { .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 6px 10px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-icon { width: 16px; height: 16px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 14.5px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; } }
+@container (max-height: 245px) { .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile { padding: 6px 10px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-icon { width: 16px; height: 16px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-label { font-size: 14.5px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-meta { display: none; } }
+@container (max-height: 160px) { .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile { padding: 6px 10px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-icon { width: 16px; height: 16px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-label { font-size: 14.5px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-meta { display: none; } }
+@container (max-height: 75px) { .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile { padding: 6px 10px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-icon { width: 16px; height: 16px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-label { font-size: 14.5px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-meta { display: none; } }
+/* Step D — tile ≤62px: pad 5/9, icon off, label 14, meta off, label centred (≈42px) */
+@container (max-height: 278px) { .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 5px 9px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 14px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; } }
+@container (max-height: 206px) { .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile { padding: 5px 9px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-label { font-size: 14px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-meta { display: none; } }
+@container (max-height: 134px) { .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile { padding: 5px 9px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-label { font-size: 14px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-meta { display: none; } }
+@container (max-height: 62px) { .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile { padding: 5px 9px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-label { font-size: 14px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-meta { display: none; } }
+/* Step E — tile ≤45px: pad 3/7, icon off, label 12.5, meta off, centred, badge shrinks (≈35px) */
+@container (max-height: 210px) { .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 3px 7px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 12.5px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-num { top: 4px; right: 4px; font-size: 10px; padding: 1px 5px; } }
+@container (max-height: 155px) { .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile { padding: 3px 7px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-label { font-size: 12.5px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-num { top: 4px; right: 4px; font-size: 10px; padding: 1px 5px; } }
+@container (max-height: 100px) { .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile { padding: 3px 7px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-label { font-size: 12.5px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-num { top: 4px; right: 4px; font-size: 10px; padding: 1px 5px; } }
+@container (max-height: 45px) { .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile { padding: 3px 7px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-label { font-size: 12.5px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-num { top: 4px; right: 4px; font-size: 10px; padding: 1px 5px; } }
+/* Step F — tile ≤36px: pad 2/6, icon off, label 11.5, meta off, centred, badge shrinks (≈30px) */
+@container (max-height: 174px) { .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 2px 6px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 11.5px; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-num { top: 3px; right: 3px; font-size: 9.5px; padding: 1px 4px; } }
+@container (max-height: 128px) { .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile { padding: 2px 6px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-label { font-size: 11.5px; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="3"] .deck-tile .deck-num { top: 3px; right: 3px; font-size: 9.5px; padding: 1px 4px; } }
+@container (max-height: 82px) { .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile { padding: 2px 6px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-label { font-size: 11.5px; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="2"] .deck-tile .deck-num { top: 3px; right: 3px; font-size: 9.5px; padding: 1px 4px; } }
+@container (max-height: 36px) { .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile { padding: 2px 6px; justify-content: center; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-top { display: none; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-label { font-size: 11.5px; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile-meta { display: none; } .deck-list.deck-tiles[data-tile-rows="1"] .deck-tile .deck-num { top: 3px; right: 3px; font-size: 9.5px; padding: 1px 4px; } }
 @keyframes deck-open-in {
   from { opacity: 0; transform: scale(.93) translateY(8px); }
   to { opacity: 1; transform: scale(1) translateY(0); }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine, splitNarrationAndDialogue,
+  quoteSegments, REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine, splitNarrationAndDialogue,
 } from './reveal'
 import { VoiceLine } from './voice'
 import { narratorMouthOpenAt, paintNarratorFace } from './scene'
@@ -200,5 +200,44 @@ describe('the narrator face — mouth driven by the reveal state', () => {
     let wide = 0
     for (let t = 0; t < 4000; t += 13) wide = Math.max(wide, cavityAt(true, t) ?? 0)
     expect(wide).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('quoteSegments — dialogue pops (Jacob: quoted text in bold)', () => {
+  /* The narration box bolds whatever stands inside quotation
+   * marks, so speech reads at a glance. The segmenter is the
+   * whole rule: curly double quotes pair up, straight doubles
+   * toggle, apostrophes are never quotes, and the marks belong
+   * to the quoted segment. */
+  const quotedText = (text: string) => quoteSegments(text).filter(s => s.quoted).map(s => s.text)
+
+  it('marks a curly-quoted span, marks included, and leaves the narration plain', () => {
+    const line = 'The bush’s branches creak. “Three people came through,” it says, unhelpfully.'
+    expect(quotedText(line)).toEqual(['“Three people came through,”'])
+    expect(quoteSegments(line).map(s => s.text).join('')).toBe(line) // segments tile the line, nothing lost
+  })
+
+  it('never treats an apostrophe as a quote — contractions stay narration', () => {
+    expect(quotedText('It’s not that I don’t care. I’m a bush.')).toEqual([])
+    expect(quotedText("Don't look at me like that.")).toEqual([])
+  })
+
+  it('toggles straight double quotes the same way', () => {
+    expect(quotedText('She said "no" and kept walking.')).toEqual(['"no"'])
+  })
+
+  it('handles two speeches in one line', () => {
+    expect(quotedText('“Go,” she said. “Now.”')).toEqual(['“Go,”', '“Now.”'])
+  })
+
+  it('an unterminated quote quotes the rest — a reveal prefix cut mid-speech stays bold', () => {
+    const full = 'Derren says, “I did not go down after him.”'
+    const prefix = full.slice(0, full.indexOf('go'))
+    expect(quotedText(prefix)).toEqual(['“I did not '])
+  })
+
+  it('plain narration and empty lines segment to nothing quoted', () => {
+    expect(quotedText('The quarry has come up twice now.')).toEqual([])
+    expect(quoteSegments('')).toEqual([])
   })
 })
