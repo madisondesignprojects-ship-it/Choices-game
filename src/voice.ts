@@ -51,10 +51,44 @@ const STYLES: Record<string, VoiceStyle> = {
 
 let enabled = true
 const liveLines = new Set<VoiceLine>()
+let activeNarration: SpeechSynthesisUtterance | null = null
+
+/**
+ * Use the browser's built-in speech engine for the narrator. This is
+ * free, requires no API key or network service, and lets the operating
+ * system provide its installed voices. Prefer a recognizably masculine
+ * English voice; fall back to the best available English system voice.
+ */
+export function speakNarrator(text: string): boolean {
+  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
+  const synthesis = window.speechSynthesis
+  synthesis.cancel()
+  const utterance = new SpeechSynthesisUtterance(text)
+  const voices = synthesis.getVoices()
+  const english = voices.filter(voice => /^en([_-]|$)/i.test(voice.lang))
+  const maleVoice = english.find(voice => /\\b(david|guy|mark|daniel|alex|james|aaron|thomas|fred|ryan|bruce|albert|eddy|rocko)\\b|english.*male|male.*english/i.test(voice.name))
+    ?? english.find(voice => /\\bmale\\b/i.test(voice.name))
+  const naturalVoice = english.find(voice => /natural|enhanced|premium/i.test(voice.name))
+  const selected = maleVoice ?? naturalVoice ?? english.find(voice => voice.localService) ?? english[0]
+  if (selected) utterance.voice = selected
+  utterance.pitch = 0.72
+  utterance.rate = 0.9
+  utterance.volume = 0.95
+  activeNarration = utterance
+  utterance.onend = () => { if (activeNarration === utterance) activeNarration = null }
+  utterance.onerror = () => { if (activeNarration === utterance) activeNarration = null }
+  synthesis.speak(utterance)
+  return true
+}
+
+export function stopNarrator(): void {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  activeNarration = null
+}
 
 export function setVoiceEnabled(value: boolean) {
   enabled = value
-  if (!value) for (const line of [...liveLines]) line.stop()
+  if (!value) { stopNarrator(); for (const line of [...liveLines]) line.stop() }
 }
 
 /** The sound of one syllable: a vowel-formant blip, fired at the
