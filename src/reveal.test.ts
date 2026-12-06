@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine,
+  REVEAL_MS_PER_CHAR, TextReveal, syllableEvents, syllablesFor, voiceStyleForLine, splitNarrationAndDialogue,
 } from './reveal'
 import { VoiceLine } from './voice'
 import { narratorMouthOpenAt, paintNarratorFace } from './scene'
@@ -122,6 +122,24 @@ describe('syllable correspondence — the voice fires off the letters', () => {
 })
 
 describe('who is speaking — attribution, not text-sniffing', () => {
+
+  it('routes quoted NPC speech to character sounds and leaves prose for the narrator', () => {
+    const text = '**Mara Venn:** “Thank you,” she says. The lantern trembles in her hand. “Please find him.”'
+    const split = splitNarrationAndDialogue(text)
+    expect(split.dialogue.map(part => part.text)).toEqual(['Thank you,', 'Please find him.'])
+    expect(split.dialogue.map(part => part.style)).toEqual(['mara', 'mara'])
+    expect(split.narration).toContain('The lantern trembles in her hand.')
+    expect(split.narration).not.toContain('Thank you')
+    expect(split.narration).not.toContain('Please find him')
+    expect(split.narration).not.toContain('**Mara Venn**')
+  })
+
+  it('keeps unquoted description entirely in the narrator channel', () => {
+    const split = splitNarrationAndDialogue('The door opens. Rain spills across the stone.')
+    expect(split.dialogue).toEqual([])
+    expect(split.narration).toBe('The door opens. Rain spills across the stone.')
+  })
+
   it('the opening beat is Bramble; narration that merely MENTIONS Mara is the narrator', () => {
     expect(voiceStyleForLine('Oh, good. You’re awake.', 'clearing', false)).toBe('bush')
     expect(voiceStyleForLine('The trackers said Mara Venn passed at dawn, heading east.', 'clearing', false)).toBe('narrator')
