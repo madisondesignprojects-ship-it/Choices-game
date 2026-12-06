@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import App from './App'
 import { ACTOR_SPEED, ANIM_SPEED, animRate, cineCamStep, CINE_FOLLOW_RATE, CINE_ORBIT_PERIOD_S, cineOrbitRotate, cineOrbitStep, cineProject, collectActors, dogProwl, drawMoon, drawViewmodel, fitUnit, FP_FOCAL, FP_HORIZON, fpGroundY, fpHalfFov, fpScale, GAME_BG, gazeProfile, gazeStep, mainCamStep, mainFigureScale, mainProject, mainStageScale, MAIN_ANCHOR_Y, MAIN_FOLLOW_RATE, MAIN_SKY_HORIZON, MAIN_ZOOM, ORBIT_DRIFT, playerScreenX, ridgeHeightAt, ROAD_DOG_POS, SIDE_W, stageFootY, stageScale, STAGE_FIGURE, STAGE_HORIZON, UNIT_W, VIEW_H, VIEW_W, WALK_CYCLE_RATE, WORLD_PX } from './scene'
 import { createWorld, playerWeapon, resolveScenario, type GameState } from './engine'
+import { deriveDeckActions, tileGridShape } from './deck'
 
 type RectCall = { style: string; x: number; y: number; w: number; h: number }
 
@@ -1123,6 +1124,19 @@ describe('deck layout: the options are on the surface, not buried', () => {
        the narration. */
     expect(buttons.length).toBe(8)
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
+    /* THE FIT, at the DOM level (Jacob: no scrolling): the list
+       carries the shape the fit rule computed for these 8 tiles —
+       3 columns × 4 rows — as data attributes and CSS vars, and
+       every tile of the view is present in it. (jsdom has no
+       layout engine, so scrollHeight proves nothing here; the
+       arithmetic battery in the next test is the fit proof, and
+       this pins that the app asks for the shape it derived.) */
+    const tileList = document.querySelector<HTMLElement>('.deck-list.deck-tiles')!
+    expect(tileList.dataset.tileCols).toBe('3')
+    expect(tileList.dataset.tileRows).toBe('4')
+    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('3')
+    expect(tileList.style.getPropertyValue('--tile-rows')).toBe('4')
+    expect(tileList.querySelectorAll('.deck-tile').length).toBe(8)
     expect(options.querySelector('.deck-scene')).toBeNull()
     /* buttons only: no text field in OPTIONS, or anywhere else */
     expect(options.querySelector('textarea')).toBeNull()
@@ -1152,48 +1166,107 @@ describe('deck layout: the options are on the surface, not buried', () => {
     host.remove()
   }, 30000)
 
-  it('the vertical budget leaves real room for tiles at desktop, iPad and phone sizes', () => {
-    /* The budget, from the stylesheet's own numbers. The deck's
-       height is what's left of the shell after the sim zone, and
-       the OPTIONS list gets what's left of the deck after the
-       NARRATION BOX takes its share off the top and the panel's
-       own FIXED chrome (padding + the slim title row) comes out.
-       The count is TILES now (Jacob's tile mock): chunky 92px
-       rows in a two-column grid, the double-wide priority tile
-       leading. A row counts when at least half its tile stands
-       above the list's fade; a grid led by a wide tile shows
-       1 + 2×(rows−1) tiles. Tiles are far bigger than the old
-       42px rows, so the counts are smaller and the choices far
-       more readable — stated plainly, size by size. */
+  it('the tile grid fits its panel: every view stands whole, nothing scrolls', () => {
+    /* THE FIT BATTERY (Jacob: "I don't want to scroll. The point
+       of the tiles is so we don't have to scroll."). The old budget
+       counted how many fixed 92px tiles stood above a scroll fade;
+       the fade is gone, and what is pinned now is FIT itself. For
+       a battery of representative views — derived from real states
+       below: top levels, every opened box, fights, a pending
+       question, the investigate picker — the shape the app
+       computes for the view (tileGridShape, deck.ts) must divide
+       the OPTIONS list's real height and width into tiles at or
+       above the usable floor (44px tall, ~100px wide), at the two
+       sizes that matter. The list's dimensions come from this
+       stylesheet's own numbers, the arithmetic the map test also
+       uses: the panel row stands shellH × sim-share − deck
+       margins 14 − the narration box − the deck's 10px gap tall,
+       and the list is that minus the panel's own chrome ≈40
+       (padding 18 + the slim title row ≈22). */
     const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
-    const simShort = num(/\.sim-zone \{ flex-basis: (\d+)%/, 'short-screen sim share') // 42
     const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 104
-    const narrationShortH = num(/\.deck-happening \{ padding: 5px 8px; gap: 9px; min-height: (\d+)px/, 'short narration box height') // 60
-    const tileRow = num(/\.deck-list\.deck-tiles \{[^}]*grid-auto-rows: (\d+)px/, 'tile row height') // 92
-    const tileGap = num(/\.deck-list\.deck-tiles \{[^}]*gap: (\d+)px/, 'tile grid gap') // 10
-    const tileRowShort = num(/@media \(max-height: 560px\)[\s\S]*?\.deck-list\.deck-tiles \{ grid-auto-rows: (\d+)px/, 'short-screen tile row height') // 64
-    const tileGapShort = num(/@media \(max-height: 560px\)[\s\S]*?\.deck-list\.deck-tiles \{ grid-auto-rows: \d+px; gap: (\d+)px/, 'short-screen tile gap') // 6
-    const tilesVisible = (shellH: number, simPct: number, deckMargins: number, chrome: number, rowH: number, gap: number) => {
-      const deckH = shellH * (1 - simPct / 100) - deckMargins
-      const listH = deckH - chrome
-      let rows = 0
-      for (let top = 0; top + rowH / 2 <= listH; top += rowH + gap) rows++
-      return rows === 0 ? 0 : 1 + 2 * (rows - 1)
+    const tileGap = num(/\.deck-list\.deck-tiles \{[^}]*?gap: (\d+)px/, 'tile grid gap') // 10
+    const listH = (shellH: number) => shellH * (1 - simDesktop / 100) - 14 - narrationH - 10 - 40
+    /* OPTIONS is the 1fr column of the deck grid (rail + YOU are
+       fixed, the side column takes the rest); the ≤1100px template
+       never reaches the iPad's 1180px, so one template rules both
+       sizes. The list is the column minus the panel's padding. */
+    const gridM = /\.deck-grid \{[^}]*grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/.exec(css)!
+    const listW = (shellW: number) =>
+      (shellW - Number(gridM[1]) - Number(gridM[2]) - 30) * (Number(gridM[3]) / (Number(gridM[3]) + Number(gridM[4]))) - 28
+    expect(listH(900)).toBe(282) // desktop, the number every round has used
+    expect(listH(820)).toBe(242) // iPad
+
+    /* The grid itself swears off scrolling in the stylesheet: the
+       fitted rows divide the panel, overflow is hidden, and no
+       mask fades a bottom edge that no longer hides anything. */
+    const tilesRule = /\.deck-list\.deck-tiles \{([^}]*)\}/.exec(css)![1]
+    expect(tilesRule).toContain('overflow: hidden')
+    expect(tilesRule).toContain('grid-template-rows: repeat(var(--tile-rows')
+    expect(tilesRule).not.toContain('overflow-y: auto')
+    expect(tilesRule).not.toContain('grid-auto-rows')
+
+    /* Representative states, built the way deck.test.ts builds
+       them: walk the resolver to the state, then derive. */
+    const at = (w: GameState, scene: string, x: number, z: number, flags: string[] = []) => {
+      w.scene = scene; w.player.x = x; w.player.z = z; w.flags.push(...flags); return w
     }
-    /* desktop 1440×900: sim 50%, deck margins 14, chrome =
-       narration 104 + the deck's 10px gap + OPTIONS chrome ≈40
-       (padding 18 + title row ≈22) = 154 → list 282px; tile rows
-       at pitch 102 start at 0, 102, 204 — and 204 + 46 (half a
-       tile) = 250 ≤ 282 → 3 rows → 5 tiles above the fade. */
-    expect(tilesVisible(900, simDesktop, 14, narrationH + 10 + 40, tileRow, tileGap)).toBeGreaterThanOrEqual(5)
-    /* iPad landscape 1180×820: same chrome → list 242px; the
-       third row's half (250) misses by 8px → 2 rows → 3 tiles. */
-    expect(tilesVisible(820, simDesktop, 14, narrationH + 10 + 40, tileRow, tileGap)).toBeGreaterThanOrEqual(3)
-    /* phone landscape 844×390: sim 42%, deck margins 10, chrome =
-       narration 60 (short rules) + gap 10 + OPTIONS padding 12 +
-       title ≈22 = 104 → list 112px; short tiles at pitch 70
-       start at 0 and 70 (70 + 32 = 102 ≤ 112) → 2 rows → 3 tiles. */
-    expect(tilesVisible(390, simShort, 10, narrationShortH + 10 + 34, tileRowShort, tileGapShort)).toBeGreaterThanOrEqual(3)
+    const near = (world: GameState, command: string) => resolveScenario(command, structuredClone(world)).state
+    const spawn = () => createWorld('Rowan', 'Wanderer')
+    const STATES: Array<[string, () => GameState]> = [
+      ['clearing spawn', spawn],
+      ['clearing near Mara', () => near(spawn(), 'approach Mara')],
+      ['inside the shack', () => near(spawn(), 'go in the shack')],
+      ['the road', () => at(spawn(), 'road', 0, -2, ['left_clearing'])],
+      ['quarry fresh', () => at(spawn(), 'quarry', 0, 3, ['visited_quarry'])],
+      ['quarry near Derren', () => near(at(spawn(), 'quarry', 0, 3, ['visited_quarry']), 'approach Derren')],
+      ['lower passage', () => at(spawn(), 'lower-passage', 0, 3, ['entered_lower_passage', 'winch_repaired'])],
+      ['deep chamber', () => at(spawn(), 'deep-chamber', 0, 3, ['entered_deep_chamber', 'stone_door_open'])],
+      ['combat vs the stray dog', () => near(at(spawn(), 'road', 0, -2, ['left_clearing']), 'attack the stray dog')],
+      ['combat vs Derren, full vocabulary', () => near(near(at(spawn(), 'quarry', 0, 3, ['visited_quarry']), 'approach Derren'), 'attack Derren')],
+      ['combat, apprentice with mending', () => near(at(createWorld('Rowan', 'Apprentice', 'Discover the truth behind strange lights'), 'road', 0, -2, ['left_clearing']), 'attack the stray dog')],
+      ['pending: a sound in the dark', () => near(spawn(), 'rest')],
+      ['pending: the investigate picker', () => near(spawn(), 'investigate')],
+    ]
+    type View = { state: string; view: string; tiles: number }
+    const views: View[] = []
+    for (const [name, make] of STATES) {
+      const model = deriveDeckActions(make())
+      if (model.pending) {
+        views.push({ state: name, view: 'pending', tiles: model.pending.length })
+        continue
+      }
+      views.push({ state: name, view: 'top level', tiles: model.entries.length })
+      for (const entry of model.entries) {
+        if (entry.kind === 'group') views.push({ state: name, view: entry.label, tiles: 1 + entry.children.length })
+      }
+    }
+    /* the battery is not small, and it includes the crowded ones */
+    expect(views.length).toBeGreaterThanOrEqual(40)
+    for (const { state, view, tiles } of views) {
+      const shape = tileGridShape(tiles, true)
+      const label = `${state} / ${view} (${tiles} tiles → ${shape.cols}×${shape.rows})`
+      /* the no-scroll guarantee itself: the shape never asks for
+         more rows than the fitted ceiling, at any size */
+      expect(shape.rows, label).toBeLessThanOrEqual(4)
+      for (const [size, shellW, shellH] of [['desktop', 1440, 900], ['iPad', 1180, 820]] as const) {
+        const tileH = (listH(shellH) - (shape.rows - 1) * tileGap) / shape.rows
+        const tileW = (listW(shellW) - (shape.cols - 1) * tileGap) / shape.cols
+        expect(tileH, `${label} at ${size}`).toBeGreaterThanOrEqual(44)
+        expect(tileW, `${label} at ${size}`).toBeGreaterThanOrEqual(100)
+      }
+    }
+    /* Phone landscape 844×390, stated plainly: the shape still
+       fits (the same ≤4 rows divide a ~112px list), so nothing
+       scrolls there either — but the tiles stand ≈24px tall,
+       below the floor the real targets hold. The short-screen CSS
+       answers with label-only tiles; the number is pinned here so
+       it is a fact on record, not a quiet failure. */
+    const phoneListH = 390 * 0.58 - 10 - 60 - 10 - 34
+    const clearing = tileGridShape(8, true)
+    const phoneTileH = (phoneListH - (clearing.rows - 1) * 6) / clearing.rows
+    expect(phoneTileH).toBeGreaterThan(20)
+    expect(phoneTileH).toBeLessThan(44)
   })
 })
 
@@ -1280,7 +1353,7 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     await unmount(root, host)
   }, 30000)
 
-  it('the keyboard plays too: number keys press the numbered options, arrows scroll the list', async () => {
+  it('the keyboard plays too: number keys press the numbered options, arrows walk the tiles', async () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
@@ -1307,14 +1380,20 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     expect(host.querySelector('.main-box .view-label')?.textContent).toContain('INSIDE THE SHACK')
     await act(async () => { (host.querySelector('.overlay-card .close') as HTMLButtonElement).click() })
     expect(host.querySelector('[role="dialog"]')).toBeNull()
-    /* the arrows scroll the OPTIONS list itself, both ways */
-    list.scrollTop = 0
+    /* the arrows walk FOCUS through the tiles now, a column at a
+       time — the grid fits its panel, so there is nothing left to
+       scroll, and the list's scrollTop never moves. (Inside the
+       shack the grid stands two columns wide: down steps two
+       tiles, up steps back.) */
+    const tiles = () => [...list.querySelectorAll<HTMLElement>('button.deck-tile')]
+    expect(tiles().length).toBe(3)
     await act(async () => { key('ArrowDown') })
-    expect(list.scrollTop).toBe(84)
+    expect(document.activeElement).toBe(tiles()[0])
     await act(async () => { key('ArrowDown') })
-    expect(list.scrollTop).toBe(168)
+    expect(document.activeElement).toBe(tiles()[2])
     await act(async () => { key('ArrowUp') })
-    expect(list.scrollTop).toBe(84)
+    expect(document.activeElement).toBe(tiles()[0])
+    expect(list.scrollTop).toBe(0)
     await unmount(root, host)
   }, 30000)
 
@@ -1526,10 +1605,21 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
     /* the shield emblem is up, drawn not typed */
     expect(actionsEl.querySelector('.deck-emblem .deck-icon')).not.toBeNull()
     /* and the fight's tiles themselves are danger coral — the
-       type color, not the frame, carries the fight */
-    expect(actionsEl.querySelectorAll('.deck-tile.tile-danger').length).toBeGreaterThanOrEqual(5)
+       type color, not the frame, carries the fight. The fight is
+       condensed now (Strike and the boxes: Position, Maneuvers,
+       and the thrown knife when one is carried), so the coral
+       count is the top level's danger tiles, not the old flat
+       dozen */
+    expect(actionsEl.querySelectorAll('.deck-tile.tile-danger').length).toBeGreaterThanOrEqual(4)
     /* Strike leads double-wide in a fight */
     expect(deckLabelOf(actionsEl.querySelector<HTMLElement>('.deck-tile.tile-wide')!)).toMatch(/Strike/)
+    /* the verbs of body live one level down, in the same coral */
+    const positionBox = [...actionsEl.querySelectorAll<HTMLElement>('.deck-tile')]
+      .find(el => deckLabelOf(el) === 'Position')!
+    await act(async () => { positionBox.click() })
+    const defend = [...actionsEl.querySelectorAll<HTMLElement>('.deck-tile')]
+      .find(el => deckLabelOf(el) === 'Defend')!
+    expect(defend.className).toContain('tile-danger')
     await unmountSave(fight.root, fight.host)
 
     const calm = await mountSave(createWorld('Rowan', 'Wanderer'))

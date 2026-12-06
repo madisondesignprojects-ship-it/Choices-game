@@ -440,8 +440,8 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 /* OPTIONS — the choices panel. Its height is spent on buttons:
    heading and list, nothing else — there is no typed line any more,
    so the list cannot be starved the way the old combined panel
-   starved it. The list's bottom edge fades — the visible sign that
-   more choices wait below when the list runs long. */
+   starved it. The tile grid does not scroll (see THE FIT below):
+   there is no fade any more, because there is nothing below it. */
 .deck-actions {
   min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
@@ -459,7 +459,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-action:disabled { opacity: .55; cursor: default; }
 /* THE TILE GRID (Jacob's mock, replacing the box grid): every
    view of the OPTIONS section — top level, opened group,
-   combat, a pending question — is the same two-column grid of
+   combat, a pending question — is the same fitted grid of
    chunky rounded TILES on the panel's near-black field. Color
    means action type (the code is painted in deck.ts): teal to
    move, amber to investigate, violet for rest and time, coral
@@ -475,15 +475,35 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    BACK or Backspace returns. The rustic identity survives in
    the frame, the header and the rest of the deck — the tiles
    themselves are the mock's bold flat color, dark ink on top. */
+/* THE FIT (Jacob: "I don't want to scroll. The point of the tiles
+   is so we don't have to scroll."): the grid is shaped per view —
+   App.tsx sets --tile-cols / --tile-rows from deck.ts's
+   tileGridShape — and the rows and columns divide the panel
+   EXACTLY, so every tile of the view stands visible at once and
+   the container never scrolls: overflow is hidden, the old fade
+   mask is gone, and there is no scrollbar to style. Tile size is
+   the grid's business alone (the min-height floors elsewhere in
+   this file are for the deck's other buttons), and the tiles'
+   typography steps down with the row count (the data-tile-rows
+   rules below): labels are sacred, icons shrink next, and the
+   meta line is the garnish that yields first. */
 .deck-list.deck-tiles {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: 92px; align-content: start; gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(var(--tile-cols, 2), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--tile-rows, 3), minmax(0, 1fr));
+  grid-auto-flow: dense;
+  gap: 10px;
+  overflow: hidden;
+  padding-right: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
+
 .deck-list.view-grid { animation: deck-grid-in .22s ease-out; }
 .deck-list.view-open { animation: deck-open-in .26s cubic-bezier(.2, .85, .25, 1); transform-origin: 50% 32%; }
 .deck-tile {
   position: relative; display: flex; flex-direction: column; justify-content: space-between;
-  align-items: stretch; text-align: left; width: auto; height: 100%;
+  align-items: stretch; text-align: left; width: auto; height: 100%; overflow: hidden;
   padding: 10px 12px; border-radius: 12px; cursor: pointer;
   border: 1px solid rgba(23, 14, 3, .5);
   color: #221503; font-size: 14.5px; line-height: 1.25;
@@ -522,6 +542,36 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 }
 .tile-pips { display: inline-flex; gap: 3px; }
 .tile-pips i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* A tile's height is its grid row's height, full stop: the
+   min-height floors written for the deck's buttons elsewhere in
+   this file (44px on coarse pointers, 34px on short screens)
+   must not stretch a fitted row past the panel — the fit rule's
+   own arithmetic is what keeps tiles at honest sizes, and the
+   battery proves it at the sizes that matter. */
+.deck-list.deck-tiles .deck-tile { min-height: 0; }
+/* Four rows is the fitted ceiling at the sizes that matter: the
+   tiles stand a step smaller so a full four-row view still reads
+   as tiles, not as a squeezed list — tighter padding, a smaller
+   icon and label, and the meta line (the garnish) yields, so the
+   tile's own content never outgrows its row. (The tile also
+   clips at its own border — overflow: hidden above — so content
+   can never make the LIST scrollable, whatever a future view
+   brings.) */
+.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile { padding: 6px 10px; }
+.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-label { font-size: 15px; }
+.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile .deck-icon { width: 18px; height: 18px; }
+.deck-list.deck-tiles[data-tile-rows="4"] .deck-tile-meta { display: none; }
+/* Beyond four rows (the shape function's fallback, reached only
+   if a future view outgrows the condensing) the meta line goes —
+   labels never do. */
+.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile,
+.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile { padding: 6px 9px; }
+.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile .deck-label,
+.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile .deck-label { font-size: 14.5px; }
+.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile .deck-icon,
+.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile .deck-icon { width: 18px; height: 18px; }
+.deck-list.deck-tiles[data-tile-rows="5"] .deck-tile-meta,
+.deck-list.deck-tiles[data-tile-rows="6"] .deck-tile-meta { display: none; }
 @keyframes deck-open-in {
   from { opacity: 0; transform: scale(.93) translateY(8px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
@@ -1280,13 +1330,22 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
    them fit above the fold of the OPTIONS list. */
 @media (max-height: 560px) {
   .deck-action { min-height: 34px; padding: 6px 9px; }
-  /* the tile grid compresses with the deck: shorter tiles so a
-     useful grid still fits a short OPTIONS section — two rows
-     of them stand above the fold of the list */
-  .deck-list.deck-tiles { grid-auto-rows: 64px; gap: 6px; }
-  .deck-tile { padding: 7px 9px; }
-  .deck-tile .deck-label { font-size: 15px; }
-  .deck-tile .deck-icon { width: 20px; height: 20px; }
+  /* the tile grid compresses with the deck: the fitted rows share
+     a shorter panel, so the gaps tighten and the tiles go
+     label-first — icon and meta yield, the label never does. The
+     grid still does not scroll; at this height the tiles stand
+     below the 44px floor the bigger screens hold, which is the
+     honest price of a 390px-tall screen (the fit battery says so
+     in numbers rather than hiding it). */
+  .deck-list.deck-tiles { gap: 6px; }
+  /* (these selectors carry the [data-tile-rows] attribute so they
+     outrank the fitted-density rules above — on a short screen the
+     compression wins over the density step) */
+  .deck-list.deck-tiles[data-tile-rows] .deck-tile { padding: 4px 7px; justify-content: center; }
+  .deck-tile-top { display: none; }
+  .deck-tile-meta { display: none; }
+  .deck-list.deck-tiles[data-tile-rows] .deck-tile .deck-label { font-size: 13.5px; -webkit-line-clamp: 1; }
+  .deck-tile .deck-num { top: 3px; right: 3px; font-size: 9.5px; padding: 1px 4px; }
   /* the rail compresses with the deck: five 44px buttons cannot
      stand in a ~180px row, so the rail's touch floor yields here
      (this block sits after the touch block, so it wins) */

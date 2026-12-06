@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createWorld, resolveScenario, INVESTIGABLES, type GameState } from './engine'
-import { deriveDeckActions, deriveMap, type DeckAction, type DeckEntry } from './deck'
+import { deriveDeckActions, deriveMap, tileGridShape, TILE_MAX_ROWS, type DeckAction, type DeckEntry } from './deck'
 
 /**
  * Coverage battery for the command deck's action derivation.
@@ -559,5 +559,90 @@ describe('approach is always offered — no distance dead-ends', () => {
         expect(closes, `${name} / ${inv.id}: no offered approach closes the distance`).toBe(true)
       }
     }
+  })
+})
+
+describe('the fit rule: the grid sizes itself to the view', () => {
+  /* Jacob: "I don't want to scroll. The point of the tiles is so
+     we don't have to scroll." tileGridShape is the whole rule in
+     one function: the fewest columns whose rows stay within the
+     fitted ceiling, the wide tile counting as a full row. */
+  it('picks the fewest columns that keep the view within the row ceiling', () => {
+    expect(tileGridShape(2, true)).toEqual({ cols: 2, rows: 2 }) // a yes/no: wide answer + one
+    expect(tileGridShape(3, true)).toEqual({ cols: 2, rows: 2 }) // inside the shack
+    expect(tileGridShape(5, true)).toEqual({ cols: 2, rows: 3 }) // an opened Explore
+    expect(tileGridShape(8, true)).toEqual({ cols: 3, rows: 4 }) // the clearing's top level
+    expect(tileGridShape(10, true)).toEqual({ cols: 3, rows: 4 }) // a full Position box + BACK
+    expect(tileGridShape(13, true)).toEqual({ cols: 4, rows: 4 }) // beyond the boxes: a fourth column before a fifth row
+    expect(tileGridShape(0, false)).toEqual({ cols: 2, rows: 1 })
+    /* the ceiling is guaranteed up to 13 tiles led by a wide one
+       (13 normal cells + the wide tile's full row = 16 cells in
+       four columns); no real view comes near it — the battery
+       below tops out at 10 — and past it the rows simply grow,
+       which the stylesheet's 5–6 row density rules are for. */
+    for (let n = 1; n <= 13; n++) {
+      expect(tileGridShape(n, true).rows, `${n} tiles`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+    }
+  })
+
+  it('every view of every battery state fits the ceiling — top levels, opened boxes, fights, pendings', () => {
+    for (const [name, make] of STATES) {
+      const model = deriveDeckActions(make())
+      if (model.pending) {
+        expect(tileGridShape(model.pending.length, true).rows, `${name} / pending`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+        continue
+      }
+      expect(tileGridShape(model.entries.length, model.entries.length > 0).rows, `${name} / top level`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+      for (const entry of model.entries) {
+        if (entry.kind === 'group') {
+          expect(tileGridShape(1 + entry.children.length, true).rows, `${name} / ${entry.label}`).toBeLessThanOrEqual(TILE_MAX_ROWS)
+        }
+      }
+    }
+  })
+})
+
+describe('combat, condensed: the verbs fold into boxes', () => {
+  /* The condense lever (Jacob, approving both: fit the grid, "or
+     find a way to condense it"). A fight's full vocabulary was a
+     dozen-plus flat tiles — the one view that could never fit at
+     readable sizes. Now Strike (and a surrender's answers) stay
+     direct and the rest fold into Position / Maneuvers / Talk /
+     Items, one level down under the same box mechanics. Nothing
+     is removed: the flattened command set is the old set, whole. */
+  const topLabels = (w: GameState) => deriveDeckActions(w).entries.map(e => e.label)
+
+  it('a creature fight tops out at a handful of tiles', () => {
+    const labels = topLabels(dogFight())
+    expect(labels.length).toBeLessThanOrEqual(5)
+    expect(labels[0]).toMatch(/Strike/)
+    expect(labels).toContain('Position')
+    expect(labels).toContain('Maneuvers')
+    expect(labels).not.toContain('Defend') // a verb, one level down — not a top tile
+    expect(groupChildren(dogFight(), 'Position').map(a => a.label)).toEqual(
+      expect.arrayContaining(['Defend', 'Dodge', 'Retreat', 'Flee', 'Wait']))
+    expect(groupChildren(dogFight(), 'Maneuvers').map(a => a.label)).toEqual(
+      expect.arrayContaining(['Observe', 'Shout a Distraction', 'Feint']))
+  })
+
+  it('an NPC fight adds Talk and Items — and still fits', () => {
+    const labels = topLabels(derrenFight())
+    expect(labels.length).toBeLessThanOrEqual(8)
+    expect(labels).toContain('Talk')
+    expect(groupChildren(derrenFight(), 'Talk').map(a => a.command)).toEqual(['negotiate', 'surrender'])
+    expect(labels).toContain('Items') // the waterskin rides every starting kit
+    expect(groupChildren(derrenFight(), 'Items').map(a => a.command)).toContain('drink from the waterskin')
+  })
+
+  it('every verb the flat fight offered is still offered, exactly once, through the boxes', () => {
+    for (const [name, make] of [['dog', dogFight], ['boar', boarFight], ['Derren', derrenFight]] as const) {
+      const offeredCommands = commands(make())
+      for (const verb of ['strike', 'defend', 'dodge', 'observe', 'shout', 'feint', 'retreat', 'flee', 'wait']) {
+        expect(offeredCommands, `${name}: ${verb}`).toContain(verb)
+      }
+      expect(new Set(offeredCommands).size, `${name}: no verb offered twice`).toBe(offeredCommands.length)
+    }
+    expect(commands(derrenFight())).toContain('negotiate')
+    expect(commands(derrenFight())).toContain('surrender')
   })
 })

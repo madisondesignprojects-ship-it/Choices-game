@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
-import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
+import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, startVoiceLine } from './voice'
@@ -488,9 +488,12 @@ export default function App() {
   /* Keyboard control for the OPTIONS list (Jacob): the buttons
    * carry visible numbers, and the number keys press them — 1–9,
    * and 0 for the tenth — exactly as a click would, group heads
-   * included; the up/down arrows scroll the list itself. Scoped to
-   * the game screen with no overlay open (an open overlay keeps its
-   * own keys and its own scrolling) and never while a form control
+   * included. The up/down arrows used to scroll the list; the tile
+   * grid doesn't scroll any more (the grid fits its panel — see
+   * THE FIT RULE in deck.ts), so the arrows walk FOCUS through the
+   * tiles instead, a column at a time, the way a grid is read.
+   * Scoped to the game screen with no overlay open (an open
+   * overlay keeps its own keys) and never while a form control
    * holds focus. The targets are rebuilt every render (see
    * keyTargets below) so a key always presses the button whose
    * number it matches, in the list as it currently stands. */
@@ -502,8 +505,17 @@ export default function App() {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const el = listRef.current
         if (!el) return
+        const tiles = [...el.querySelectorAll<HTMLElement>('button.deck-tile:not(:disabled)')]
+        if (!tiles.length) return
         e.preventDefault()
-        el.scrollTop += e.key === 'ArrowDown' ? 84 : -84
+        const cols = Math.max(1, Number.parseInt(el.style.getPropertyValue('--tile-cols')) || 2)
+        const idx = tiles.indexOf(document.activeElement as HTMLElement)
+        if (idx < 0) {
+          (e.key === 'ArrowDown' ? tiles[0] : tiles[tiles.length - 1]).focus()
+          return
+        }
+        const next = idx + (e.key === 'ArrowDown' ? cols : -cols)
+        if (next >= 0 && next < tiles.length) tiles[next].focus()
         return
       }
       /* Backspace backs out of an open box to the grid (Jacob) —
@@ -650,14 +662,16 @@ export default function App() {
   /* THE TILE GRID (Jacob's mock: "this is more close to what I
    * want for the selections box"). Every view of this panel —
    * the top level, an opened group, combat, a pending question —
-   * is the same two-column grid of chunky rounded TILES on a
-   * near-black field. A tile's COLOR is its action type (deck.ts
-   * paints it; see THE TILE CODE), its bold serif label is the
-   * choice, the small-caps line under it is the type word plus
-   * the one honest detail the engine knows, and the black badge
-   * in its corner is its number key. Tapping a group tile plays
-   * the open animation and its sub-tiles take over the section,
-   * led by a dark BACK tile; a pick closes the group behind it.
+   * is the same grid of chunky rounded TILES on a near-black
+   * field, sized to FIT the panel with nothing left to scroll
+   * (the shape is computed below; deck.ts holds THE FIT RULE).
+   * A tile's COLOR is its action type (deck.ts paints it; see
+   * THE TILE CODE), its bold serif label is the choice, the
+   * small-caps line under it is the type word plus the one honest
+   * detail the engine knows, and the black badge in its corner
+   * is its number key. Tapping a group tile plays the open
+   * animation and its sub-tiles take over the section, led by a
+   * dark BACK tile; a pick closes the group behind it.
    *
    * THE PRIORITY RULE — one tile per view is DOUBLE-WIDE, the
    * choice the state itself points at:
@@ -667,7 +681,7 @@ export default function App() {
    *   · otherwise: the first enter/exit (the way onward), and
    *     when a view has none, its first tile
    *   · inside a group: its first sub-choice
-   * Everything else is a square tile in the two-column grid. */
+   * Everything else is a square tile in the fitted grid. */
   const wideIndexFor = (entries: DeckEntry[]): number => {
     if (deck.inCombat) {
       const accept = entries.findIndex(e => e.kind !== 'group' && e.command === 'accept their surrender')
@@ -749,6 +763,20 @@ export default function App() {
         ? renderGroupTile(entry, i === gridWide)
         : numberedTile(entry, i === gridWide))
   keyTargetsRef.current = keyTargets
+
+  /* THE FIT (deck.ts holds the rule): the grid is shaped for the
+   * view it currently shows — this many tiles, one of them wide —
+   * and the shape rides the list element as CSS vars, so the rows
+   * and columns divide the panel exactly and nothing ever scrolls.
+   * An opened group counts its BACK tile; a pending view counts
+   * its answers. The data attributes are the shape, readable by
+   * the fit battery. */
+  const viewTileCount = deck.pending
+    ? deck.pending.length
+    : openEntry && openEntry.kind === 'group'
+      ? 1 + openEntry.children.length
+      : deck.entries.length
+  const tileShape = tileGridShape(viewTileCount, viewTileCount > 0)
 
   return (
     <main className="game-shell">
@@ -862,6 +890,9 @@ export default function App() {
               className={`deck-list deck-tiles${optionsView === 'grid' || optionsView === 'pending' ? ' view-grid' : ' view-open'}`}
               ref={listRef}
               key={optionsView}
+              data-tile-cols={tileShape.cols}
+              data-tile-rows={tileShape.rows}
+              style={{ '--tile-cols': tileShape.cols, '--tile-rows': tileShape.rows } as CSSProperties}
             >
               {optionsBody}
             </div>

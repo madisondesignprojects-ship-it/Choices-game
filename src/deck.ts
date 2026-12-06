@@ -105,6 +105,40 @@ export type DeckModel = {
   inCombat: boolean
 }
 
+/* ------------------------------------------------------------------ */
+/* THE FIT RULE (Jacob: "I don't want to scroll. The point of the   */
+/* tiles is so we don't have to scroll.")                            */
+/*                                                                   */
+/* The tile grid NEVER scrolls: it sizes itself to the panel. The   */
+/* panel's binding constraint is the iPad's OPTIONS list — about    */
+/* 242px of height — where a tile shorter than ~44px stops being a  */
+/* tile and starts being a list row with ambitions. So a view may   */
+/* stand at most TILE_MAX_ROWS rows tall there, and the grid picks  */
+/* the fewest columns (2, then 3, then 4) that keep it within that  */
+/* budget: the wide priority tile spans a whole row, every other    */
+/* tile takes one cell, and the row count is exact under the grid's */
+/* dense flow. Where even four columns can't hold a view at that    */
+/* size, the answer is not smaller tiles — it is fewer tiles: the   */
+/* derivation condenses (combat's verbs fold into boxes, below).    */
+/* App.tsx sets the returned shape on the grid as CSS vars; the     */
+/* fit battery in deck.test.ts proves every representative view     */
+/* fits at desktop and iPad metrics.                              */
+/* ------------------------------------------------------------------ */
+
+export const TILE_MAX_ROWS = 4
+
+export function tileGridShape(tileCount: number, hasWide: boolean): { cols: number; rows: number } {
+  if (tileCount <= 0) return { cols: 2, rows: 1 }
+  const wide = hasWide ? 1 : 0
+  for (const cols of [2, 3, 4]) {
+    const cells = (tileCount - wide) + wide * cols
+    const rows = Math.ceil(cells / cols)
+    if (rows <= TILE_MAX_ROWS) return { cols, rows }
+  }
+  const cells = (tileCount - wide) + wide * 4
+  return { cols: 4, rows: Math.ceil(cells / 4) }
+}
+
 const dist = (s: GameState, x: number, z: number) => Math.hypot(x - s.player.x, z - s.player.z)
 const has = (s: GameState, flag: string) => s.flags.includes(flag)
 const firstName = (name: string) => name.split(' ')[0]
@@ -200,6 +234,11 @@ function metaFor(world: GameState, action: DeckAction, color: TileColor): string
 const GROUP_COLORS: Record<string, TileColor> = {
   Approach: 'move', Attack: 'danger', Throw: 'danger', Gather: 'loot',
   'Your Pack': 'loot', Travel: 'move', Explore: 'seek', 'Pass Time': 'rest',
+  /* combat's condensed boxes: the fight's own coat for the verbs
+   * of body and trickery, sage for settling it with words, blue
+   * for the pack's contents (their children keep their own colors
+   * inside — mending stays amber in there) */
+  Position: 'danger', Maneuvers: 'danger', Talk: 'talk', Items: 'loot',
 }
 
 function paintAction(world: GameState, action: DeckAction): void {
@@ -235,6 +274,7 @@ function combatActions(s: GameState): DeckEntry[] {
   const weapon = playerWeapon(s)
   const out: DeckEntry[] = []
   const push = (label: string, command: string) => out.push({ label, command, kind: 'combat' as const })
+  const act = (label: string, command: string): DeckAction => ({ label, command, kind: 'combat' as const })
 
   /* A surrender offer pauses the fight on the player's word: these
    * two answers lead the list while it stands. */
@@ -260,25 +300,42 @@ function combatActions(s: GameState): DeckEntry[] {
     if (blade) throws.push({ label: `Throw the ${blade}`, command: `throw the ${blade}`, kind: 'combat' })
     out.push(...collapseVerb('Throw', throws))
   }
-  if (d > MELEE_RANGE) push('Close the Distance', 'close the distance')
-  if (d <= MELEE_RANGE) push('Shove', 'shove')
-  push('Defend', 'defend')
-  push('Dodge', 'dodge')
-  push('Observe', 'observe')
+  /* THE CONDENSE LEVER (Jacob, approving both: fit the grid, "or
+   * find a way to condense it"). A full fight vocabulary is a dozen
+   * or more verbs — at tile sizes worth reading, no panel this
+   * deck owns can hold them all at once, and shrinking the tiles
+   * to list rows is the failure the tiles exist to replace. So the
+   * fight's verbs fold into boxes, one level down under the same
+   * mechanics as the top level: POSITION for guarding, moving and
+   * leaving; MANEUVERS for reading and tricking the opponent; TALK
+   * for settling it with words (people only); ITEMS for what the
+   * hands can do mid-fight. Strike and a surrender's answers stay
+   * direct — the fight's heartbeat is never two taps away. The top
+   * level of a fight is now at most eight tiles, usually four. */
+  const position: DeckAction[] = []
+  if (d > MELEE_RANGE) position.push(act('Close the Distance', 'close the distance'))
+  if (d <= MELEE_RANGE) position.push(act('Shove', 'shove'))
+  position.push(act('Defend', 'defend'), act('Dodge', 'dodge'))
+  if (!combat.playerHighGround && s.scene !== 'lower-passage' && s.scene !== 'deep-chamber') position.push(act('Climb for High Ground', 'climb'))
+  position.push(act('Retreat', 'retreat'), act('Flee', 'flee'), act('Wait', 'wait'))
+  out.push({ label: 'Position', kind: 'group', children: position })
+
+  const maneuvers: DeckAction[] = [act('Observe', 'observe')]
   if ((opp.distractCount ?? 0) < 2) {
-    push('Shout a Distraction', 'shout')
-    push('Feint', 'feint')
+    maneuvers.push(act('Shout a Distraction', 'shout'), act('Feint', 'feint'))
   }
-  if (!combat.playerHighGround && s.scene !== 'lower-passage' && s.scene !== 'deep-chamber') push('Climb for High Ground', 'climb')
-  push('Retreat', 'retreat')
+  out.push({ label: 'Maneuvers', kind: 'group', children: maneuvers })
+
   if (opp.kind === 'npc') {
-    push('Negotiate', 'negotiate')
+    out.push({
+      label: 'Talk', kind: 'group',
+      children: [act('Negotiate', 'negotiate'), act('Surrender', 'surrender')],
+    })
   }
-  if (s.player.skills.includes('minor magic') && !combat.healUsed) push('Mend My Wounds', 'cast mending')
-  if (s.player.inventory.includes('waterskin')) push('Drink from the Waterskin', 'drink from the waterskin')
-  push('Wait', 'wait')
-  push('Flee', 'flee')
-  if (opp.kind === 'npc') push('Surrender', 'surrender')
+  const items: DeckAction[] = []
+  if (s.player.skills.includes('minor magic') && !combat.healUsed) items.push(act('Mend My Wounds', 'cast mending'))
+  if (s.player.inventory.includes('waterskin')) items.push(act('Drink from the Waterskin', 'drink from the waterskin'))
+  if (items.length) out.push({ label: 'Items', kind: 'group', children: items })
   return out
 }
 
