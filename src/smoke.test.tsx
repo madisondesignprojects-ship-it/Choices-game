@@ -8,7 +8,7 @@
  *
  * The cinematic assertion is geometric, not vibes: the player's tunic
  * rects recorded on the cinematic canvas must sit on the follow point
- * (the horizontal centre of the 264-wide view) across frames — including
+ * (the horizontal centre of the 176-wide view) across frames — including
  * after a travel — because the cinematic camera is glued to the player.
  */
 import { act } from 'react'
@@ -355,7 +355,7 @@ describe('animation speed ×3 + faster cinematic orbit (×3 round)', () => {
        the rotated x is the screen offset, the rotated z is the depth
        the stage machinery reads — foot line, scale, draw order. A
        full swing per object per revolution, not a sway. */
-    const A = SIDE_W / 2 // the follow point of the 264-wide cinematic view, converged
+    const A = SIDE_W / 2 // the follow point of the 176-wide cinematic view, converged
     const east = (th: number) => cineProject(SIDE_W, 4, 3, A, 0, 3, th) // 4 units east, same depth
     const t0 = east(0)
     expect(t0.sx).toBeCloseTo(A + 4 * WORLD_PX, 6) // east side, at the player's depth
@@ -707,7 +707,7 @@ describe('camera pull-back (zoom-out round)', () => {
   it('the third-person views show half again as much world across the frame', () => {
     expect(WORLD_PX).toBe(22) // was 27 in the oldest build, then 18 — the spacing round raised it to spread points apart (see below)
     expect(VIEW_W / WORLD_PX).toBeCloseTo(21.8, 1) // main diorama across, was ≈26.7 units at 18px
-    expect(SIDE_W / WORLD_PX).toBeCloseTo(12, 1) // cinematic across, was ≈14.7 units at 18px
+    expect(SIDE_W / WORLD_PX).toBeCloseTo(8, 1) // cinematic across, was ≈12 units at 264px — the point-and-click round narrowed the side strips so Main could grow (see below)
     /* figures do NOT shrink with the widened window any more: they are
        drawn at STAGE_FIGURE, oversized against the window scale — the
        ground-view round decoupled figure size from window size */
@@ -717,11 +717,17 @@ describe('camera pull-back (zoom-out round)', () => {
     expect(playerScreenX(264, 2, 2)).toBe(132)
   })
 
-  it('the first-person lens widened to ≈106°', () => {
-    expect(FP_FOCAL).toBe(100) // was 132 (≈90°)
+  it('the first-person lens keeps its focal — the narrower strip shows a narrower slice (≈83°)', () => {
+    /* The lens itself did not change (focal still 100, as widened
+       from 132 in the ≈106° round): the point-and-click round
+       narrowed the side strips from 264 to 176, so the same lens
+       in a narrower window spans less angle — a crop, not a new
+       lens. Figure spacing and the FP distance calibration are
+       untouched by it; only the slice shown is narrower. */
+    expect(FP_FOCAL).toBe(100) // was 132 (≈90°), then 100 (≈106° at 264 wide)
     const halfDeg = (fpHalfFov() * 180) / Math.PI
-    expect(halfDeg).toBeGreaterThan(50)
-    expect(halfDeg).toBeLessThan(56)
+    expect(halfDeg).toBeGreaterThan(38)
+    expect(halfDeg).toBeLessThan(45)
   })
 })
 
@@ -797,7 +803,7 @@ describe('sim-unit fit: the unit fills the zone, shrinks as one image, or never 
        limiting axis (width here) instead of floating in dead margin. */
     const desk = fitUnit(2560, 748)
     expect(desk.scale).toBe(2)
-    expect(desk.unit).toBeCloseTo(1.265, 2)
+    expect(desk.unit).toBeCloseTo(1.381, 2) // was 1.265 at the old 1012-wide unit
     /* Exactly scale-1 sized: no transform at all. */
     expect(fitUnit(1016, 272)).toEqual({ scale: 1, unit: 1 })
     /* A wide-but-short zone: growth is limited by height. */
@@ -974,7 +980,7 @@ describe('dashboard smoke pass', () => {
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
 
     const canvases = [...document.querySelectorAll<HTMLCanvasElement>('.sim-unit canvas')]
-    expect(canvases.map(c => c.width)).toEqual([264, 480, 264])
+    expect(canvases.map(c => c.width)).toEqual([176, 480, 176]) // the point-and-click round narrowed the side strips (was 264) so Main could grow
     const [, mainCanvas, cineCanvas] = canvases
 
     /* layout structure: the three views sit inside ONE .sim-unit (the
@@ -1044,14 +1050,15 @@ describe('dashboard smoke pass', () => {
     await act(async () => { buttonByText('Not Now')!.click() })
     expect(document.body.textContent).toContain('let your eyes move on')
 
-    /* cinematic: player tunic rects centred on the follow point (132) */
+    /* cinematic: player tunic rects centred on the follow point
+       (SIDE_W / 2 — 88 now that the side strips narrowed from 264) */
     const tunicCentres = () =>
       rectsOf(cineCanvas).filter(r => r.style === '#355c78' && r.w === 10 && r.h === 13).map(r => r.x + r.w / 2)
     rectsOf(cineCanvas).length = 0
     await settle(700)
     const before = tunicCentres()
     expect(before.length).toBeGreaterThan(10)
-    for (const cx of before) expect(Math.abs(cx - 132)).toBeLessThanOrEqual(7)
+    for (const cx of before) expect(Math.abs(cx - SIDE_W / 2)).toBeLessThanOrEqual(7)
 
     /* travel: all three views change scene; the cinematic stays glued */
     await submitAction('travel to the quarry')
@@ -1061,7 +1068,7 @@ describe('dashboard smoke pass', () => {
     await settle(4200)
     const after = tunicCentres()
     expect(after.length).toBeGreaterThan(10)
-    for (const cx of after) expect(Math.abs(cx - 132)).toBeLessThanOrEqual(7)
+    for (const cx of after) expect(Math.abs(cx - SIDE_W / 2)).toBeLessThanOrEqual(7)
 
     /* the dog is in the quarry scene — and it prowls, not poses */
     const dogXs = rectsOf(mainCanvas).filter(r => r.style === '#6e5a49' && r.w === 15).map(r => r.x + r.w / 2)

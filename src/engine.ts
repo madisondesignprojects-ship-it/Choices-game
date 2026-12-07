@@ -1063,6 +1063,129 @@ const movePlayerToward = (s: GameState, x: number, z: number, stopDistance: numb
   s.player.z = Number((s.player.z + dz * ratio).toFixed(2))
   return true
 }
+
+/* =========================================================================
+ * Point-and-click walking (Jacob: Kenshi-like, point to click — "the
+ * boxes are small"). The world is open ground, so a walk is a straight
+ * line at the same speed the renderer already glides the figure at;
+ * the only things a line can hit are the structures, and those get
+ * walked around at their near edge. The clock is NOT advanced here:
+ * the app's background tick already turns world time at 1 game-minute
+ * per 10 real seconds, so a walk's real duration is its game time —
+ * advancing it here as well would count every step twice. NPC
+ * journeys and patrols therefore keep moving while the player walks,
+ * because the same tick drives them.
+ * ========================================================================= */
+/** The walk speed, in world units per real second. MUST equal
+ * ACTOR_SPEED in scene.tsx: the renderer glides the figure toward
+ * the engine position at exactly this rate, so engine steps and
+ * rendered steps agree and the figure never lags its own position.
+ * Pinned by a test asserting the equality. */
+export const WALK_SPEED_UNITS_PER_SEC = 13.8
+/** The ground the player can stand on, in world units — the same
+ * bounds the engine already clamps NPC settles to. */
+export const WORLD_BOUNDS = { xMin: -11, xMax: 11, zMin: -12, zMax: 8 }
+/** A structure a straight walk must go around: a circle on the
+ * ground. Trees are NOT here — they are ambience, and the world
+ * lets you walk between them; only things with walls, gears or
+ * stone get in the way. */
+export type WalkObstacle = { x: number; z: number; r: number }
+export function walkObstaclesFor(scene: string): WalkObstacle[] {
+  switch (scene) {
+    case 'clearing': return [{ x: -4.1, z: -1.8, r: 1.6 }] // the shack
+    case 'quarry': return [
+      { x: -2.8, z: -2.5, r: 0.9 }, // the winch
+      // the broken pillars ring the pit's far edge
+      { x: -7.5, z: -8.5, r: 0.6 }, { x: -3.5, z: -9.5, r: 0.6 }, { x: 1.5, z: -9, r: 0.6 },
+      { x: 6, z: -9.5, r: 0.6 }, { x: 9.5, z: -8, r: 0.6 },
+    ]
+    case 'lower-passage': return [{ x: 0, z: -10, r: 0.9 }] // the sealed stone door
+    case 'deep-chamber': return [{ x: 0, z: -10, r: 0.9 }, { x: 0, z: -5, r: 0.9 }] // door, altar
+    default: return []
+  }
+}
+/** Clamp a clicked point to standable ground: inside the world
+ * bounds, and outside every structure's circle (pushed to its near
+ * edge, half a unit clear). A click ON the shack lands at its door
+ * instead of inside its walls. */
+export function clampWalkTarget(point: { x: number; z: number }, scene: string): { x: number; z: number } {
+  let { x, z } = point
+  x = Math.max(WORLD_BOUNDS.xMin, Math.min(WORLD_BOUNDS.xMax, x))
+  z = Math.max(WORLD_BOUNDS.zMin, Math.min(WORLD_BOUNDS.zMax, z))
+  for (const o of walkObstaclesFor(scene)) {
+    const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), min = o.r + 0.5
+    if (d < min) {
+      const ux = d > 0.01 ? dx / d : 0, uz = d > 0.01 ? dz / d : 1
+      x = o.x + ux * min; z = o.z + uz * min
+    }
+  }
+  return { x: Number(x.toFixed(2)), z: Number(z.toFixed(2)) }
+}
+const segmentHitsCircle = (ax: number, az: number, bx: number, bz: number, o: WalkObstacle, pad: number): boolean => {
+  const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / len2))
+  const cx = ax + dx * t, cz = az + dz * t
+  return Math.hypot(o.x - cx, o.z - cz) < o.r + pad
+}
+/** Route a walk as waypoints: the straight line, unless it would
+ * cross a structure — then one waypoint on the structure's near edge
+ * (the point on its circle closest to the line, pushed clear), and
+ * the walk continues from there. The returned list always ends at
+ * the clamped destination. With this world's sparse, separated
+ * structures a single deflection per obstacle is enough; the loop
+ * caps at three so a pathological line can never spin. */
+export function routeWalk(from: { x: number; z: number }, to: { x: number; z: number }, scene: string): Array<{ x: number; z: number }> {
+  const dest = clampWalkTarget(to, scene)
+  const points: Array<{ x: number; z: number }> = []
+  let cur = { ...from }
+  for (let i = 0; i < 3; i++) {
+    const hit = walkObstaclesFor(scene).find(o => segmentHitsCircle(cur.x, cur.z, dest.x, dest.z, o, 0.4))
+    if (!hit) break
+    // closest point on the current leg to the obstacle's centre
+    const dx = dest.x - cur.x, dz = dest.z - cur.z, len2 = dx * dx + dz * dz
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((hit.x - cur.x) * dx + (hit.z - cur.z) * dz) / len2))
+    const cx = cur.x + dx * t, cz = cur.z + dz * t
+    let ox = cx - hit.x, oz = cz - hit.z
+    const od = Math.hypot(ox, oz)
+    if (od < 0.01) { ox = -dz; oz = dx; const pd = Math.hypot(ox, oz) || 1; ox /= pd; oz /= pd }
+    else { ox /= od; oz /= od }
+    /* The waypoint sits clear of the circle, but the LEGS to it can
+       still graze the wall when the walker starts close beside the
+       structure — so the offset grows half a unit at a time until
+       both legs clear with room to spare. (A walk that clips a
+       corner is worse than a walk that swings wide.) */
+    let r = hit.r + 0.4
+    let waypoint = { x: Number((hit.x + ox * r).toFixed(2)), z: Number((hit.z + oz * r).toFixed(2)) }
+    for (let tries = 0; tries < 8 &&
+      (segmentHitsCircle(cur.x, cur.z, waypoint.x, waypoint.z, hit, 0.05) ||
+        segmentHitsCircle(waypoint.x, waypoint.z, dest.x, dest.z, hit, 0.05)); tries++) {
+      r += 0.5
+      waypoint = { x: Number((hit.x + ox * r).toFixed(2)), z: Number((hit.z + oz * r).toFixed(2)) }
+    }
+    points.push(waypoint)
+    cur = waypoint
+  }
+  points.push(dest)
+  return points
+}
+/** One tick of a walk: move the player toward the target at walk
+ * speed for dtSeconds of real time. Returns the new state (a clone)
+ * and whether the player has arrived (within a footstep of the
+ * target, snapped onto it). Pure — the app's walk loop calls it on
+ * a timer and writes the returned state. */
+export function walkStep(state: GameState, target: { x: number; z: number }, dtSeconds: number): { state: GameState; arrived: boolean } {
+  const next = structuredClone(state)
+  const dx = target.x - next.player.x, dz = target.z - next.player.z
+  const dist = Math.hypot(dx, dz)
+  if (dist <= 0.05) {
+    next.player.x = target.x; next.player.z = target.z
+    return { state: next, arrived: true }
+  }
+  const step = Math.min(dist, WALK_SPEED_UNITS_PER_SEC * Math.max(0, dtSeconds))
+  next.player.x = Number((next.player.x + (dx / dist) * step).toFixed(2))
+  next.player.z = Number((next.player.z + (dz / dist) * step).toFixed(2))
+  return { state: next, arrived: Math.hypot(target.x - next.player.x, target.z - next.player.z) <= 0.05 }
+}
 /** Advances the world clock when the state carries a numeric clock,
  * returning descriptions of anything the world did meanwhile. When an
  * earlier branch replaced the clock with a label like "NIGHT", the clock

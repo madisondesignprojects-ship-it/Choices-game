@@ -133,12 +133,15 @@ describe('the cinematic orbit, indoors', () => {
        door right, the player pinned in the middle of it -- */
     const f0 = stillAt(0.02)
     const fire0 = centre(f0, FIREBOX), pane0 = centre(f0, PANE), door0 = centre(f0, DOOR_GLOW)
-    expect(fire0.cx).toBeGreaterThan(125)
-    expect(fire0.cx).toBeLessThan(150)
+    /* x bounds are the old 264-wide numbers shifted by the centre
+       (132 → 88): the room's layout is the same, the frame is
+       narrower. The y bounds are untouched — the height never moved. */
+    expect(fire0.cx).toBeGreaterThan(81)
+    expect(fire0.cx).toBeLessThan(106)
     expect(fire0.cy).toBeGreaterThan(135)
     expect(fire0.cy).toBeLessThan(158)
-    expect(pane0.cx).toBeLessThan(80) // the window on the left
-    expect(door0.cx).toBeGreaterThan(180) // the door on the right
+    expect(pane0.cx).toBeLessThan(36) // the window on the left
+    expect(door0.cx).toBeGreaterThan(136) // the door on the right
     expect(f0.some(p => p.style === INTERIOR_WALL)).toBe(true)
     expect(f0.some(p => p.style === '#355c78')).toBe(true) // the player, in the room
     expect(f0.some(p => DUSK_RIDGES.includes(p.style))).toBe(false) // no outside
@@ -148,8 +151,8 @@ describe('the cinematic orbit, indoors', () => {
        hearth has swung in front of (below) where it stood -- */
     const f2 = stillAt(Math.PI)
     const fire2 = centre(f2, FIREBOX), pane2 = centre(f2, PANE), door2 = centre(f2, DOOR_GLOW)
-    expect(pane2.cx).toBeGreaterThan(180) // the window crossed to the right
-    expect(door2.cx).toBeLessThan(80) // the door crossed to the left
+    expect(pane2.cx).toBeGreaterThan(136) // the window crossed to the right
+    expect(door2.cx).toBeLessThan(36) // the door crossed to the left
     expect(fire2.cy).toBeGreaterThan(175) // the hearth swung near: its mouth drops in frame
     expect(f2.some(p => p.style === INTERIOR_WALL)).toBe(true) // still the room — walls at every angle
     expect(f2.some(p => p.style === '#355c78')).toBe(true)

@@ -170,7 +170,10 @@ describe('the shack interior renders as a room', () => {
     const frame = await renderView(<FirstPersonView world={insideWorld()} />)
     const walls = frame.filter(p => p.style === INTERIOR_WALL)
     expect(walls.length).toBeGreaterThan(0)
-    expect(Math.max(...walls.map(p => p.maxX - p.minX))).toBeGreaterThanOrEqual(250)
+    /* was 250 when the strip was 264 wide: the walls span the frame,
+       and the frame is 176 now (the recorded width runs past the
+       frame edge on parallax) */
+    expect(Math.max(...walls.map(p => p.maxX - p.minX))).toBeGreaterThanOrEqual(160)
     expect(frame.some(p => DUSK_RIDGES.includes(p.style))).toBe(false)
   })
 

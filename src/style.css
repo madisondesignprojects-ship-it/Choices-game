@@ -40,9 +40,19 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   display: block;
-  /* The canvases take no pointer input — a stray layer here must never
-     swallow a tap or a scroll gesture meant for the panel below. */
+  /* The side canvases take no pointer input — a stray layer here must
+     never swallow a tap or a scroll gesture meant for the panel
+     below. The MAIN canvas is the exception: it is the surface you
+     point-and-click on to walk (see .main-box .scene-canvas). */
   pointer-events: none;
+}
+/* The main display is the one you click in: it takes pointer input,
+ * a tap walks there, and the browser must not turn the drag into a
+ * scroll or a long-press callout while the finger is down. */
+.main-box .scene-canvas {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
 }
 
 /* ---------- game stage: dashboard layout ----------
@@ -123,6 +133,17 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   image-rendering: pixelated;
   pointer-events: none;
 }
+/* Expanded navigation (Jacob: "will that main box be big enough to
+   click and navigate?"): the sim takes 62% of the shell and the
+   side views shrink to thumbnails, so Main lands at ~768px wide
+   at 1180×700 — the size a thumb can actually navigate in. The
+   deck's fit ladder covers rows down to 150px, so the panels below
+   still stand. (Placed after .zone-backdrop, not between .sim-zone
+   and .sim-unit: the comments above mention those selectors, and a
+   rule in between would break the smoke test's ruleBody lookup.) */
+.sim-zone.expanded {
+  flex-basis: 62%;
+}
 .view-box {
   position: relative;
   overflow: hidden; background: #05060a;
@@ -135,6 +156,22 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   background: rgba(5, 6, 10, 0.32); border-radius: 3px;
   padding: 2px 5px; pointer-events: none;
 }
+/* The expand control on the Main display: small, quiet, top-right,
+ * out of the way of the ground you click on — the same 44px touch
+ * target the rest of the deck uses. */
+.view-expand {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 16px; line-height: 1;
+  color: rgba(240, 230, 207, 0.85);
+  background: rgba(5, 6, 10, 0.45);
+  border: 1px solid rgba(240, 230, 207, 0.25);
+  border-radius: 6px;
+  cursor: pointer;
+}
+/* (its :hover lives in the (hover: hover) block at the end of the
+   file, with every other hover style — touch never sees it.) */
 .dash-zone {
   flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column;
@@ -1556,6 +1593,7 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
   .rail-btn:hover { border-color: #8a6a35; color: #f3e3bb; }
   .name-picker button:hover { border-color: #8a6a35; color: #f3e3bb; }
   .map-node.clickable:hover .map-dot { stroke: #e8b34b; }
+  .view-expand:hover { background: rgba(5, 6, 10, 0.65); }
 }
 
 

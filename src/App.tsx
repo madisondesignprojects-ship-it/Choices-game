@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
+import { advanceWorldTime, clampWalkTarget, createWorld, migrateWorldState, playerWeapon, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, nextStepFor, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
-import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
+import SceneView, { CharacterModel, EXPANDED_SIDE_W, FirstPersonView, NarratorFace, sceneName, SIDE_W, ZoneBackdrop, type Hotspot } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, startVoiceLine } from './voice'
 import { quoteSegments, TextReveal, voiceSegmentsForLine, voiceStyleForLine } from './reveal'
@@ -358,6 +358,16 @@ export default function App() {
   const overlayRef = useRef(overlay); overlayRef.current = overlay
   const submittingRef = useRef(isSubmitting); submittingRef.current = isSubmitting
   const openBoxRef = useRef(openBox); openBoxRef.current = openBox
+  /* Point-and-click navigation (Jacob: Kenshi-like, point to click).
+   * The walk lives in refs, not state: the interval below steps the
+   * engine position on a timer and the renderer glides the figure
+   * there, so a walk is a dozen quiet state writes, not a turn. */
+  const [mainExpanded, setMainExpanded] = useState(false)
+  const [activeTarget, setActiveTarget] = useState<{ x: number; z: number; label: string | null } | null>(null)
+  const worldRef = useRef(world); worldRef.current = world
+  const walkRef = useRef<{ queue: Array<{ x: number; z: number }>; scene: string; onArrive: (() => void) | null } | null>(null)
+  const submitCommandRef = useRef<(commandText: string) => Promise<void>>(async () => {})
+  const cancelWalk = () => { walkRef.current = null; setActiveTarget(null) }
 
   /* Viewport sizing: iOS Safari and in-app browsers do not always
      agree with the layout viewport about how much screen the game
@@ -464,6 +474,9 @@ export default function App() {
      every offered command to prove it. */
   const submitCommand = async (commandText: string) => {
     if (!world || !commandText.trim() || isSubmitting) return
+    /* a chosen tile cancels any walk in progress — the tile is the
+       act now, and the figure stops where the walk had got to */
+    cancelWalk()
     const rawInput = commandText.trim()
     setIsSubmitting(true)
     try {
@@ -498,6 +511,94 @@ export default function App() {
       setIsSubmitting(false)
     }
   }
+
+  submitCommandRef.current = submitCommand
+
+  /* -- Point-and-click walking. A walk is NOT a turn: it steps the
+     engine position toward its destination on a 120ms timer at walk
+     speed, and the renderer glides the figure there (engine steps
+     and render glide run at the same rate, so the figure tracks its
+     own position). The world clock keeps turning on its own tick
+     while the walk runs, so NPC journeys and patrols move around a
+     walking player. The walk cancels the moment the world stops
+     being walkable: a fight starts, a yes/no question owns the box,
+     an overlay opens, or the scene changes under it. */
+  const canWalkNow = (w: GameState | null): w is GameState =>
+    !!w && !w.combat && !w.pendingAction && !isInsideShack(w) && overlayRef.current === null && screenRef.current === 'game'
+  const startWalk = (points: Array<{ x: number; z: number }>, onArrive: (() => void) | null, target: { x: number; z: number; label: string | null } | null) => {
+    const w = worldRef.current
+    if (!canWalkNow(w) || points.length === 0) return
+    walkRef.current = { queue: [...points], scene: w.scene, onArrive }
+    setActiveTarget(target)
+  }
+  /** Walk to a ground point: any ground point is a valid
+   * destination (the forgiving-hit rule — no precision needed). */
+  const walkToPoint = (point: { x: number; z: number }) => {
+    const w = worldRef.current
+    if (!canWalkNow(w)) return
+    const dest = clampWalkTarget(point, w.scene)
+    if (Math.hypot(dest.x - w.player.x, dest.z - w.player.z) < 0.1) return
+    startWalk(routeWalk({ x: w.player.x, z: w.player.z }, dest, w.scene), null, { ...dest, label: null })
+  }
+  /** Walk to a hotspot's approach point. People and objects stop
+   * there and the tiles take it from there; creatures are then
+   * approached through the engine (walking into their ground IS
+   * the fight, exactly as their Attack tile would be); exits are
+   * travelled through on arrival. */
+  const walkToHotspot = (hotspot: Hotspot) => {
+    const w = worldRef.current
+    if (!canWalkNow(w)) return
+    const dx = hotspot.x - w.player.x, dz = hotspot.z - w.player.z
+    const dist = Math.hypot(dx, dz)
+    if (dist <= Math.max(hotspot.approachStop, 0.3)) {
+      // already there: exits and creatures act at once, people and
+      // objects need nothing — their tiles are already in range
+      if (hotspot.command) void submitCommandRef.current(hotspot.command)
+      return
+    }
+    const stop = hotspot.approachStop
+    const approach = stop > 0
+      ? { x: hotspot.x - (dx / dist) * stop, z: hotspot.z - (dz / dist) * stop }
+      : { x: hotspot.x, z: hotspot.z }
+    const onArrive = hotspot.command ? () => { void submitCommandRef.current(hotspot.command!) } : null
+    startWalk(
+      routeWalk({ x: w.player.x, z: w.player.z }, approach, w.scene),
+      onArrive,
+      { x: hotspot.x, z: hotspot.z, label: hotspot.label },
+    )
+  }
+  useEffect(() => {
+    if (screen !== 'game') return
+    let lastTick = Date.now()
+    const id = window.setInterval(() => {
+      const w = walkRef.current
+      const current = worldRef.current
+      if (!w || !current) { lastTick = Date.now(); return }
+      if (current.combat || current.pendingAction || overlayRef.current !== null || current.scene !== w.scene) {
+        walkRef.current = null; setActiveTarget(null); lastTick = Date.now(); return
+      }
+      const now = Date.now()
+      const dt = Math.min(0.25, Math.max(0.01, (now - lastTick) / 1000))
+      lastTick = now
+      const target = w.queue[0]
+      const stepped = walkStep(current, target, dt)
+      /* a tile tapped between the read and this write cancels the
+         walk — if the walk is gone, the step is gone with it, so a
+         command's result can never be overwritten by a stale step */
+      if (walkRef.current !== w) return
+      setWorld(stepped.state)
+      if (stepped.arrived) {
+        w.queue.shift()
+        if (w.queue.length === 0) {
+          walkRef.current = null
+          setActiveTarget(null)
+          const done = w.onArrive
+          if (done) done()
+        }
+      }
+    }, 120)
+    return () => window.clearInterval(id)
+  }, [screen])
 
   /* An expanded deck group belongs to the place it was opened in. */
   useEffect(() => { setOpenBox(null) }, [world?.scene])
@@ -782,12 +883,12 @@ export default function App() {
 
   return (
     <main className="game-shell">
-      <div className="sim-zone">
+      <div className={`sim-zone${mainExpanded ? ' expanded' : ''}`}>
         <ZoneBackdrop />
         <div className="sim-unit">
           <div className="view-box fp-box">
             <span className="view-label">FIRST PERSON</span>
-            <FirstPersonView world={world} />
+            <FirstPersonView world={world} width={mainExpanded ? EXPANDED_SIDE_W : SIDE_W} expanded={mainExpanded} />
           </div>
           <div className="view-box main-box">
             {/* The centre display's plate names the DISPLAY, not the
@@ -796,11 +897,21 @@ export default function App() {
              * everywhere it means the place — the world-status box,
              * the narration, the map. */}
             <span className="view-label">Main</span>
-            <SceneView world={world} interactive />
+            <SceneView world={world} interactive expanded={mainExpanded}
+              onGroundClick={walkToPoint} onHotspotClick={walkToHotspot} activeTarget={activeTarget} />
+            {/* Expanded navigation (Jacob: "will that main box be
+                big enough to click and navigate?"): tap to grow
+                Main for navigation while the other views shrink to
+                thumbnails — they keep tracking, and a walk keeps
+                walking. Tap again to restore the triple layout. */}
+            <button type="button" className="view-expand" onClick={() => setMainExpanded(e => !e)}
+              aria-pressed={mainExpanded} aria-label={mainExpanded ? 'Show all three views' : 'Enlarge the main view for navigation'}>
+              {mainExpanded ? '✕' : '⤢'}
+            </button>
           </div>
           <div className="view-box cine-box">
             <span className="view-label">CINEMATIC</span>
-            <SceneView world={world} variant="cine" width={264} paused={!!world.combat || overlay !== null} />
+            <SceneView world={world} variant="cine" width={mainExpanded ? EXPANDED_SIDE_W : SIDE_W} expanded={mainExpanded} paused={!!world.combat || overlay !== null} />
           </div>
         </div>
       </div>

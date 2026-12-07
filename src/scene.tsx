@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { GameState } from './engine'
-import { playerWeapon } from './engine'
+import { PERSON_APPROACH_STOP, playerWeapon } from './engine'
+import { MAP_EDGES, routeCommand } from './deck'
 
 /**
  * The three simulation viewports. All of them draw ONLY what the engine
@@ -48,8 +49,20 @@ import { playerWeapon } from './engine'
 
 export const VIEW_W = 480
 export const VIEW_H = 270
-export const SIDE_W = 264
+/* The side strips are NARROWER than the main display now (Jacob:
+ * "will that main box be big enough to click and navigate?" — the
+ * signature is three views at once, not three EQUAL views). Main
+ * keeps its 480-wide close framing; the sides step back to 176, so
+ * at Jacob's iPad size the unit's width stops being the limiter and
+ * the main display grows from ~553px to ~619px wide at 1180×700
+ * (~673px at 1180×820). The cinematic span this pins is ~8 world
+ * units across (was ~12); the orbit still revolves the whole world,
+ * in a narrower frame. */
+export const SIDE_W = 176
 export const SIDE_H = 270
+/** Expanded navigation mode: the side views shrink to thumbnails
+ * while Main takes the room — see EXPANDED_UNIT_W. */
+export const EXPANDED_SIDE_W = 96
 
 const NPC_SCENES: Record<string, string[]> = {
   'mara-venn': ['clearing', 'road'],
@@ -1442,6 +1455,158 @@ export function mainProject(viewW: number, x: number, z: number, camX: number, p
 export const mainFigureScale = (z: number): number => mainStageScale(z) * STAGE_FIGURE * MAIN_ZOOM
 
 /* =========================================================================
+ * Point-and-click: the main view's screen ↔ world map, in closed form.
+ *
+ * The main view draws through the hero transform about the RENDERED
+ * player position (see heroOn in the draw loop): a world point lands
+ * at canvasX = W/2 + (x − playerX) · WORLD_PX · MAIN_ZOOM and
+ * canvasY = MAIN_ANCHOR_Y + (stageFootY(z) − stageFootY(playerZ)) ·
+ * MAIN_ZOOM. The camera's own lag (camX) cancels out of that map —
+ * the hero transform is anchored on the player, not the camera — so
+ * a click inverts with the player's rendered position alone, and a
+ * hotspot's screen position is the same map. Both are pure, so the
+ * click handler, the hit test and the tests all share one truth.
+ * ========================================================================= */
+/** Canvas coordinates of a world point in the main view, given the
+ * rendered player position (the frame's anchor). */
+export function mainScreenPoint(viewW: number, x: number, z: number, playerX: number, playerZ: number): { sx: number; fy: number } {
+  return {
+    sx: viewW / 2 + (x - playerX) * WORLD_PX * MAIN_ZOOM,
+    fy: MAIN_ANCHOR_Y + (stageFootY(z) - stageFootY(playerZ)) * MAIN_ZOOM,
+  }
+}
+/** Inverse: the world point under a canvas point in the main view.
+ * stageFootY is linear in z (5.0px per unit), so the inverse is
+ * exact — no iteration, no approximation. */
+export function mainWorldPoint(viewW: number, sx: number, fy: number, playerX: number, playerZ: number): { x: number; z: number } {
+  return {
+    x: playerX + (sx - viewW / 2) / (WORLD_PX * MAIN_ZOOM),
+    z: playerZ + (fy - MAIN_ANCHOR_Y) / (MAIN_ZOOM * 5.0),
+  }
+}
+
+/* =========================================================================
+ * Hotspots — the small clickable markers in the sim (Jacob: "the
+ * boxes are small"). Every interactable present in the scene gets
+ * one: people, creatures, objects, scene exits. A marker is a tiny
+ * ember diamond at the target's base — never a button, never big
+ * enough to cover a figure. What a tap DOES depends on the kind:
+ * people and objects are walked to (their contextual tiles appear
+ * when you arrive); creatures are walked to and then approached
+ * through the engine (walking into a territorial boar's ground IS
+ * the fight, exactly as tapping its Attack tile would be); exits
+ * are walked to and then travelled through. The derivation reads
+ * the same state the deck does, so a hotspot can never offer
+ * something the tiles wouldn't.
+ * ========================================================================= */
+export type HotspotKind = 'person' | 'creature' | 'object' | 'exit'
+export type Hotspot = {
+  id: string; kind: HotspotKind; label: string; x: number; z: number;
+  /** How close the walk stops: speaking distance for people, the
+   * engine's 0.55 approach stop for creatures and objects, 0 for
+   * exits (you walk onto the edge itself). */
+  approachStop: number;
+  /** The command dispatched on arrival, or null when arrival is
+   * the whole act (people, objects — the tiles take it from there). */
+  command: string | null;
+}
+/** Where a scene's exits sit on the ground: the edge of the world
+ * the road actually leaves by. The winch and the stone door double
+ * as exits when their routes are open (see hotspotsFor's dedupe). */
+const EXIT_POINTS: Record<string, Record<string, { x: number; z: number; label: string }>> = {
+  clearing: {
+    road: { x: 10.5, z: -2, label: 'Eastbound Track' },
+    quarry: { x: -8.5, z: -10.5, label: 'Old Quarry' },
+  },
+  road: {
+    quarry: { x: 2, z: -10.5, label: 'Old Quarry' },
+  },
+  quarry: {
+    road: { x: 0, z: 7.5, label: 'Eastbound Track' },
+    'lower-passage': { x: -2.8, z: -2.5, label: 'Descend — Lower Passage' },
+  },
+  'lower-passage': {
+    quarry: { x: 0, z: -9, label: 'Climb Back to the Quarry' },
+    'deep-chamber': { x: 0, z: -10, label: 'Step Through the Door' },
+  },
+  'deep-chamber': {
+    'lower-passage': { x: 0, z: -10, label: 'Back to the Lower Passage' },
+  },
+}
+/* The edges a hotspot can be: the map's edges plus the two
+ * underground returns, which the map's list omits (they are
+ * 'go back' commands, not map routes) but which the engine
+ * honestly accepts — a hotspot must exist for every way out.
+ * Deliberately NOT here: road→clearing and quarry→clearing.
+ * The engine has no return route to the clearing at all — no
+ * tile offers it, routeCommand knows no such command — so no
+ * marker may pretend one exists. That gap is pre-existing (the
+ * tiles agree with it); it needs Jacob's call, not a hotspot. */
+const EXIT_EDGES: Array<[string, string]> = [
+  ...MAP_EDGES,
+  ['quarry', 'road'],
+  ['lower-passage', 'quarry'],
+  ['deep-chamber', 'lower-passage'],
+]
+export function hotspotsFor(world: GameState): Hotspot[] {
+  if (shackInterior(world)) return [] // the room is a station, not a walk
+  if (world.combat) return [] // a fight owns the player's feet
+  const out: Hotspot[] = []
+  const alive = (id: string) => {
+    const c = (world.creatures ?? []).find(cr => cr.id === id)
+    return !!c && c.alive && c.fledDay !== world.day
+  }
+  // people, at their live positions (schedules move them)
+  for (const npc of world.npcs) {
+    if (!(NPC_SCENES[npc.id] ?? []).includes(world.scene)) continue
+    if (npc.alive === false) continue
+    out.push({ id: npc.id, kind: 'person', label: npc.name, x: npc.x, z: npc.z, approachStop: PERSON_APPROACH_STOP, command: null })
+  }
+  // creatures, at their home posts — and the shadowing stray at the
+  // edges, which the engine deliberately keeps uncornerable (its
+  // approach handler answers with the keep-its-distance line)
+  const creature = (id: string, scene: string, home: [number, number], label: string, command: string) => {
+    if (world.scene !== scene || !alive(id)) return
+    out.push({ id, kind: 'creature', label, x: home[0], z: home[1], approachStop: 0.55, command })
+  }
+  creature('quarry-dog', 'quarry', DOG_POS, 'Feral Dog', 'approach the feral dog')
+  creature('track-boar', 'road', BOAR_POS, 'Territorial Boar', 'approach the territorial boar')
+  creature('road-dog', 'road', ROAD_DOG_POS, 'Stray Dog', 'approach the stray dog')
+  if ((world.flags ?? []).includes('road_dog_shadowing') && alive('road-dog')) {
+    if (world.scene === 'clearing') out.push({ id: 'road-dog-shadow', kind: 'creature', label: 'Stray Dog', x: 7.6, z: -6.4, approachStop: 0.55, command: 'approach the stray dog' })
+    if (world.scene === 'quarry') out.push({ id: 'road-dog-shadow', kind: 'creature', label: 'Stray Dog', x: 6.8, z: -1.2, approachStop: 0.55, command: 'approach the stray dog' })
+  }
+  // objects — the same landmarks the deck's investigate gates use
+  const object = (id: string, scene: string, x: number, z: number, label: string, present: boolean = true) => {
+    if (world.scene !== scene || !present) return
+    out.push({ id, kind: 'object', label, x, z, approachStop: 0.55, command: null })
+  }
+  object('shack', 'clearing', SHACK_POS[0], SHACK_POS[1], 'The Shack')
+  object('milestone', 'clearing', 6.5, -2, 'Milestone')
+  object('milestone', 'road', 6.5, -2, 'Milestone')
+  object('winch', 'quarry', WINCH_POS[0], WINCH_POS[1], 'The Winch')
+  object('blue-scarf', 'quarry', 1.4, -3.5, 'Blue Scarf', !world.player.inventory.includes('blue scarf'))
+  object('strange-light', 'quarry', -1.5, -5.5, 'Strange Light')
+  object('scratched-writing', 'lower-passage', -3.8, -4, 'Scratched Writing')
+  object('rune-door', 'lower-passage', DOOR_POS[0], DOOR_POS[1], 'Stone Door', !(world.flags ?? []).includes('stone_door_open'))
+  object('altar', 'deep-chamber', ALTAR_POS[0], ALTAR_POS[1], 'The Altar')
+  // exits — only where the engine honestly routes from here (the
+  // winch and the door are already objects above; when their route
+  // opens, the exit replaces the object at the same spot)
+  for (const [from, to] of EXIT_EDGES) {
+    if (from !== world.scene) continue
+    const command = routeCommand(world, to)
+    if (!command) continue
+    const edge = EXIT_POINTS[from]?.[to]
+    if (!edge) continue
+    const clash = out.findIndex(h => Math.hypot(h.x - edge.x, h.z - edge.z) < 0.6)
+    if (clash >= 0) out.splice(clash, 1)
+    out.push({ id: `exit-${to}`, kind: 'exit', label: edge.label, x: edge.x, z: edge.z, approachStop: 0, command })
+  }
+  return out
+}
+
+/* =========================================================================
  * The stage projection — a camera ON the ground, not above it.
  * The first ground-camera round (horizon at y=96, feet in a band at
  * the very bottom) still read as an AIR view in the clearing, and the
@@ -1778,9 +1943,14 @@ export function collectActors(w: GameState): Actor[] {
 
 type RenderActor = { x: number; z: number; walk: number; moving: boolean }
 
-/** The dashboard unit: the three canvases side by side (264 + 480 + 264)
- * with two 2px seams — 1012px wide, 270px tall at scale 1. */
+/** The dashboard unit: the three canvases side by side (176 + 480 + 176)
+ * with two 2px seams — 832px wide, 270px tall at scale 1. */
 export const UNIT_W = SIDE_W + VIEW_W + SIDE_W
+/** The expanded-navigation unit: Main at full width, the side views
+ * as 96px thumbnails (672px wide). The zone also grows taller in
+ * expanded mode (see .sim-zone.expanded), so Main lands at ~771px
+ * wide at 1180×700 — the size a thumb can actually navigate in. */
+export const EXPANDED_UNIT_W = EXPANDED_SIDE_W + VIEW_W + EXPANDED_SIDE_W
 
 /** Fit the three-view unit into the sim zone, and make it FILL the zone.
  * Canvases are only ever displayed at INTEGER scales (the
@@ -1802,19 +1972,19 @@ export const UNIT_W = SIDE_W + VIEW_W + SIDE_W
  * of sitting in it. The canvases themselves are never scaled
  * fractionally or individually; the unit scales, or the unit fits —
  * it never clips and never spills. */
-export function fitUnit(zoneW: number, zoneH: number): { scale: number; unit: number } {
+export function fitUnit(zoneW: number, zoneH: number, unitW: number = UNIT_W): { scale: number; unit: number } {
   const availW = zoneW - 4 // the zone's horizontal padding
   const availH = zoneH - 2 // the zone's top padding
   if (!(availW > 0) || !(availH > 0)) return { scale: 1, unit: 1 }
-  const s = Math.floor(Math.min((availW - 4) / UNIT_W, availH / VIEW_H))
+  const s = Math.floor(Math.min((availW - 4) / unitW, availH / VIEW_H))
   if (s >= 1) {
     /* Grow the whole unit to the zone's limiting axis. (On this branch
        both ratios are ≥ 1 by construction — s only fits if the room
        for it exists — the max() is belt and braces.) */
-    const grow = Math.min(availW / (UNIT_W * s + 4), availH / (VIEW_H * s))
+    const grow = Math.min(availW / (unitW * s + 4), availH / (VIEW_H * s))
     return { scale: s, unit: Math.max(1, grow) }
   }
-  const shrink = Math.min(availW / (UNIT_W + 4), availH / VIEW_H)
+  const shrink = Math.min(availW / (unitW + 4), availH / VIEW_H)
   return { scale: 1, unit: Math.min(1, Math.max(0.05, shrink)) }
 }
 
@@ -1826,7 +1996,7 @@ export function fitUnit(zoneW: number, zoneH: number): { scale: number; unit: nu
  * 2px seams between them. All three hooks measure the same zone and run
  * the same fitUnit math, so they agree on one scale and one unit
  * transform (shrink on small screens, growth to fill on large ones). */
-function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number) {
+function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRef: React.RefObject<HTMLCanvasElement | null>, W: number, H: number, unitW: number = UNIT_W) {
   useEffect(() => {
     const wrap = wrapRef.current, canvas = canvasRef.current
     if (!wrap || !canvas) return
@@ -1837,7 +2007,7 @@ function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRe
       let scale: number
       if (zone && box) {
         const zr = zone.getBoundingClientRect()
-        const fitted = fitUnit(zr.width, zr.height)
+        const fitted = fitUnit(zr.width, zr.height, unitW)
         scale = fitted.scale
         box.style.width = `${W * scale}px`
         box.style.height = `${H * scale}px`
@@ -1853,7 +2023,7 @@ function useIntegerFit(wrapRef: React.RefObject<HTMLDivElement | null>, canvasRe
     const ro = new ResizeObserver(fit)
     ro.observe(zone ?? wrap)
     return () => ro.disconnect()
-  }, [wrapRef, canvasRef, W, H])
+  }, [wrapRef, canvasRef, W, H, unitW])
 }
 
 /* =========================================================================
@@ -2227,16 +2397,37 @@ function paintShackRoom(ctx: Ctx, W: number, H: number, o: ShackRoomOpts) {
  * the cinematic view through the orbit projection (cineProject) that
  * revolves the world around the pinned player.
  * ========================================================================= */
-export default function SceneView({ world, interactive = false, variant = 'main', paused = false, width = VIEW_W, height = VIEW_H }: {
+export default function SceneView({ world, interactive = false, variant = 'main', paused = false, width = VIEW_W, height = VIEW_H, onGroundClick, onHotspotClick, activeTarget, expanded = false }: {
   world: GameState; interactive?: boolean; variant?: 'main' | 'cine'; paused?: boolean; width?: number; height?: number
+  /** Point-and-click (main view only): a ground tap walks there, a
+   * hotspot tap walks to it. The App owns the walk; this view only
+   * reports clicks in world terms. */
+  onGroundClick?: (point: { x: number; z: number }) => void
+  onHotspotClick?: (hotspot: Hotspot) => void
+  /** The walk's current destination, so its marker can wear the
+   * label while the figure is on its way there. */
+  activeTarget?: { x: number; z: number; label: string | null } | null
+  /** Expanded navigation mode: the side views render at thumbnail
+   * width and the unit fits to the expanded composition. */
+  expanded?: boolean
 }) {
   const W = width, H = height
+  const unitW = expanded ? EXPANDED_UNIT_W : UNIT_W
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef(world)
   worldRef.current = world
   const pausedRef = useRef(paused)
   pausedRef.current = paused
+  /* Click math reads the RENDERED player position (the frame's
+   * anchor — see mainScreenPoint/mainWorldPoint), so the click
+   * handler needs the draw loop's latest values, and the callbacks
+   * need to stay current without restarting the rAF loop. */
+  const frameRef = useRef({ playerX: world.player.x, playerZ: world.player.z })
+  const groundClickRef = useRef(onGroundClick); groundClickRef.current = onGroundClick
+  const hotspotClickRef = useRef(onHotspotClick); hotspotClickRef.current = onHotspotClick
+  const activeTargetRef = useRef(activeTarget); activeTargetRef.current = activeTarget
+  const hoveredRef = useRef<string | null>(null)
   const actorsRef = useRef<Map<string, RenderActor>>(new Map())
   /* Hit feedback: the sim used to draw a strike exactly like a miss —
    * nothing moved, nothing flashed, the story said "3 damage" and the
@@ -2253,7 +2444,7 @@ export default function SceneView({ world, interactive = false, variant = 'main'
   const cineRef = useRef({ phase: 0, vel: 0 })
   const lastTRef = useRef(0)
 
-  useIntegerFit(wrapRef, canvasRef, W, H)
+  useIntegerFit(wrapRef, canvasRef, W, H, unitW)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -2337,6 +2528,9 @@ export default function SceneView({ world, interactive = false, variant = 'main'
       }
       actorsRef.current = rendered
       const playerR = rendered.get('player') ?? { x: w.player.x, z: w.player.z, walk: 0, moving: false }
+      /* the frame's anchor for click math: the rendered player
+         position, refreshed every frame (see mainWorldPoint) */
+      frameRef.current = { playerX: playerR.x, playerZ: playerR.z }
 
       /* cinematic orbit: the phase is an ANGLE that advances in one
          direction only while unpaused, easing in/out — a full 360°
@@ -2897,6 +3091,56 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           },
         })
       }
+      /* -- hotspot markers: tiny ember diamonds at the base of
+         everything clickable in the scene (see hotspotsFor). They
+         ride this same depth-sorted pass, just behind the figure
+         standing on their spot, so a marker never floats over a
+         figure in front of it. The title screen is a backdrop, not
+         a game — no markers there (it is neither interactive nor
+         the cinematic view). The hovered marker and the walk's
+         destination wear their name, in the same 7px label voice
+         as the figures' names. */
+      if (interactive || variant === 'cine') {
+        const spots = hotspotsFor(w)
+        const active = activeTargetRef.current
+        const hovered = hoveredRef.current
+        const markSize = variant === 'main' ? 2.5 : 5
+        const drawMark = (sx: number, fy: number, zeff: number, filled: boolean, label: string | null) => {
+          layers.push({
+            z: zeff - 0.01, draw: () => {
+              const breathe = 0.72 + 0.28 * Math.sin(time * 2.1 + sx * 0.13)
+              ctx.save()
+              ctx.globalAlpha = breathe
+              /* two fills, no stroke: a deeper-ember rim diamond with
+                 the core on top — solid ember when filled, dark when
+                 hollow (the walk's destination). Fill-only, so the
+                 test doubles' canvas mocks never meet a call they
+                 don't implement. */
+              const diamond = (r: number) => {
+                ctx.beginPath()
+                ctx.moveTo(sx, fy - r); ctx.lineTo(sx + r, fy); ctx.lineTo(sx, fy + r); ctx.lineTo(sx - r, fy)
+                ctx.closePath(); ctx.fill()
+              }
+              ctx.fillStyle = EMBER.base; diamond(markSize + 1)
+              ctx.fillStyle = filled ? EMBER.bright : '#07080d'; diamond(markSize)
+              ctx.restore()
+              if (label) {
+                ctx.font = '7px monospace'; ctx.textAlign = 'center'
+                ctx.fillStyle = 'rgba(8,10,14,0.55)'; ctx.fillText(label.toUpperCase(), sx + 1, fy - markSize - 4)
+                ctx.fillStyle = '#f0e6cf'; ctx.fillText(label.toUpperCase(), sx, fy - markSize - 5)
+              }
+            },
+          })
+        }
+        for (const h of spots) {
+          const p = proj(h.x, h.z)
+          drawMark(p.sx, p.fy, p.zeff, true, hovered === h.id ? h.label : null)
+        }
+        if (active) {
+          const p = proj(active.x, active.z)
+          drawMark(p.sx, p.fy, p.zeff, false, active.label)
+        }
+      }
       layers.sort((a, b) => a.z - b.z).forEach(l => l.draw())
       ctx.restore()
 
@@ -2997,9 +3241,60 @@ export default function SceneView({ world, interactive = false, variant = 'main'
     return () => { disposed = true; cancelAnimationFrame(raf) }
   }, [interactive, variant, W, H])
 
+  /* Point-and-click, main view only. The canvas is displayed at a
+   * scaled size (integer fit + the unit transform), so client
+   * coordinates map back through the canvas's own bounding rect —
+   * never through assumed layout. A tap is forgiving by design:
+   * markers are small to look at but their invisible touch target
+   * is ≥44 displayed px, and any ground point at all is a valid
+   * destination, so a walk never needs precision. */
+  const canvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    if (!canvas) return null
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+    return {
+      sx: (e.clientX - rect.left) * (W / rect.width),
+      fy: (e.clientY - rect.top) * (H / rect.height),
+      /* one displayed pixel in canvas units — the touch target is
+         measured in displayed px and converted here */
+      px: W / rect.width,
+    }
+  }
+  const hotspotAt = (sx: number, fy: number, pxPerUnit: number) => {
+    const { playerX, playerZ } = frameRef.current
+    const radius = 22 * pxPerUnit // 44 displayed px across
+    let best: Hotspot | null = null
+    let bestD = Infinity
+    for (const h of hotspotsFor(worldRef.current)) {
+      const p = mainScreenPoint(W, h.x, h.z, playerX, playerZ)
+      const d = Math.hypot(p.sx - sx, p.fy - fy)
+      if (d <= radius && d < bestD) { best = h; bestD = d }
+    }
+    return best
+  }
+  const onPointerDown = interactive && variant === 'main' ? (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = canvasPoint(e)
+    if (!pt) return
+    const hit = hotspotAt(pt.sx, pt.fy, pt.px)
+    if (hit) { hotspotClickRef.current?.(hit); return }
+    const { playerX, playerZ } = frameRef.current
+    groundClickRef.current?.(mainWorldPoint(W, pt.sx, pt.fy, playerX, playerZ))
+  } : undefined
+  const onPointerMove = interactive && variant === 'main' ? (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerType !== 'mouse') return
+    const pt = canvasPoint(e)
+    hoveredRef.current = pt ? hotspotAt(pt.sx, pt.fy, pt.px)?.id ?? null : null
+  } : undefined
+  const onPointerLeave = interactive && variant === 'main' ? () => { hoveredRef.current = null } : undefined
+
   return (
     <div className="scene-wrap" ref={wrapRef}>
-      <canvas ref={canvasRef} width={W} height={H} className="scene-canvas" aria-label={`${sceneName(world.scene)} — a quiet pixel diorama of where you stand`} />
+      <canvas
+        ref={canvasRef} width={W} height={H} className="scene-canvas"
+        aria-label={`${sceneName(world.scene)} — a quiet pixel diorama of where you stand`}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}
+      />
     </div>
   )
 }
@@ -3176,8 +3471,9 @@ export const fpScale = (fwd: number): number => Math.min(3.4, Math.max(0.1, 45 /
  *  calibrated to the main view the same way. */
 export const fpGroundY = (fwd: number): number => FP_HORIZON + 500 / (fwd + 1.4)
 
-export function FirstPersonView({ world }: { world: GameState }) {
-  const W = SIDE_W, H = SIDE_H
+export function FirstPersonView({ world, width = SIDE_W, expanded = false }: { world: GameState; width?: number; expanded?: boolean }) {
+  const W = width, H = SIDE_H
+  const unitW = expanded ? EXPANDED_UNIT_W : UNIT_W
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef(world)
@@ -3191,7 +3487,7 @@ export function FirstPersonView({ world }: { world: GameState }) {
   const sceneRef = useRef(world.scene)
   const insideRef = useRef(false)
 
-  useIntegerFit(wrapRef, canvasRef, W, H)
+  useIntegerFit(wrapRef, canvasRef, W, H, unitW)
 
   useEffect(() => {
     const canvas = canvasRef.current

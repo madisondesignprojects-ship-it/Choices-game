@@ -1166,8 +1166,10 @@ export const MAP_EDGES: Array<[string, string]> = [
 
 /** Direct routes the travel/entry handlers actually accept, from the
  * current scene. Underground links are gated by the same flags the
- * resolver gates them on. */
-function routeCommand(world: GameState, to: string): string | null {
+ * resolver gates them on. Exported for the sim's exit hotspots: a
+ * tap on a scene-edge marker dispatches exactly the command the
+ * travel tiles would. */
+export function routeCommand(world: GameState, to: string): string | null {
   if (world.combat) return null // a fight blocks travel outright
   if (isInsideShack(world)) return null
   const from = world.scene
