@@ -1,6 +1,6 @@
 # Development Guide
 
-This file is the durable handoff point for ongoing work on Wayward World. Update it whenever architecture, priorities, or project status materially changes.
+This file is the durable handoff point for ongoing work on Journey. Update it whenever architecture, priorities, or project status materially changes.
 
 ## Source of truth
 

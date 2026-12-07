@@ -1,4 +1,4 @@
-# Wayward World Roadmap
+# Journey Roadmap
 
 This is a living plan, not a promise that every feature ships in one release. Priorities may change as the prototype is tested, but preserve the core vision.
 

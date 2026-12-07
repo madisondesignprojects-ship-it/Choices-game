@@ -576,7 +576,7 @@ export default function App() {
       <div className="title-veil" />
       <div className="title-card">
         <p className="eyebrow">A LIVING WORLD / A PERSONAL STORY</p>
-        <h1>WAYWARD<br /><span>WORLD</span></h1>
+        <h1><span>JOURNEY</span></h1>
         <p className="tagline">The world does not wait for you.</p>
         <nav className="title-menu">
           <button onClick={() => { playSfx('ui'); setScreen('create') }}>NEW GAME <b>▶</b></button>
@@ -1106,7 +1106,7 @@ export default function App() {
           <div className="overlay-veil" onClick={() => setOverlay(null)}>
             <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : overlay === 'menu' ? 'Game menu' : overlay === 'settings' ? 'Settings' : 'Your pack'}>
               <header>
-                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : overlay === 'menu' ? 'WAYWARD WORLD / MENU' : overlay === 'settings' ? 'SETTINGS' : 'CHARACTER / INVENTORY'}</h3>
+                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : overlay === 'menu' ? 'JOURNEY / MENU' : overlay === 'settings' ? 'SETTINGS' : 'CHARACTER / INVENTORY'}</h3>
                 <button className="close" onClick={() => { playSfx('ui'); setOverlay(null) }} aria-label="Close">✕</button>
               </header>
               {overlay === 'menu' ? (
@@ -1237,7 +1237,7 @@ export default function App() {
           </div>
         )}
       </div>
-      <div className="rotate-prompt"><p>⟳</p><p>ROTATE YOUR DEVICE</p><small>Wayward World plays in landscape.</small></div>
+      <div className="rotate-prompt"><p>⟳</p><p>ROTATE YOUR DEVICE</p><small>Journey plays in landscape.</small></div>
     </main>
   )
 }

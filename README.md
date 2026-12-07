@@ -1,4 +1,4 @@
-# Wayward World
+# Journey
 
 A persistent, player-directed fantasy RPG prototype built around a **2.5D / HD-2D presentation**: illustrated pixel-art planes, layered depth, selective 3D geometry and lighting, and a world simulation that remains spatial.
 
