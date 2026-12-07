@@ -947,6 +947,33 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .standing-row b.wrap { font-weight: 400; }
 .history-list { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.5; }
 
+/* --- the chapter card (Stage 1): the story's standing state, in
+   the journal's own language — no new palette, no badge, no pulse. */
+.chapter-head { margin-bottom: 14px; }
+.chapter-head h4 { margin: 0 0 4px; font-family: var(--mono); font-size: 13px; letter-spacing: 2.4px; color: #fff3da; }
+.chapter-goal { margin: 0; font-style: italic; color: #d9c9a3; }
+
+/* --- the cold open (Stage 1): a black screen carrying Bramble's
+   line, fading onto the standing figure. The scene's own fade
+   handles the figure; this veil only carries the words, and a tap
+   (or the 12-second backstop in App) lifts it. */
+.cold-open {
+  position: fixed; inset: 0; z-index: 6;
+  background: #040509;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+  padding: 24px; text-align: center;
+  cursor: pointer;
+  opacity: 1; transition: opacity 0.9s ease;
+}
+.cold-open.fading { opacity: 0; pointer-events: none; }
+.cold-open-line {
+  margin: 0; white-space: pre-line;
+  font-family: var(--serif); font-size: 26px; line-height: 1.5; color: #e6d9b8;
+}
+.cold-open-hint {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: #8d7f63;
+}
+
 /* ---------- title / create ---------- */
 .title-shell {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;

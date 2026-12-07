@@ -42,6 +42,15 @@ const pursueTile = (world: GameState, command: string): DeckAction | undefined =
   deriveDeckActions(world).entries.find(e => e.kind !== 'group' && e.command === command) as DeckAction | undefined
 const topCount = (world: GameState) => deriveDeckActions(world).entries.length
 const journalEntry = (s: GameState, id: string) => s.journal.find(e => e.id === id)
+/* Stage 1: the guidance battery walks threads by play, past the
+ * opening — every fresh world here carries opening_done, so the
+ * 3-tile gate never stands between the test and the thread (the
+ * opening deck itself is covered by chapter-opening.test.ts). */
+const fresh = (name = 'Rowan', background = 'Wanderer', motivation = 'Find my own path') => {
+  const w = createWorld(name, background, motivation)
+  w.flags.push('opening_done')
+  return w
+}
 const nextStep = (s: GameState, id: string) => {
   const entry = journalEntry(s, id)
   return entry ? nextStepFor(s, entry) : null
@@ -61,7 +70,7 @@ const DRIVE_OFF_BOAR = ['approach the boar', 'dodge', 'strike the boar', 'strike
 
 describe('the milestone: Mara\u2019s request names its step at every stop', () => {
   it('accept → the milestone is offered, checked, and reported — no guessing anywhere', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach Mara Venn', 'offer to help Mara', 'take the road'])
     expect(s.pendingAction?.command).toBe("take up Mara's request")
     expect(contextLineFor(s)).toBe('Mara is waiting on your word.')
@@ -97,7 +106,7 @@ describe('the milestone: Mara\u2019s request names its step at every stop', () =
 
 describe('the scarf: the quarry offers it, Mara receives it', () => {
   it('take → carry → give, each step a tile where it happens', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = play(s, 'travel to the quarry').state
     expect(commands(s)).toContain('approach the blue scarf')
     s = play(s, 'approach the blue scarf').state
@@ -115,7 +124,7 @@ describe('the scarf: the quarry offers it, Mara receives it', () => {
 
 describe('Tomas\u2019s note: read below, told above', () => {
   it('the writing offers its step in the passage; Mara offers hers at her post', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach Mara Venn', 'ask Mara about her brother'])
     expect(journalEntry(s, 'lead-tomas-venn')?.status).toBe('open')
     expect(nextStep(s, 'lead-tomas-venn')).toMatch(/Old Quarry/)
@@ -137,7 +146,7 @@ describe('Tomas\u2019s note: read below, told above', () => {
 
 describe('the winch and the way down: the quarry chain', () => {
   it('learn → repair → descend, each offered at the winch itself', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['travel to the quarry', 'approach Derren Holt', 'ask Derren about Tomas'])
     expect(journalEntry(s, 'lead-lower-passage')?.status).toBe('open')
     expect(nextStep(s, 'lead-lower-passage')).toMatch(/repair the winch/i)
@@ -158,7 +167,7 @@ describe('the winch and the way down: the quarry chain', () => {
 
 describe('the tablet, the keeper, and the fragments: the whole mystery chain, played', () => {
   it('take → read in stages → face Derren → the wallow → read whole', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
+    let s = fresh('Rowan', 'Wanderer', 'Find someone I lost')
     s = playAll(s, ['approach Old Bramble', 'examine my creased family portrait', 'show the portrait to Old Bramble'])
     expect(s.flags).toContain('bramble_portrait_seen')
     s = playAll(s, TO_TABLET)
@@ -200,7 +209,7 @@ describe('the tablet, the keeper, and the fragments: the whole mystery chain, pl
 
 describe('the keepers\u2019 cache and the stray: a rumor with an address', () => {
   it('the rumor names the milestone; the rations name the dog\u2019s step', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     /* the greeting comes first, the trust second — two plain talks */
     s = playAll(s, ['approach Old Bramble', 'ask Old Bramble about the road', 'talk to Old Bramble', 'talk to Old Bramble'])
     expect(journalEntry(s, 'rumor-bramble-keepers-cache')?.status).toBe('open')
@@ -225,7 +234,7 @@ describe('the keepers\u2019 cache and the stray: a rumor with an address', () =>
 
 describe('the five motivations: each thread names and offers its step', () => {
   it('the lost: examine → Bramble remembers → the deep keeps the name', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
+    let s = fresh('Rowan', 'Wanderer', 'Find someone I lost')
     s = play(s, 'examine my creased family portrait').state
     expect(journalEntry(s, 'lead-motivation-lost')?.status).toBe('open')
     expect(nextStep(s, 'lead-motivation-lost')).toMatch(/show the portrait to Old Bramble/i)
@@ -236,7 +245,7 @@ describe('the five motivations: each thread names and offers its step', () => {
   })
 
   it('the debt: examine → Derren names it → Derren settles it', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Pay an old debt')
+    let s = fresh('Rowan', 'Wanderer', 'Pay an old debt')
     s = play(s, 'examine my debt marker').state
     expect(journalEntry(s, 'lead-motivation-debt')?.status).toBe('open')
     expect(nextStep(s, 'lead-motivation-debt')).toMatch(/Derren/)
@@ -251,7 +260,7 @@ describe('the five motivations: each thread names and offers its step', () => {
   })
 
   it('the lights: examine → the quarry light is the named step', () => {
-    let s = createWorld('Rowan', 'Apprentice', 'Discover the truth behind strange lights')
+    let s = fresh('Rowan', 'Apprentice', 'Discover the truth behind strange lights')
     s = play(s, 'examine my field notebook').state
     expect(journalEntry(s, 'lead-motivation-lights')?.status).toBe('open')
     expect(nextStep(s, 'lead-motivation-lights')).toMatch(/study the strange light/i)
@@ -262,7 +271,7 @@ describe('the five motivations: each thread names and offers its step', () => {
   })
 
   it('the letter: the pack\u2019s step stands at the top level once the thread is known', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Leave my old life behind')
+    let s = fresh('Rowan', 'Wanderer', 'Leave my old life behind')
     s = play(s, 'examine my sealed letter').state
     expect(journalEntry(s, 'lead-motivation-letter')?.status).toBe('open')
     expect(nextStep(s, 'lead-motivation-letter')).toMatch(/open the sealed letter/i)
@@ -276,21 +285,21 @@ describe('the five motivations: each thread names and offers its step', () => {
   })
 
   it('the pathless: the lead is honest that there is nothing to pursue yet', () => {
-    const s = createWorld('Rowan', 'Wanderer')
+    const s = fresh('Rowan', 'Wanderer')
     expect(journalEntry(s, 'lead-motivation-path')?.status).toBe('open')
     expect(nextStep(s, 'lead-motivation-path')).toMatch(/Next: nothing/)
   })
 })
 
 describe('the six-tile cap, across the states that stack up', () => {
-  const spawn = () => createWorld('Rowan', 'Wanderer')
+  const spawn = () => fresh('Rowan', 'Wanderer')
   const nearMara = () => play(spawn(), 'approach Mara').state
   const insideShack = () => play(spawn(), 'go in the shack').state
-  const road = () => at(createWorld('Rowan', 'Wanderer'), 'road', 0, -2, ['left_clearing'])
-  const quarryFresh = () => at(createWorld('Rowan', 'Wanderer'), 'quarry', 0, 3, ['visited_quarry'])
+  const road = () => at(fresh('Rowan', 'Wanderer'), 'road', 0, -2, ['left_clearing'])
+  const quarryFresh = () => at(fresh('Rowan', 'Wanderer'), 'quarry', 0, 3, ['visited_quarry'])
   const nearDerren = () => play(quarryFresh(), 'approach Derren').state
-  const passage = () => at(createWorld('Rowan', 'Wanderer'), 'lower-passage', 0, 3, ['entered_lower_passage', 'winch_repaired'])
-  const chamber = () => at(createWorld('Rowan', 'Wanderer'), 'deep-chamber', 0, 3, ['entered_deep_chamber', 'stone_door_open'])
+  const passage = () => at(fresh('Rowan', 'Wanderer'), 'lower-passage', 0, 3, ['entered_lower_passage', 'winch_repaired'])
+  const chamber = () => at(fresh('Rowan', 'Wanderer'), 'deep-chamber', 0, 3, ['entered_deep_chamber', 'stone_door_open'])
   const dogFight = () => play(road(), 'attack the stray dog').state
 
   it('no ordinary state shows more than six top-level tiles', () => {
@@ -304,13 +313,16 @@ describe('the six-tile cap, across the states that stack up', () => {
       expect(contextLineFor(w), `${name}: a context line`).toBeTruthy()
     }
     expect(topCount(spawn())).toBe(6)
-    /* at spawn Mara is right there — presence outranks the scene line */
-    expect(contextLineFor(spawn())).toBe('Mara is watching the road.')
+    /* at spawn Mara is right there — and on day 1, with her trust
+     * still unearned, the soft deadline outranks the presence line
+     * (Stage 1: the deadline is the news; her watching is the fact
+     * underneath it) */
+    expect(contextLineFor(spawn())).toBe('Mara leaves at dawn unless she trusts you.')
     expect(contextLineFor(dogFight())).toMatch(/is on you\.$/)
   })
 
   it('the crowded road — every thread open at once — still caps at six, by folding the tail', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach Mara Venn', 'offer to help Mara', 'take the road', 'yes'])
     /* Mara's request is open; give the player the cache's rations
      * and a boar already driven off, standing near Mara: pursue
@@ -328,7 +340,7 @@ describe('the six-tile cap, across the states that stack up', () => {
   })
 
   it('the fullest NPC fight — surrender standing, throwables in hand, mending unspent — caps at six', () => {
-    let s = createWorld('Rowan', 'Apprentice', 'Discover the truth behind strange lights')
+    let s = fresh('Rowan', 'Apprentice', 'Discover the truth behind strange lights')
     s = playAll(s, ['travel to the quarry', 'approach Derren Holt', 'attack Derren'])
     expect(s.combat).toBeTruthy()
     s.combat!.surrenderOffer = true

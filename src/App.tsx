@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { advanceWorldTime, clampWalkTarget, createWorld, migrateWorldState, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
+import { advanceWorldTime, clampWalkTarget, createWorld, goalLineFor, migrateWorldState, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, nextStepFor, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
+import { chapterCardFor } from './chapter'
 import SceneView, { CharacterModel, EXPANDED_SIDE_W, FirstPersonView, NarratorFace, sceneName, SIDE_W, ZoneBackdrop, type Hotspot } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled, unlockAudio } from './audio'
 import { setVoiceEnabled, startVoiceLine } from './voice'
@@ -17,7 +18,7 @@ const OPENING_PROMPT = 'The bush is watching you from beside the broken shack. W
  * list of names that belong to this world rather than typed. */
 const NAME_OPTIONS = ['Rowan', 'Maren', 'Ash', 'Bryn', 'Corin', 'Elowen', 'Hollis', 'Kael', 'Wanderer']
 
-type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | null
+type Overlay = 'journal' | 'pack' | 'menu' | 'settings' | 'chapter' | null
 
 /** One entry in the deck's event log: the narrative beat a command
  * produced, stamped with the world's own day and time. Session state
@@ -71,7 +72,7 @@ function DeckIcon({ name }: { name: string }) {
 
 const KIND_ICONS: Record<DeckAction['kind'], string> = {
   confirm: 'check', deny: 'cross', talk: 'talk', approach: 'approach', travel: 'travel', enter: 'door', exit: 'exit',
-  investigate: 'eye', creature: 'attack', combat: 'attack', take: 'take', item: 'pack', rest: 'moon', misc: 'compass', use: 'spark',
+  investigate: 'eye', creature: 'attack', combat: 'attack', take: 'take', item: 'pack', rest: 'moon', misc: 'compass', use: 'spark', walk: 'travel',
 }
 const GROUP_ICONS: Record<string, string> = {
   'Approach': 'approach', 'Attack': 'attack', 'Your Pack': 'pack', 'Throw': 'spark',
@@ -334,6 +335,16 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [saved, setSaved] = useState(false)
   const [overlay, setOverlay] = useState<Overlay>(null)
+  /* The cold open (Stage 1): a black screen carrying Bramble's
+   * line, fading onto the standing figure. 'show' until dismissed,
+   * 'fading' for the 900 ms the CSS fade takes, then null. */
+  const [coldOpen, setColdOpen] = useState<'show' | 'fading' | null>(null)
+  const coldOpenRef = useRef<'show' | 'fading' | null>(null); coldOpenRef.current = coldOpen
+  /* The 18:30 pulse, heard once: the flare one-shot fires when
+   * the flag appears mid-session. Seeded when a world is
+   * installed, so resuming a save that already flared stays
+   * silent. */
+  const flareHeardRef = useRef(false)
   const [selectedItem, setSelectedItem] = useState<string | null>(null)
   const [inventoryTab, setInventoryTab] = useState<'all' | 'weapons' | 'tools' | 'supplies' | 'keepsakes'>('all')
   const [audioEnabled, setAudioEnabledState] = useState(() => { try { return localStorage.getItem('wayward-audio-enabled') !== 'false' } catch { return true } })
@@ -417,7 +428,28 @@ export default function App() {
     }
   }, [])
 
-  useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
+  useEffect(() => {
+    if (screen !== 'game' || !world) { setAudioMode(screen === 'title' ? 'title' : null); return }
+    /* the early pulse colours the music, briefly: a quarry-mode
+     * tint while the flare is fresh (until 19:00), then the hour
+     * table resumes. modeForWorld is not rewired for this. */
+    const flareFresh = world.flags.includes('quarry_light_flared') && world.minutesElapsed >= 1110 && world.minutesElapsed < 1140
+    setAudioMode(flareFresh ? 'quarry' : modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12))
+  }, [screen, world?.scene, world?.combat, world?.time, world?.minutesElapsed])
+
+  /* The 18:30 pulse, heard once: when the flare flag appears
+   * mid-session, the magic one-shot fires. The ref is seeded when
+   * a world is installed (start / continue), so resuming a save
+   * that already flared stays silent. */
+  useEffect(() => {
+    if (!world) return
+    if (world.flags.includes('quarry_light_flared') && !flareHeardRef.current) {
+      flareHeardRef.current = true
+      playSfx('magic')
+    } else if (!world.flags.includes('quarry_light_flared')) {
+      flareHeardRef.current = false
+    }
+  }, [world?.flags])
 
   const canContinue = useMemo(() => {
     try { return !!(localStorage.getItem(SAVE_KEY) || LEGACY_SAVE_KEYS.map(key => localStorage.getItem(key)).find(Boolean)) } catch { return false }
@@ -426,11 +458,13 @@ export default function App() {
   const start = () => {
     playSfx('confirm')
     const fresh = createWorld(name, background, motivation)
+    flareHeardRef.current = false
     setWorld(fresh)
     setMessage(OPENING_MESSAGE)
     setPrompt(`Your reason for traveling: ${motivation}. The bush is watching you from beside the broken shack. What do you do?`)
     setLog([{ id: ++logId.current, day: fresh.day, time: fresh.time, text: OPENING_MESSAGE, refused: false }])
     setOpenBox(null)
+    setColdOpen('show')
     setNotice(''); setOverlay(null); setScreen('game')
   }
 
@@ -443,6 +477,7 @@ export default function App() {
         const migrated = migrateWorldState(d.world ?? {})
         const offlineMinutes = d.savedAt ? Math.max(0, Math.floor((Date.now() - d.savedAt) / 10000)) : 0
         const resumed = advanceWorldTime(migrated, Math.min(10080, offlineMinutes))
+        flareHeardRef.current = resumed.flags.includes('quarry_light_flared')
         setWorld(resumed)
         setMessage(d.message ?? 'The world settles around you.')
         setPrompt(d.prompt ?? 'What do you do next?')
@@ -452,6 +487,22 @@ export default function App() {
       }
     } catch { setNotice('Save could not be loaded.') }
   }
+
+  /* The cold open (Stage 1): a black screen carrying Bramble's
+   * line, fading onto the standing figure. Any tap dismisses it;
+   * a 12-second backstop dismisses it on its own, so it can never
+   * trap the player on a black screen. */
+  const dismissColdOpen = () => {
+    if (coldOpenRef.current !== 'show') return
+    playSfx('ui')
+    setColdOpen('fading')
+    window.setTimeout(() => setColdOpen(null), 900)
+  }
+  useEffect(() => {
+    if (coldOpen !== 'show') return
+    const id = window.setTimeout(() => dismissColdOpen(), 12000)
+    return () => window.clearTimeout(id)
+  }, [coldOpen])
 
   const save = () => {
     if (!world) return
@@ -644,7 +695,11 @@ export default function App() {
    * number it matches, in the list as it currently stands. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (screenRef.current !== 'game' || overlayRef.current !== null) return
+      /* the cold open blocks keys only while it is UP ('show'): once
+       * it is fading the tiles are visible again and a fast player
+       * pressing a number must not lose the press to the 900 ms
+       * fade */
+      if (screenRef.current !== 'game' || overlayRef.current !== null || coldOpenRef.current === 'show') return
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -682,7 +737,7 @@ export default function App() {
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { playSfx('ui'); if (overlay) setOverlay(null); else if (screen === 'game') setOverlay('menu') }
+      if (e.key === 'Escape') { playSfx('ui'); if (coldOpenRef.current === 'show') { dismissColdOpen(); return } if (overlay) setOverlay(null); else if (screen === 'game') setOverlay('menu') }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && screen === 'game') { e.preventDefault(); save() }
     }
     window.addEventListener('keydown', fn)
@@ -744,6 +799,10 @@ export default function App() {
 
   const hp = world.player.health, maxHp = world.player.maxHealth
   const deck = deriveDeckActions(world)
+  /* The chapter card, derived live (Stage 1): the story's standing
+   * state, read off the world each render — it can never disagree
+   * with the game. */
+  const chapterCard = chapterCardFor(world)
   const mapNodes = deriveMap(world)
   /* The ledger's YOU aside prints only the rows that say something
    * the table doesn't already say. Day, weapon, place and light are
@@ -826,12 +885,33 @@ export default function App() {
    * of tile 1 spanning the row: "Why is 1 so long for that
    * selection box? Just make them all fit."): no state points at
    * a chosen tile by making it bigger any more. */
+  /* A WALK tile (the opening's third verb) walks the figure to its
+   * destination and only then submits its travel command — the walk
+   * IS the lesson, not a teleport. runAction is the single tap
+   * path for tiles (tap and number key alike): walk tiles walk,
+   * everything else submits. */
+  const walkTileTo = (action: DeckAction) => {
+    const w = worldRef.current
+    if (!w || !action.walkTo || !canWalkNow(w)) return
+    const dest = clampWalkTarget(action.walkTo, w.scene)
+    playSfx('footstep')
+    startWalk(
+      routeWalk({ x: w.player.x, z: w.player.z }, dest, w.scene),
+      () => { void submitCommandRef.current(action.command) },
+      { ...dest, label: action.label },
+    )
+  }
+  const runAction = (action: DeckAction) => {
+    if (action.kind === 'walk' && action.walkTo) { walkTileTo(action); return }
+    void submitCommand(action.command)
+  }
+
   const renderTile = (action: DeckAction, num: number) => (
     <button
       key={`tile-${action.kind}-${action.command}-${action.label}`}
       className={`deck-action deck-tile tile-${action.color ?? 'seek'}`}
       disabled={isSubmitting}
-      onClick={() => { void submitCommand(action.command) }}
+      onClick={() => runAction(action)}
     >
       <span className="deck-num">{num}</span>
       <span className="deck-tile-top"><DeckIcon name={iconForAction(action)} /></span>
@@ -842,7 +922,7 @@ export default function App() {
     </button>
   )
   const numberedTile = (action: DeckAction) => {
-    keyTargets.push(() => { if (!submittingRef.current) void submitCommand(action.command) })
+    keyTargets.push(() => { if (!submittingRef.current) runAction(action) })
     return renderTile(action, keyTargets.length)
   }
   const renderGroupTile = (entry: DeckGroup) => {
@@ -971,6 +1051,12 @@ export default function App() {
             <button className="rail-btn rail-leads" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
               <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">LEADS</span>{openLeadCount > 0 && <span className="rail-count">{openLeadCount}</span>}
             </button>
+            {/* CHAPTER is a tab now, not a panel: the story's standing
+             * state, one tap from the full card — quiet, no badge,
+             * no pulse. */}
+            <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('chapter') }}>
+              <span className="rail-glyph" aria-hidden="true">❖</span><span className="rail-label">CHAPTER</span>
+            </button>
           </nav>
           <div className="ledger-cols">
             <div className="ledger-left">
@@ -1000,13 +1086,16 @@ export default function App() {
                 </div>
               </div>
             </div>
-            {statusEffects.length > 0 && (
-              <dl className="deck-stats">
-                {statusEffects.map(([term, value]) => (
-                  <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
-                ))}
-              </dl>
-            )}
+            {/* The standing goal: the motivation's payoff line, always
+             * on screen in the YOU aside — the one permanent row
+             * among the transient conditions, in their same row
+             * style. */}
+            <dl className="deck-stats">
+              <div><dt>GOAL</dt><dd>{goalLineFor(world.player.motivation)}</dd></div>
+              {statusEffects.map(([term, value]) => (
+                <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
+              ))}
+            </dl>
             <div className="deck-factions">
               {world.factions.map(faction => {
                 const tier = standingTierWord(faction.standing)
@@ -1249,9 +1338,9 @@ export default function App() {
 
         {overlay && (
           <div className="overlay-veil" onClick={() => setOverlay(null)}>
-            <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : overlay === 'menu' ? 'Game menu' : overlay === 'settings' ? 'Settings' : 'Your pack'}>
+            <section className={overlay === 'pack' ? "overlay-card inventory-card" : "overlay-card"} onClick={e => e.stopPropagation()} role="dialog" aria-label={overlay === 'journal' ? 'Field journal' : overlay === 'menu' ? 'Game menu' : overlay === 'settings' ? 'Settings' : overlay === 'chapter' ? 'Chapter' : 'Your pack'}>
               <header>
-                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : overlay === 'menu' ? 'JOURNEY / MENU' : overlay === 'settings' ? 'SETTINGS' : 'CHARACTER / INVENTORY'}</h3>
+                <h3>{overlay === 'journal' ? 'FIELD JOURNAL' : overlay === 'menu' ? 'JOURNEY / MENU' : overlay === 'settings' ? 'SETTINGS' : overlay === 'chapter' ? 'CHAPTER' : 'CHARACTER / INVENTORY'}</h3>
                 <button className="close" onClick={() => { playSfx('ui'); setOverlay(null) }} aria-label="Close">✕</button>
               </header>
               {overlay === 'menu' ? (
@@ -1261,6 +1350,7 @@ export default function App() {
                   <button className="pause-option" onClick={() => { playSfx('ui'); setOverlay('settings') }}><span>SETTINGS</span><small>Music, sound effects, ambience, and volume</small></button>
                   <button className="pause-option" onClick={() => { playSfx('ui'); setSelectedItem(world.player.inventory[0] ?? null); setInventoryTab('all'); setOverlay('pack') }}><span>CHARACTER & INVENTORY</span><small>Inspect your character and carried items</small></button>
                   <button className="pause-option" onClick={() => { playSfx('ui'); setOverlay('journal') }}><span>FIELD JOURNAL</span><small>Leads, discoveries, rumors, and recent events</small></button>
+                  <button className="pause-option" onClick={() => { playSfx('ui'); setOverlay('chapter') }}><span>CHAPTER</span><small>Where the story stands, and what has changed</small></button>
                   <button className="pause-option" onClick={() => { save(); setOverlay(null) }}><span>SAVE GAME</span><small>{saved ? 'Saved successfully' : 'Write your current progress to this device'}</small></button>
                   <button className="pause-option return-title" onClick={() => { save(); setOverlay(null); setScreen('title') }}><span>RETURN TO TITLE</span><small>Save and leave your current session</small></button>
                 </div>
@@ -1309,6 +1399,36 @@ export default function App() {
                     <div className="journal-group">
                       <h4>RECENT ACTIONS</h4>
                       <ol className="history-list">{world.history.slice(-5).reverse().map((entry, index) => <li key={`${world.history.length - index}-${entry}`}>{entry}</li>)}</ol>
+                    </div>
+                  )}
+                </div>
+              ) : overlay === 'chapter' ? (
+                <div className="overlay-body">
+                  {/* The chapter card (Stage 1): the story's standing
+                   * state, in the journal's own language — no new
+                   * palette, no badge, no pulse. */}
+                  <div className="chapter-head">
+                    <h4>CHAPTER {chapterCard.chapter}</h4>
+                    <p className="chapter-goal">{chapterCard.goalLine}</p>
+                  </div>
+                  <div className="journal-group">
+                    <h4>THE WORLD AS IT STANDS</h4>
+                    <div className="journal-entry"><span>Day {chapterCard.day} · {chapterCard.time} · {chapterCard.place}</span></div>
+                    {chapterCard.npcs.map(npc => (
+                      <div key={npc.id} className="journal-entry"><span><b>{npc.name}</b> — {npc.activity}.</span></div>
+                    ))}
+                    <div className="journal-entry"><span>{chapterCard.openThreads} open thread{chapterCard.openThreads === 1 ? '' : 's'}.</span></div>
+                  </div>
+                  <div className="journal-group">
+                    <h4>WHAT CHANGED</h4>
+                    {chapterCard.changed.map((line, i) => (
+                      <div key={i} className="journal-entry"><span>{line}</span></div>
+                    ))}
+                  </div>
+                  {chapterCard.chapterTwoHook && (
+                    <div className="journal-group">
+                      <h4>WHAT LIES BEYOND</h4>
+                      <div className="journal-entry"><span>{chapterCard.chapterTwoHook}</span></div>
                     </div>
                   )}
                 </div>
@@ -1388,6 +1508,17 @@ export default function App() {
                 </div>
               )}
             </section>
+          </div>
+        )}
+        {/* The cold open (Stage 1): a black screen carrying
+         * Bramble's line, fading onto the standing figure — the
+         * scene's own fade handles the figure; this veil only
+         * carries the words, and a tap (or the 12-second backstop)
+         * lifts it. */}
+        {coldOpen && (
+          <div className={`cold-open${coldOpen === 'fading' ? ' fading' : ''}`} onClick={dismissColdOpen} role="button" aria-label="Begin the journey">
+            <p className="cold-open-line">{OPENING_MESSAGE}</p>
+            <small className="cold-open-hint">TAP ANYWHERE TO BEGIN</small>
           </div>
         )}
       </div>

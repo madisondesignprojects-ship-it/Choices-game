@@ -35,7 +35,7 @@ import {
 
 export type DeckActionKind =
   | 'confirm' | 'deny' | 'talk' | 'approach' | 'travel' | 'enter' | 'exit'
-  | 'investigate' | 'creature' | 'combat' | 'take' | 'item' | 'rest' | 'misc' | 'use'
+  | 'investigate' | 'creature' | 'combat' | 'take' | 'item' | 'rest' | 'misc' | 'use' | 'walk'
 
 /* ------------------------------------------------------------------ */
 /* THE TILE CODE (Jacob's tile mock: "color means action type —      */
@@ -92,6 +92,11 @@ export type DeckAction = {
    * derivation site may pre-set either field where it knows more
    * than the centre does (Strike's weapon, a route's destination). */
   color?: TileColor; meta?: string
+  /** A WALK tile's destination (Stage 1): the App intercepts
+   * kind 'walk' and walks the figure there before submitting the
+   * command — the walk IS the lesson, not a teleport. Only the
+   * opening's third verb uses it. */
+  walkTo?: { x: number; z: number }
 }
 export type DeckGroup = { label: string; kind: 'group'; color?: TileColor; children: DeckAction[] }
 export type DeckEntry = DeckAction | DeckGroup
@@ -226,7 +231,7 @@ function colorFor(action: DeckAction): TileColor {
   if (action.label.startsWith('Threaten')) return 'danger'
   switch (action.kind) {
     case 'confirm': case 'deny': return 'seek'
-    case 'approach': case 'travel': case 'enter': case 'exit': return 'move'
+    case 'approach': case 'travel': case 'enter': case 'exit': case 'walk': return 'move'
     case 'investigate': case 'use': return 'seek'
     case 'take': case 'item': return 'loot'
     case 'rest': return 'rest'
@@ -393,7 +398,7 @@ function combatActions(s: GameState): DeckEntry[] {
 /* ------------------------------------------------------------------ */
 
 function npcEntries(s: GameState, npc: NPCState, skipCommands: ReadonlySet<string> = new Set()): DeckEntry | null {
-  if (npc.alive === false) return null
+  if (npc.alive === false || npc.gone) return null
   if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) return null
   const radius = INTERACTION_RADIUS[npc.id] ?? 2.5
   const d = dist(s, npc.x, npc.z)
@@ -476,7 +481,7 @@ function creatureEntries(s: GameState): DeckAction[] {
 function npcAttackActions(s: GameState): DeckAction[] {
   const out: DeckAction[] = []
   for (const npc of s.npcs) {
-    if (npc.alive === false) continue
+    if (npc.alive === false || npc.gone) continue
     if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) continue
     out.push({ label: `Attack ${npc.name}`, command: `attack ${npc.name}`, kind: 'combat' })
   }
@@ -576,7 +581,7 @@ function pursueActions(s: GameState): DeckAction[] {
   /* --- steps that belong to a person, while you are with them --- */
   const npcHere = (id: string) => {
     const npc = s.npcs.find(n => n.id === id)
-    if (!npc || npc.alive === false) return null
+    if (!npc || npc.alive === false || npc.gone) return null
     if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) return null
     return dist(s, npc.x, npc.z) <= (INTERACTION_RADIUS[npc.id] ?? 2.5) ? npc : null
   }
@@ -884,6 +889,32 @@ export function deriveDeckActions(world: GameState): DeckModel {
     return { pendingTitle: null, pending: null, entries: paintEntries(world, combatActions(world)), inCombat: true, contextLine: contextLineFor(world) }
   }
 
+  /* THE COLD OPEN (Stage 1): a fresh game teaches three verbs and
+   * nothing else — talk, look, walk — one tile each, in the
+   * clearing, until all three are done (or the player leaves the
+   * clearing any other way, which opens the deck too — see
+   * postProcessWorld). Pending questions and combat still win:
+   * the beat can never coincide with them, but the ordering stays
+   * safe. Old saves never see this gate: migration sets
+   * opening_done for every save that already exists. The shack
+   * is excluded: a fresh game cannot be inside it yet, and an
+   * indoor deck must never be replaced by the opening three. */
+  if (!has(world, 'opening_done') && world.scene === 'clearing' && !isInsideShack(world)) {
+    const opening: DeckAction[] = [
+      /* Talk first: the approach is part of the command, because
+       * Bramble stands ~5 units from spawn and a bare "talk to"
+       * would draw the resolver's too-far refusal — the walk to
+       * speaking distance IS the lesson. */
+      { label: 'Talk to Bramble', command: 'approach old bramble and talk to old bramble', kind: 'talk' },
+      { label: 'Look at the Road', command: 'look at the road', kind: 'investigate' },
+      /* Walk, not travel: the tile walks the figure to the road
+       * exit (the App intercepts kind 'walk' and walks the figure
+       * there); the travel command only fires on arrival. */
+      { label: 'Walk to the Road', command: 'take the road', kind: 'walk', walkTo: { x: 10.5, z: -2 }, meta: 'MOVE · TAP TO WALK' },
+    ]
+    return { pendingTitle: null, pending: null, entries: paintEntries(world, opening), inCombat: false, contextLine: contextLineFor(world) }
+  }
+
   /* THE SIX-TILE RULE (the tile rework): the top level is RANKED,
    * then CAPPED. Ranked: an open thread's next step first (the
    * pursue tiles — what this moment is about), then the people
@@ -1016,6 +1047,10 @@ export function contextLineFor(s: GameState): string {
     return 'The world is waiting on your answer.'
   }
   if (s.pendingInvestigate && s.pendingInvestigate.length > 0) return 'Something here wants a closer look.'
+  /* the early pulse is news while it is fresh (30 game-minutes):
+   * the light, and Mara watching it too */
+  const maraForFlare = s.npcs.find(n => n.id === 'mara-venn')
+  if (has(s, 'quarry_light_flared') && s.minutesElapsed >= 1110 && s.minutesElapsed < 1140 && maraForFlare?.alive !== false && !maraForFlare?.gone) return 'An orange light flared over the quarry ridge. On the road, Mara watches the light too.'
   /* the hot threads first — the ones with a step standing open */
   if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) return "You are carrying word of Tomas that Mara hasn't heard."
   if (inv.includes('blue scarf')) return "Tomas's scarf is in your pack, and Mara doesn't know yet."
@@ -1029,8 +1064,13 @@ export function contextLineFor(s: GameState): string {
   /* presence, then the place itself */
   const present = (id: string) => {
     const npc = s.npcs.find(n => n.id === id)
-    return !!npc && npc.alive !== false && (NPC_SCENES[npc.id] ?? []).includes(s.scene)
+    return !!npc && npc.alive !== false && !npc.gone && (NPC_SCENES[npc.id] ?? []).includes(s.scene)
   }
+  /* the soft deadline, telegraphed (2 of 3): day 1, Mara present,
+   * her trust still unearned — the line stops showing the moment
+   * any single kind act earns it */
+  const mara = s.npcs.find(n => n.id === 'mara-venn')
+  if (s.day === 1 && present('mara-venn') && (mara?.trust ?? 0) < 1 && !has(s, 'mara_left_at_dawn')) return 'Mara leaves at dawn unless she trusts you.'
   if (present('mara-venn')) return 'Mara is watching the road.'
   if (present('derren-holt')) return 'Derren is watching his quarry.'
   if (present('old-bramble')) return 'Old Bramble has stood here longer than the road.'
@@ -1120,6 +1160,8 @@ export function nextStepFor(s: GameState, entry: { id: string; status: string })
       return "Next: open the sealed letter — it's in your pack. Whatever it says, it has waited this long."
     case 'lead-motivation-path':
       return 'Next: nothing. Do something that matters — return a scarf, open a sealed door, take the tablet — and the road will notice.'
+    case 'lead-mara-deadline':
+      return 'Next: earn her trust before dawn — help her, bring her word of Tomas, or return what was his.'
     case 'rumor-bramble-keepers-cache': {
       if (!has(s, 'cache_looted')) return 'Next: dig at the milestone, east of the clearing — the keepers buried it at its base.'
       return null

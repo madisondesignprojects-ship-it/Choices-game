@@ -1560,6 +1560,9 @@ export function hotspotsFor(world: GameState): Hotspot[] {
   for (const npc of world.npcs) {
     if (!(NPC_SCENES[npc.id] ?? []).includes(world.scene)) continue
     if (npc.alive === false) continue
+    /* Gone is gone: a departed NPC leaves no hotspot to walk to —
+     * the road is empty where she used to watch. */
+    if (npc.gone) continue
     out.push({ id: npc.id, kind: 'person', label: npc.name, x: npc.x, z: npc.z, approachStop: PERSON_APPROACH_STOP, command: null })
   }
   // creatures, at their home posts — and the shadowing stray at the
@@ -1888,6 +1891,10 @@ export function collectActors(w: GameState): Actor[] {
   const isOpp = (id: string) => !!opp && opp.id === id && w.combat?.scene === w.scene
   for (const npc of w.npcs) {
     if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
+    /* Gone is gone: a departed NPC draws no figure on the road
+     * she left — the world must not show her standing where the
+     * engine says she isn't. */
+    if (npc.gone) continue
     const fighting = isOpp(npc.id)
     /* resting, the way the engine itself decides it in
        applySchedules: the current block is a resting block, or the
@@ -2438,6 +2445,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
   const healthRef = useRef<Map<string, number>>(new Map())
   const flashRef = useRef<Map<string, number>>(new Map())
   const fadeRef = useRef(1)
+  /* The early pulse's flash: the animation time at which the
+   * flare flag first appeared (see the tracking in draw) — the
+   * orange band decays from this moment, in animation time. */
+  const flareAtRef = useRef<number | null>(null)
   const sceneRef = useRef(world.scene)
   const insideRef = useRef(false)
   const camRef = useRef({ x: world.player.x })
@@ -2495,6 +2506,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
          travel's ×3 lives in ACTOR_SPEED itself, and scaling both
          would compound to ×9. */
       const time = (t / 1000) * ANIM_SPEED
+      /* the flare's arrival, on the animation clock: the flash
+         below decays from this moment. A fresh world (flag
+         absent) clears it, so a new game never inherits an old
+         flare's light. */
+      if (!w.flags.includes('quarry_light_flared')) flareAtRef.current = null
+      else if (flareAtRef.current === null) flareAtRef.current = time
       const horizon = STAGE_HORIZON
       const dt = Math.min(0.05, Math.max(0.001, lastTRef.current ? (t - lastTRef.current) / 1000 : 0.016))
       lastTRef.current = t
@@ -3234,6 +3251,24 @@ export default function SceneView({ world, interactive = false, variant = 'main'
 
       /* -- scene fade -- */
       if (fadeRef.current > 0) { ctx.fillStyle = `rgba(4,5,9,${fadeRef.current})`; ctx.fillRect(0, 0, W, H) }
+
+      /* -- the early pulse: an orange flare over the ridge, in the
+         minutes after 18:30 on day 1. A real-time decay (the
+         flag's arrival is the trigger, the animation clock the
+         fade), so the light dies in about two seconds of watching
+         rather than lingering for the whole five game-minutes the
+         flag stays fresh. */
+      if (flareAtRef.current !== null) {
+        const age = time - flareAtRef.current
+        const alpha = age < 6 ? 0.22 * (1 - age / 6) : 0
+        if (alpha > 0) {
+          const g = ctx.createLinearGradient(0, 0, 0, Math.round(H * 0.4))
+          g.addColorStop(0, `rgba(255,150,50,${alpha.toFixed(3)})`)
+          g.addColorStop(1, 'rgba(255,150,50,0)')
+          ctx.fillStyle = g
+          ctx.fillRect(0, 0, W, Math.round(H * 0.4))
+        }
+      }
     }
 
     const loop = (t: number) => { if (disposed) return; draw(t); raf = requestAnimationFrame(loop) }

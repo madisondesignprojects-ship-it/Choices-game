@@ -51,7 +51,11 @@ const near = (world: GameState, command: string) => resolveScenario(command, str
 
 /* Representative states ------------------------------------------------ */
 
-const spawn = () => createWorld('Rowan', 'Wanderer')
+/* Stage 1: the coverage battery pins the ORDINARY deck, not the
+ * 3-tile cold open — every representative state here is past the
+ * opening, so the helpers carry opening_done (the opening deck
+ * itself is covered by chapter-opening.test.ts). */
+const spawn = () => { const w = createWorld('Rowan', 'Wanderer'); w.flags.push('opening_done'); return w }
 const nearMara = () => near(spawn(), 'approach Mara')
 const nearBramble = () => near(spawn(), 'approach Old Bramble')
 const insideShack = () => near(spawn(), 'go in the shack')
@@ -68,7 +72,7 @@ const boarFight = () => near(road(), 'attack the boar')
 const derrenFight = () => near(nearDerren(), 'attack Derren')
 const rested = () => near(spawn(), 'rest')
 const picking = () => near(spawn(), 'investigate')
-const apprentice = () => createWorld('Rowan', 'Apprentice', 'Discover the truth behind strange lights')
+const apprentice = () => { const w = createWorld('Rowan', 'Apprentice', 'Discover the truth behind strange lights'); w.flags.push('opening_done'); return w }
 
 const STATES: Array<[string, () => GameState]> = [
   ['clearing spawn', spawn],
@@ -205,6 +209,10 @@ describe('deck derivation coverage', () => {
     const carrying = near(withScarf, 'take the blue scarf')
     const backNearMara = structuredClone(carrying)
     backNearMara.scene = 'clearing'; backNearMara.player.x = 1.5; backNearMara.player.z = -5.5
+    /* Stage 1: the scene flip lands in the clearing, where the
+     * 3-tile gate would own the deck — this state is long past
+     * the opening, so it carries opening_done. */
+    backNearMara.flags.push('opening_done')
     expect(commands(backNearMara)).toContain('give the blue scarf to Mara')
   })
 

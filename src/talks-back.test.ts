@@ -41,6 +41,16 @@ const labels = (world: GameState): string[] => {
 }
 const journalEntry = (s: GameState, id: string) => s.journal.find(e => e.id === id)
 const standing = (s: GameState, id: string) => s.factions.find(f => f.id === id)?.standing
+/* Stage 1: these beats are played past the opening — every starting
+ * world here carries opening_done, so the 3-tile gate never stands
+ * between the test and the beat (the opening deck itself is covered
+ * by chapter-opening.test.ts). The legacy-save test below keeps its
+ * true pre-stage save and does not use this helper. */
+const fresh = (name = 'Rowan', background = 'Wanderer', motivation = 'Find my own path') => {
+  const w = createWorld(name, background, motivation)
+  w.flags.push('opening_done')
+  return w
+}
 
 /* The real path down to the tablet, exactly as a player walks it
  * (the same route descent.test.tsx proves). */
@@ -58,7 +68,7 @@ const DRIVE_OFF_BOAR = ['approach the boar', 'dodge', 'strike the boar', 'strike
 
 describe('1a. Mara seeks you out', () => {
   it('arrives with her request once you have helped her — and accepting plays through to the milestone and back', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach Mara Venn', 'offer to help Mara'])
     expect(s.flags).toContain('mara_helped')
     /* She does not ask while you are standing in front of her —
@@ -89,7 +99,7 @@ describe('1a. Mara seeks you out', () => {
   })
 
   it('refuse her, and the next day she has gone herself: the cache is dug out and her greeting is cold', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach Mara Venn', 'offer to help Mara', 'go in the shack'])
     expect(s.pendingAction?.command).toBe("take up Mara's request")
     const refused = play(s, 'no')
@@ -118,7 +128,7 @@ describe('1a. Mara seeks you out', () => {
 
 describe('1c + 5. Derren comes up from the quarry', () => {
   it('truth: show him the tablet and he stands down — and the winch stays free', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
+    let s = fresh('Rowan', 'Wanderer', 'Find someone I lost')
     s = playAll(s, TO_TABLET)
     expect(s.flags).toContain('found_ancient_tablet')
     s = playAll(s, ['go back', 'go back up'])
@@ -137,7 +147,7 @@ describe('1c + 5. Derren comes up from the quarry', () => {
   })
 
   it('refusal: he marks you, and the winch is re-jammed by his hand when you return', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, TO_TABLET)
     s = playAll(s, ['go back', 'go back up', 'take the road'])
     expect(s.pendingAction?.command).toBe('show Derren the tablet')
@@ -160,7 +170,7 @@ describe('1c + 5. Derren comes up from the quarry', () => {
 
 describe('1b + 5. The stray dog begins shadowing', () => {
   it('feed it from the keepers\u2019 rations and it follows — and no longer lunges', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, ['approach the milestone', 'investigate the milestone'])
     expect(s.player.inventory).toContain('dried rations')
     s = play(s, 'take the road').state
@@ -185,7 +195,7 @@ describe('1b + 5. The stray dog begins shadowing', () => {
   })
 
   it('fight it and leave it unfinished — it fled — and it starts following anyway', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = play(s, 'take the road').state
     s = play(s, 'approach the stray dog').state
     expect(s.combat?.opponents[0].id).toBe('road-dog')
@@ -204,7 +214,7 @@ describe('2. Memory — the world talks back about what you did', () => {
      * dodge leaves it blown, and a strike into the opening takes
      * four off it. Retreat, and it winds up again. Three cycles —
      * the player is never touched. */
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = play(s, 'take the road').state
     s = playAll(s, [
       'approach the boar', 'dodge', 'strike the boar',
@@ -228,7 +238,7 @@ describe('2. Memory — the world talks back about what you did', () => {
   })
 
   it('killing the quarry dog is remembered by Derren — across a day, in his own greeting', () => {
-    const world = createWorld('Rowan', 'Wanderer')
+    const world = fresh('Rowan', 'Wanderer')
     world.scene = 'quarry'
     world.player.x = 3.4
     world.player.z = -4.3
@@ -248,7 +258,7 @@ describe('2. Memory — the world talks back about what you did', () => {
   })
 
   it('Tomas\u2019s note, carried back to Mara, lands as news — not as a topic she repeats', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, TO_TABLET.slice(0, 8)) // down into the lower passage
     expect(s.scene).toBe('lower-passage')
     s = playAll(s, ['approach the scratched writing', 'read the scratched writing'])
@@ -264,7 +274,7 @@ describe('2. Memory — the world talks back about what you did', () => {
 
 describe('3. Your motivation comes back', () => {
   it('the lost one: portrait, a bush that remembers the face, and a name below', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Find someone I lost')
+    let s = fresh('Rowan', 'Wanderer', 'Find someone I lost')
     const examined = play(s, 'examine my creased family portrait')
     s = examined.state
     expect(journalEntry(s, 'lead-motivation-lost')?.status).toBe('open')
@@ -290,7 +300,7 @@ describe('3. Your motivation comes back', () => {
   })
 
   it('the debt: the marker is named by the keeper, and settled into his pocket', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Pay an old debt')
+    let s = fresh('Rowan', 'Wanderer', 'Pay an old debt')
     s = play(s, 'examine my debt marker').state
     expect(journalEntry(s, 'lead-motivation-debt')?.status).toBe('open')
     s = playAll(s, ['travel to the quarry', 'approach Derren Holt'])
@@ -308,7 +318,7 @@ describe('3. Your motivation comes back', () => {
   })
 
   it('the letter: carried unopened, until it isn\u2019t', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Leave my old life behind')
+    let s = fresh('Rowan', 'Wanderer', 'Leave my old life behind')
     s = play(s, 'examine my sealed letter').state
     expect(journalEntry(s, 'lead-motivation-letter')?.status).toBe('open')
     expect(labels(s)).toContain('Open the Sealed Letter')
@@ -319,7 +329,7 @@ describe('3. Your motivation comes back', () => {
   })
 
   it('no path at all: the lead is written at creation, and the road resolves it for you', () => {
-    let s = createWorld('Rowan', 'Wanderer') // Find my own path
+    let s = fresh('Rowan', 'Wanderer') // Find my own path
     expect(journalEntry(s, 'lead-motivation-path')?.status).toBe('open')
     s = playAll(s, ['travel to the quarry', 'approach the blue scarf', 'take the blue scarf', 'take the road', 'approach Mara Venn'])
     const given = play(s, 'give the blue scarf to Mara')
@@ -341,7 +351,7 @@ describe('3. Your motivation comes back', () => {
 
 describe('4. Mystery drip — knowledge as progression', () => {
   it('the door runes refuse at stage 0 and sharpen at stage 1', () => {
-    let s = createWorld('Rowan', 'Wanderer')
+    let s = fresh('Rowan', 'Wanderer')
     s = playAll(s, [
       'travel to the quarry', 'approach Derren Holt', 'ask Derren about the winch',
       'approach the winch', 'repair the winch', 'yes', 'approach the stone door',
@@ -350,7 +360,7 @@ describe('4. Mystery drip — knowledge as progression', () => {
     const stage0 = play(s, 'examine the stone door')
     expect(stage0.message).toMatch(/worn smooth as river stones/)
 
-    let s2 = createWorld('Rowan', 'Wanderer')
+    let s2 = fresh('Rowan', 'Wanderer')
     s2 = playAll(s2, TO_TABLET.slice(0, 8))
     s2 = playAll(s2, ['approach the stone door'])
     const stage1 = play(s2, 'examine the stone door')
@@ -358,7 +368,7 @@ describe('4. Mystery drip — knowledge as progression', () => {
   })
 
   it('the tablet reads in stages: first lines with one fragment, most of it with two, the last line honestly gone', () => {
-    let s = createWorld('Rowan', 'Wanderer', 'Discover the truth behind strange lights')
+    let s = fresh('Rowan', 'Wanderer', 'Discover the truth behind strange lights')
     s = play(s, 'examine my field notebook').state
     expect(journalEntry(s, 'lead-motivation-lights')?.status).toBe('open')
     s = playAll(s, TO_TABLET)
@@ -386,7 +396,7 @@ describe('4. Mystery drip — knowledge as progression', () => {
   })
 
   it('the wallow keeps its secret while the boar stands in it', () => {
-    const world = createWorld('Rowan', 'Wanderer')
+    const world = fresh('Rowan', 'Wanderer')
     world.scene = 'road'
     world.player.x = 5.5
     world.player.z = -4.5 // at the wallow's edge, in the boar's ground

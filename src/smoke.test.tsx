@@ -137,6 +137,30 @@ const submitAction = async (command: string) => {
   await act(async () => { el!.click() })
 }
 
+/** The cold open's three verbs (Stage 1), played the way a new
+ * player plays them — talk, look, then walk to the road — and a
+ * wait for the walk to arrive, so the deck that follows is the
+ * ordinary one. The walk is real (the figure crosses the clearing
+ * at ACTOR_SPEED to the road exit, ~0.85 s), so the poll waits up
+ * to 10 s for the road deck's Approach tile. The cold-open veil
+ * is dismissed first: a tap anywhere lifts it, the way a player
+ * lifts it. */
+const playOpening = async () => {
+  const coldOpen = document.querySelector<HTMLElement>('.cold-open')
+  if (coldOpen) await act(async () => { coldOpen.click() })
+  await submitAction('Talk to Bramble')
+  await submitAction('Look at the Road')
+  await submitAction('Walk to the Road')
+  const deadline = Date.now() + 10000
+  while (Date.now() < deadline) {
+    const labels = [...document.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
+      .map(el => el.querySelector('.deck-label')?.textContent?.trim())
+    if (labels.includes('Approach')) return
+    await settle(100)
+  }
+  throw new Error('the opening walk never arrived on the road')
+}
+
 describe('cinematic camera math', () => {
   it('converges onto the player and holds the follow point', () => {
     let cam = -14 // camera starts far from the player
@@ -980,6 +1004,10 @@ describe('dashboard smoke pass', () => {
     await act(async () => { buttonByText('NEW GAME')!.click() })
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
 
+    /* the cold open's three verbs first — the ordinary deck (and
+       the Investigate box below) only exists once they are taught */
+    await playOpening()
+
     const canvases = [...document.querySelectorAll<HTMLCanvasElement>('.sim-unit canvas')]
     expect(canvases.map(c => c.width)).toEqual([176, 480, 176]) // the point-and-click round narrowed the side strips (was 264) so Main could grow
     const [, mainCanvas, cineCanvas] = canvases
@@ -1016,7 +1044,7 @@ describe('dashboard smoke pass', () => {
     expect(ledger!.querySelector('.deck-actions textarea')).toBeNull()
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('.top-strip')).toBeNull()
-    expect(ledger!.querySelectorAll('.deck-rail .rail-btn').length).toBe(5)
+    expect(ledger!.querySelectorAll('.deck-rail .rail-btn').length).toBe(6)
     /* LEADS is a button on the rail now, not a panel in the grid */
     expect(ledger!.querySelector('.deck-leads-panel')).toBeNull()
     expect(ledger!.querySelector('.rail-leads .rail-label')?.textContent).toBe('LEADS')
@@ -1150,29 +1178,26 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
 
     const options = document.querySelector('.ledger-mid')!
     const buttons = [...options.querySelectorAll('.deck-list > .deck-action, .deck-list > .deck-group > .deck-action')]
-    /* At spawn the derivation offers the reworked first screen —
-       exactly six tiles, ranked: Approach, Enter the Shack,
-       Attack, Your Pack, Explore, Move On — the ambient acts
-       (investigate, look, search, climb, rest, wait) folded
-       inside the last three boxes, every one of them still one
-       open away. They must be right there in the middle column,
-       not behind the narration. */
-    expect(buttons.length).toBe(6)
-    expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
+    /* At spawn the cold open teaches three verbs and nothing else
+       (Stage 1) — exactly three tiles: Talk to Bramble, Look at
+       the Road, Walk to the Road. They must be right there in the
+       middle column, not behind the narration. */
+    expect(buttons.length).toBe(3)
+    expect(buttons.map(b => b.textContent).join(' ')).toContain('Talk to Bramble')
     /* THE FIT, at the DOM level (Jacob: no scrolling): the list
-       carries the shape the fit rule computed for these 6 tiles —
-       3 columns × 2 rows of EQUAL cells (no wide tile any more) —
+       carries the shape the fit rule computed for these 3 tiles —
+       2 columns × 2 rows of EQUAL cells (no wide tile any more) —
        as data attributes and CSS vars, and every tile of the view
        is present in it. (jsdom has no layout engine, so
        scrollHeight proves nothing here; the arithmetic battery in
        the next test is the fit proof, and this pins that the app
        asks for the shape it derived.) */
     const tileList = document.querySelector<HTMLElement>('.deck-list.deck-tiles')!
-    expect(tileList.dataset.tileCols).toBe('3')
+    expect(tileList.dataset.tileCols).toBe('2')
     expect(tileList.dataset.tileRows).toBe('2')
-    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('3')
+    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('2')
     expect(tileList.style.getPropertyValue('--tile-rows')).toBe('2')
-    expect(tileList.querySelectorAll('.deck-tile').length).toBe(6)
+    expect(tileList.querySelectorAll('.deck-tile').length).toBe(3)
     expect(options.querySelector('.deck-scene')).toBeNull()
     /* buttons only: no text field in the middle column, or anywhere else */
     expect(options.querySelector('textarea')).toBeNull()
@@ -1190,7 +1215,7 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
     }
     expect(document.querySelector('.deck-leads-panel')).toBeNull()
     expect(document.querySelector('.rail-leads')).not.toBeNull()
-    expect(document.querySelectorAll('.ledger-tabs .rail-btn').length).toBe(5)
+    expect(document.querySelectorAll('.ledger-tabs .rail-btn').length).toBe(6)
     /* the world status left the narration row in the ledger: the
        entry holds no worldbox — the stamp below it does, live
        with the world's own facts */
@@ -1221,9 +1246,10 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
        (place, day, time, sky phase) and the Pack tab already holds
        (the weapon). In a real browser at 1180x700 that duplication
        pushed all three faction rows below the fold: 83px of hidden
-       scroll. The aside now prints only transient condition —
-       winded, injured, sheltered, high ground — and the standings
-       stay in view. */
+       scroll. The aside now prints the standing GOAL row (Stage 1:
+       the motivation's payoff line, always on screen) plus transient
+       conditions — winded, injured, sheltered, high ground — and
+       the standings stay in view. */
     localStorage.clear()
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -1232,9 +1258,13 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
     await act(async () => { buttonByText('NEW GAME')!.click() })
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
     const you = () => document.querySelector('.ledger-you')!
-    /* at spawn there is no transient condition: no stats block
-       at all, and all three standings are present */
-    expect(you().querySelector('.deck-stats')).toBeNull()
+    /* at spawn the stats block holds only the standing GOAL row —
+       no transient condition yet — and all three standings are
+       present */
+    const spawnStats = you().querySelector('.deck-stats')!
+    expect(spawnStats).not.toBeNull()
+    expect(spawnStats.textContent).toContain('GOAL')
+    expect(spawnStats.textContent).toContain('Find your own path')
     expect(you().querySelectorAll('.deck-faction').length).toBe(3)
     expect(you().textContent).not.toMatch(/DAY|HOLDING|WHERE|LIGHT/)
     /* the facts still live on the table — in the stamp, not the aside */
@@ -1242,14 +1272,16 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
     expect(document.querySelector('.ledger-stamp .worldbox-day')?.textContent).toContain('DAY 1')
     expect(document.querySelector('.ledger-stamp .worldbox-time')?.textContent).toContain('18:00')
     expect(document.querySelector('.ledger-stamp .worldbox-phase')?.textContent).toContain('Dusk')
-    /* inside the shack the one condition that applies appears —
-       and nothing else creeps back in */
+    /* inside the shack the one condition that applies appears
+       beside the GOAL row — and nothing else creeps back in */
+    await playOpening()
     const shackTile = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
       .find(el => el.querySelector('.deck-label')?.textContent?.trim() === 'Enter the Shack')!
     await act(async () => { shackTile.click() })
     expect(document.querySelector('.worldbox-place')?.textContent).toContain('Inside the Shack')
     const stats = you().querySelector('.deck-stats')!
     expect(stats).not.toBeNull()
+    expect(stats.textContent).toContain('GOAL')
     expect(stats.textContent).toContain('SHELTER')
     expect(stats.textContent).toContain('Inside the shack')
     expect(you().textContent).not.toMatch(/DAY|HOLDING|WHERE|LIGHT/)
@@ -1471,7 +1503,7 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
        gap, the label at ~6px a mono char, and the side padding.
        The LEADS tab carries its count inline (a badge would cover
        the label on a 26px tab), so the count's width joins it.
-       The five tabs together must stay a strip on the table's
+       The six tabs together must stay a strip on the table's
        edge, well short of the ledger's width — that is the whole
        of the old rail failure, restated horizontally. */
     const tabGlyph = num(/\.ledger-tabs \.rail-glyph \{[^}]*?font-size: (\d+)px/, 'tab glyph')
@@ -1480,8 +1512,8 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
     const tabGap = num(/\.ledger-tabs \.rail-btn \{[^}]*?gap: (\d+)px/, 'tab inner gap')
     const tabsGap = num(/\.ledger-tabs \{[^}]*?gap: (\d+)px/, 'tabs gap')
     const tabW = (chars: number, extra = 0) => tabGlyph + tabGap + chars * 6 + 2 * Number(tabPadM[2]) + extra
-    const tabsW = tabW(7) + tabW(4) + tabW(4) + tabW(4) + tabW(5, 22) + 4 * tabsGap
-    expect(tabsW, 'five tabs + gaps stay a strip, not a bar').toBeLessThan(1144 * 0.6)
+    const tabsW = tabW(7) + tabW(4) + tabW(4) + tabW(4) + tabW(5, 22) + tabW(7) + 5 * tabsGap
+    expect(tabsW, 'six tabs + gaps stay a strip, not a bar').toBeLessThan(1144 * 0.6)
     /* the tabs' height: vertical padding + the taller of glyph
        and label — the row is the ledger's first flex child, so
        the columns below it take whatever height remains */
@@ -1512,12 +1544,16 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
        condition row 20px (16px in the band), a standing row 15px
        (14px in the band); the aside carries 6px of vertical
        padding and a 6px margin above each block (4px in the band).
-       At spawn (no condition) and with one condition the whole
-       aside fits its cap at every height — the standings are
-       visible, not scrolled to. Two simultaneous conditions are
-       the edge: the last standing row's tail, by at most a row —
-       pinned here as a bound (≤12px over), not a target, so a
-       future change cannot silently widen it. */
+       Stage 1: the stats block always carries the standing GOAL
+       row — one row at spawn, plus one per transient condition —
+       so spawn is 1 effect, one condition is 2, two conditions
+       are 3. At spawn (GOAL only) the whole aside fits its cap at
+       every height — the standings are visible, not scrolled to.
+       One condition is the edge: the last standing row's tail, by
+       at most a row — pinned here as a bound (≤12px over), not a
+       target. Two conditions run up to ~31px over at the tallest
+       shell — pinned as its own bound, so a future change cannot
+       silently widen it. */
     const youContent = (shellH: number, effects: number) => {
       const band = ledgerH(shellH) - 1 <= 300 // the container is the ledger's content box: border-box minus its 1px brass top border
       const row = band ? 48 : 56
@@ -1527,9 +1563,9 @@ describe('the tavern ledger: the options are on the surface, not buried', () => 
       return row + effects * effectRow + (effects > 0 ? margin : 0) + 3 * factionRow + margin + 6
     }
     for (const shellH of [820, 700, 660, 640]) {
-      expect(youContent(shellH, 0), `YOU fits at spawn, shell ${shellH}`).toBeLessThanOrEqual(youCap(shellH))
-      expect(youContent(shellH, 1), `YOU fits with one condition, shell ${shellH}`).toBeLessThanOrEqual(youCap(shellH))
-      expect(youContent(shellH, 2) - youCap(shellH), `two conditions stay within a row of the cap, shell ${shellH}`).toBeLessThanOrEqual(12)
+      expect(youContent(shellH, 1), `YOU fits at spawn (GOAL row), shell ${shellH}`).toBeLessThanOrEqual(youCap(shellH))
+      expect(youContent(shellH, 2) - youCap(shellH), `one condition + GOAL stay within a row of the cap, shell ${shellH}`).toBeLessThanOrEqual(12)
+      expect(youContent(shellH, 3) - youCap(shellH), `two conditions + GOAL stay within ~31px of the cap, shell ${shellH}`).toBeLessThanOrEqual(31)
     }
     /* THE HP BAR. The medallion row is the YOU aside's first
        child, so the bar sits one medallion into the aside — the
@@ -1613,6 +1649,23 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     expect(el, `a deck button labelled "${label}"`).not.toBeUndefined()
     await act(async () => { el!.click() })
   }
+  /* host-scoped playOpening: the cold open's three verbs, then a
+     wait for the road deck — see the shared helper above. */
+  const playOpening = async (host: HTMLElement) => {
+    const coldOpen = host.querySelector<HTMLElement>('.cold-open')
+    if (coldOpen) await act(async () => { coldOpen.click() })
+    await clickDeck(host, 'Talk to Bramble')
+    await clickDeck(host, 'Look at the Road')
+    await clickDeck(host, 'Walk to the Road')
+    const deadline = Date.now() + 10000
+    while (Date.now() < deadline) {
+      const labels = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
+        .map(el => el.querySelector('.deck-label')?.textContent?.trim())
+      if (labels.includes('Approach')) return
+      await settle(100)
+    }
+    throw new Error('the opening walk never arrived on the road')
+  }
 
 
   it('no screen has a text field, and the name is chosen by tapping', async () => {
@@ -1651,7 +1704,10 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
        on the badge itself, and the label stays just LEADS */
     expect(leadsBtn().querySelector('.rail-label')?.textContent).toBe('LEADS')
     expect(leadsBtn().querySelector('.rail-count')?.textContent).toBe('1')
-    /* Mara knows where her brother went. Walk to her and ask. */
+    /* Mara knows where her brother went. Walk to her and ask —
+       the opening's three verbs come first, so the walk starts
+       on the road, where she keeps her watch. */
+    await playOpening(host)
     await clickDeck(host, 'Approach')
     await clickDeck(host, 'Mara Venn')
     await clickDeck(host, 'Ask About Her Brother')
@@ -1664,16 +1720,24 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     await unmount(root, host)
   }, 30000)
 
-  it('the rail carries Journal, Pack, Save, Menu and Leads — one tap each', async () => {
+  it('the rail carries Journal, Pack, Save, Menu, Leads and Chapter — one tap each', async () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
     const railLabels = [...host.querySelectorAll('.deck-rail .rail-btn .rail-label')].map(el => el.textContent)
-    expect(railLabels).toEqual(['JOURNAL', 'PACK', 'SAVE', 'MENU', 'LEADS'])
+    expect(railLabels).toEqual(['JOURNAL', 'PACK', 'SAVE', 'MENU', 'LEADS', 'CHAPTER'])
     const packBtn = [...host.querySelectorAll<HTMLElement>('.deck-rail .rail-btn')]
       .find(b => b.textContent?.includes('PACK'))!
     await act(async () => { packBtn.click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    /* CHAPTER opens the chapter card, not the journal — the
+       story's standing state, headed by its chapter and goal */
+    const chapterBtn = [...host.querySelectorAll<HTMLElement>('.deck-rail .rail-btn')]
+      .find(b => b.textContent?.includes('CHAPTER'))!
+    await act(async () => { chapterBtn.click() })
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(host.textContent).toContain('CHAPTER 1')
+    expect(host.textContent).toContain('Find your own path')
     await unmount(root, host)
   }, 30000)
 
@@ -1681,6 +1745,9 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* the cold open's three verbs first — the numbered road deck
+       is what the keys below press */
+    await playOpening(host)
     const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
     const list = host.querySelector<HTMLElement>('.deck-list')!
     /* the numbers are ON the buttons, in order, heads included —
@@ -1691,7 +1758,7 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
       expect(el.querySelector('.deck-num')?.textContent, `button ${i + 1} carries its number`).toBe(String(i + 1))
     })
     /* a number key presses the tile that wears it, exactly as a
-       click would: at spawn the people rank first, so Enter the
+       click would: on the road the people rank first, so Enter the
        Shack wears 2 — press 2 and the world moves inside.
        (Where-you-are is read off the world-status box now: the
        centre display's plate names the display — "Main" — in
@@ -1735,6 +1802,9 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* the cold open's three verbs first — the road deck below is
+       the ordinary one, with its Approach group */
+    await playOpening(host)
     const key = (k: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
     /* grid level: tiles, one per group or lone action, group
        tiles carrying their choice counts in the meta line */
@@ -1794,6 +1864,9 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     const { host, root } = await mount()
     await act(async () => { btn(host, 'NEW GAME')!.click() })
     await act(async () => { btn(host, 'BEGIN STORY')!.click() })
+    /* the cold open's three verbs first — Look Around lives in
+       the road deck's Explore box */
+    await playOpening(host)
     const logEl = host.querySelector<HTMLElement>('.deck-log')!
     /* jsdom has no layout, so give the log a virtual depth: if the
        auto-scroll fires on the next entry, scrollTop must land on
@@ -1805,11 +1878,14 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     expect(logEl.scrollTop).toBe(500)
     /* the entry itself arrived, newest LAST — the log reads
        chronologically, so the bottom is where the latest lives:
-       the opening beat is first, and the last entry is the very
+       the visible window holds the last three beats (the opening
+       beat has scrolled out of the window by now, after the
+       opening's three verbs), and the last entry is the very
        message HAPPENING is showing */
     const entries = [...host.querySelectorAll('.deck-log .log-entry p')].map(el => el.textContent ?? '')
-    expect(entries.length).toBeGreaterThanOrEqual(2)
-    expect(entries[0]).toContain('awake')
+    expect(entries.length).toBe(3)
+    expect(entries[0]).toContain('The old road runs east')
+    expect(entries[1]).toContain('leave the shack')
     expect(entries[entries.length - 1]).toBe(host.querySelector('.deck-scene')?.textContent)
     await unmount(root, host)
   }, 30000)

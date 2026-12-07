@@ -58,6 +58,15 @@ const appPlayAll = (s: GameState, commands: string[]): GameState => {
   for (const c of commands) state = appPlay(state, c).state
   return state
 }
+/* Stage 1: the sweep pins the ORDINARY deck after every beat — the
+ * 3-tile cold open is not a beat state, so every starting world
+ * here carries opening_done (the opening deck itself is covered
+ * by chapter-opening.test.ts). */
+const fresh = (name = 'Rowan', background = 'Wanderer', motivation = 'Find my own path') => {
+  const w = createWorld(name, background, motivation)
+  w.flags.push('opening_done')
+  return w
+}
 const offered = (world: GameState): DeckAction[] => {
   const flatten = (entries: DeckEntry[]): DeckAction[] =>
     entries.flatMap(e => (e.kind === 'group' ? e.children : [e]))
@@ -206,12 +215,12 @@ const BEATS: Beat[] = [
   },
   {
     name: 'Derren: debt named', npcId: 'derren-holt', npcName: 'Derren Holt', moveAway: 'approach the blue scarf',
-    world: () => createWorld('Rowan', 'Wanderer', 'Pay an old debt'),
+    world: () => fresh('Rowan', 'Wanderer', 'Pay an old debt'),
     setup: ['examine my debt marker', 'travel to the quarry', 'approach Derren Holt', 'ask Derren about the debt marker'],
   },
   {
     name: 'Derren: debt paid', npcId: 'derren-holt', npcName: 'Derren Holt', moveAway: 'approach the blue scarf',
-    world: () => createWorld('Rowan', 'Wanderer', 'Pay an old debt'),
+    world: () => fresh('Rowan', 'Wanderer', 'Pay an old debt'),
     setup: ['examine my debt marker', 'travel to the quarry', 'approach Derren Holt', 'ask Derren about the debt marker', 'give the debt marker to Derren'],
   },
   /* Bramble */
@@ -224,7 +233,7 @@ const BEATS: Beat[] = [
   },
   {
     name: 'Bramble: portrait shown', npcId: 'old-bramble', npcName: 'Old Bramble', moveAway: 'approach the shack',
-    world: () => createWorld('Rowan', 'Wanderer', 'Find someone I lost'),
+    world: () => fresh('Rowan', 'Wanderer', 'Find someone I lost'),
     setup: ['examine my creased family portrait', 'approach Old Bramble', 'show the portrait to Old Bramble'],
   },
 ]
@@ -232,7 +241,7 @@ const BEATS: Beat[] = [
 describe('the beat sweep: after every beat, the way back to the person exists', () => {
   for (const beat of BEATS) {
     it(beat.name, () => {
-      let s = playAll(beat.world?.() ?? createWorld('Rowan', 'Wanderer'), beat.setup)
+      let s = playAll(beat.world?.() ?? fresh('Rowan', 'Wanderer'), beat.setup)
       expect(npcOf(s, beat.npcId).alive).not.toBe(false)
       const away = play(s, beat.moveAway)
       expect(away.accepted, `move-away "${beat.moveAway}" after ${beat.name}`).toBe(true)
@@ -249,7 +258,7 @@ describe('the beat sweep: after every beat, the way back to the person exists', 
   }
 
   it('Mara, refused and gone alone: the next day she is still approachable, and colder', () => {
-    let s = playAll(createWorld('Rowan', 'Wanderer'), ['approach Mara Venn', 'offer to help Mara', 'go in the shack'])
+    let s = playAll(fresh('Rowan', 'Wanderer'), ['approach Mara Venn', 'offer to help Mara', 'go in the shack'])
     expect(s.pendingAction?.command).toBe("take up Mara's request")
     s = play(s, 'no').state
     expect(s.flags).toContain('mara_refused_request')
@@ -267,7 +276,7 @@ describe('the beat sweep: after every beat, the way back to the person exists', 
   })
 
   it('Derren, confronted and refused: at his quarry he is still approachable', () => {
-    let s = playAll(createWorld('Rowan', 'Wanderer'), [
+    let s = playAll(fresh('Rowan', 'Wanderer'), [
       'travel to the quarry', 'approach the strange light', 'study the strange light',
       'approach Derren Holt', 'ask Derren about the winch', 'approach the winch', 'repair the winch', 'yes',
       'approach the stone door', 'insert the orange glass fragment into the stone door', 'step through the door',
@@ -282,7 +291,7 @@ describe('the beat sweep: after every beat, the way back to the person exists', 
   })
 
   it('Derren, confronted and answered honestly: still approachable', () => {
-    let s = playAll(createWorld('Rowan', 'Wanderer'), [
+    let s = playAll(fresh('Rowan', 'Wanderer'), [
       'travel to the quarry', 'approach the strange light', 'study the strange light',
       'approach Derren Holt', 'ask Derren about the winch', 'approach the winch', 'repair the winch', 'yes',
       'approach the stone door', 'insert the orange glass fragment into the stone door', 'step through the door',
@@ -351,7 +360,7 @@ describe('the typed-era purge: no user-facing string tells the player to type, t
     expect(winch.accepted).toBe(false)
     expect(winch.message).toMatch(/The Approach button will take you to The old winch/)
     expectClean(winch.message)
-    const passage = playAll(createWorld('Rowan', 'Wanderer'), [
+    const passage = playAll(fresh('Rowan', 'Wanderer'), [
       'travel to the quarry', 'approach Derren Holt', 'ask Derren about the winch',
       'approach the winch', 'repair the winch', 'yes',
     ])

@@ -31,6 +31,11 @@ export type NPCState = {
   /** False once the NPC has been killed. Death is permanent: the
    * resolver refuses every later interaction with a dead NPC. */
   alive?: boolean
+  /** True once the NPC has left the world for good (Stage 1: Mara
+   * at dawn of day 2, when no trust was earned). A gone NPC keeps no
+   * schedule, draws no actor, answers no tile and no talk — the
+   * departure is final, and the world must not walk her back. */
+  gone?: boolean
 }
 
 export type FactionState = { id: string; name: string; goal: string; standing: number }
@@ -118,7 +123,7 @@ export type CombatState = {
 
 export type GameState = {
   player: { name: string; background: string; skills: string[]; inventory: string[]; health: number; maxHealth: number; rightArm: boolean; location: string; x: number; z: number; motivation: string };
-  day: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[]; factions: FactionState[]; journal: JournalEntry[]; rumors: RumorState[]; combat: CombatState | null; creatures: CreatureState[];
+  day: number; chapter: number; time: string; minutesElapsed: number; flags: string[]; history: string[]; scene: string; npcs: NPCState[]; events: WorldEvent[]; factions: FactionState[]; journal: JournalEntry[]; rumors: RumorState[]; combat: CombatState | null; creatures: CreatureState[];
   /** Set when the engine's last response asked the player a yes/no
    * question about one specific action ("Do you descend?"). The
    * player's next input confirms it (the stored command is resolved
@@ -142,7 +147,7 @@ export type GameState = {
 export type Resolution = { accepted: boolean; message: string; prompt: string; state: GameState };
 type IntentWorldEntity = { id: string; name: string; aliases: string[]; x: number; z: number }
 const getIntentWorldEntities=(s:GameState):IntentWorldEntity[]=>[
- ...s.npcs.map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,...npc.role.split(" "),npc.id.replace(/-/g," "),...npc.name.split(" "),...(npc.id==="old-bramble"?["bush"]:[])],x:npc.x,z:npc.z})),
+ ...s.npcs.filter(npc => !npc.gone).map(npc=>({id:npc.id,name:npc.name,aliases:[npc.role,...npc.role.split(" "),npc.id.replace(/-/g," "),...npc.name.split(" "),...(npc.id==="old-bramble"?["bush"]:[])],x:npc.x,z:npc.z})),
  ...(s.scene==="quarry"&&(s.creatures??[]).some(creature=>creature.id==="quarry-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"quarry-dog",name:"the feral dog",aliases:["dog","feral dog","hound","mutt","beast","animal"],x:3.4,z:-5.2}]:[]),
  ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="track-boar"&&creature.alive&&creature.fledDay!==s.day)?[{id:"track-boar",name:"the territorial boar",aliases:["boar","territorial boar","tusker","pig","sow","beast","animal"],x:5.5,z:-6}]:[]),
  ...(s.scene==="road"&&(s.creatures??[]).some(creature=>creature.id==="road-dog"&&creature.alive&&creature.fledDay!==s.day)?[{id:"road-dog",name:"the stray dog",aliases:["dog","stray dog","feral dog","hound","mutt","beast","animal"],x:2.2,z:-3.4}]:[]),
@@ -281,12 +286,27 @@ const gibberishVocab = (s: GameState): Set<string> => {
   return vocab
 }
 
+/** The motivation, carried as a standing goal line (Stage 1): one
+ * sentence the player chose at creation, shown in the YOU aside and
+ * as the chapter card's header for the whole chapter. An unknown or
+ * missing motivation falls back to the pathless line — the same
+ * default createWorld uses. */
+export function goalLineFor(motivation: string): string {
+  switch (motivation) {
+    case 'Find someone I lost': return 'Find the one you lost'
+    case 'Pay an old debt': return 'Settle the old debt'
+    case 'Discover the truth behind strange lights': return 'Learn the truth of the lights'
+    case 'Leave my old life behind': return 'Leave your old life behind'
+    default: return 'Find your own path'
+  }
+}
+
 export function createWorld(name:string,background:string,motivation="Find my own path"):GameState{
  const skills=background==="Apprentice"?["minor magic","herbalism"]:background==="Soldier"?["shield training","swordplay"]:["tracking","foraging"];
  const inventory=background==="Soldier"?["wooden shield","dented dagger","waterskin"]:background==="Apprentice"?["spellbook","herb pouch","waterskin"]:["hunting knife","flint","waterskin"];
  const personalItem=motivation==="Find someone I lost"?"creased family portrait":motivation==="Pay an old debt"?"debt marker":motivation==="Discover the truth behind strange lights"?"field notebook":motivation==="Leave my old life behind"?"sealed letter":null;
  if(personalItem)inventory.push(personalItem);
- const world:GameState={player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,pendingAction:null,pendingInvestigate:null,eventState:{},investigated:[],creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
+ const world:GameState={player:{name:name.trim()||"Wanderer",background,skills,inventory,health:10,maxHealth:10,rightArm:true,location:"The Old North Road",x:0,z:3,motivation},day:1,chapter:1,time:"18:00",minutesElapsed:1080,flags:[],history:[],scene:"clearing",events:[],journal:[],rumors:[],combat:null,pendingAction:null,pendingInvestigate:null,eventState:{},investigated:[],creatures:[{id:"quarry-dog",health:8,alive:true},{id:"track-boar",health:12,alive:true},{id:"road-dog",health:8,alive:true}],factions:[{id:"roadfolk",name:"The Roadfolk",goal:"Keep the old roads safe and find missing travelers",standing:0},{id:"quarry-keepers",name:"Quarry Keepers",goal:"Keep people away from unstable quarry workings",standing:0},{id:"old-road",name:"Keepers of the Old Road",goal:"Preserve the old paths and their forgotten secrets",standing:0}],npcs:[{id:"mara-venn",name:"Mara Venn",role:"traveler",goal:"Find her missing brother",mood:"wary",activity:"watching the road",x:1.5,z:-7.2,trust:0,memories:[],factionId:"roadfolk",needs:{energy:78},relationships:{"derren-holt":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true},{startHour:6,endHour:12,activity:"searching the roadside",x:-1.2,z:-6.5,goalAligned:true},{startHour:12,endHour:18,activity:"trading news at the crossroads",x:3.2,z:-5.5},{startHour:18,endHour:21,activity:"watching the road",x:1.5,z:-7.2},{startHour:21,endHour:24,activity:"sleeping beneath the pines",x:0.5,z:-8.7,resting:true}]},{id:"old-bramble",name:"Old Bramble",role:"sentient shrub",goal:"Keep the old road from being forgotten",mood:"guarded",activity:"watching the clearing",x:2.6,z:-1.2,trust:0,memories:[],factionId:"old-road",relationships:{"mara-venn":0,"derren-holt":0},schedule:[{startHour:0,endHour:24,activity:"watching the clearing",x:2.6,z:-1.2,goalAligned:true}]},{id:"derren-holt",name:"Derren Holt",role:"quarry keeper",goal:"Keep people away from the strange lights",mood:"suspicious",activity:"watching the quarry entrance",x:-4,z:-3.2,trust:0,memories:[],factionId:"quarry-keepers",needs:{energy:88},relationships:{"mara-venn":0,"old-bramble":0},goalProgress:0,schedule:[{startHour:0,endHour:6,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true},{startHour:6,endHour:18,activity:"checking the quarry stones",x:-2.8,z:-6.5,goalAligned:true},{startHour:18,endHour:21,activity:"watching the quarry entrance",x:-4,z:-3.2},{startHour:21,endHour:24,activity:"resting in the watch hut",x:-4.5,z:-1.5,resting:true}]}]};
  /* The motivation with no keepsake and no direction gets its lead
   * at birth: the joke is structural. Every other motivation's lead
   * opens when the player first handles its trace (see the keepsake
@@ -678,6 +698,10 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if((/lantern/.test(t)||(/\bglow\b/.test(t)&&!/strange/.test(t)))&&/head|walk|go|move|approach|follow|descend|make my way/.test(t)&&!["quarry","lower-passage","deep-chamber"].includes(s.scene)){
   const mara=s.npcs.find(person=>person.id==="mara-venn")
   if(mara){
+   /* The lantern is hers: when she is gone, the light is gone too —
+    * the track is dark where she used to watch, and the words say
+    * so rather than walking the player to an empty post. */
+   if(mara.gone)return reject(s,"The lantern glow is gone from the track — Mara left at dawn, and no light burns where she used to watch.")
    if(s.scene==="clearing"){s.player.location="The Eastbound Track";s.scene="road";add(s,"left_clearing")}
    if(Math.hypot(mara.x-s.player.x,mara.z-s.player.z)<=2.5)return {accepted:true,message:"You are already standing in the lantern glow. Mara Venn waits by her lantern, watching the road \u2014 close enough to speak with.",prompt:"What do you say to Mara?",state:s}
    movePlayerToward(s,mara.x,mara.z,1.4)
@@ -755,11 +779,15 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   const targetId=/derren|keeper|quarryman/.test(t)?"derren-holt":/bramble|bush/.test(t)?"old-bramble":"mara-venn"
   const npc=s.npcs.find(person=>person.id===targetId)
   if(!npc||!(NPC_SCENES[npc.id]??[]).includes(s.scene))return reject(s,`${npc?.name??"That person"} isn't here to follow — nobody by that description shares this place with you right now.`)
+  if(npc.gone)return reject(s,`${npc.name} is gone from the road — she left at dawn, and there is no one here to follow any more.`)
   if(targetId==="old-bramble")return {accepted:true,message:"You fall in behind Old Bramble and wait. Nothing happens. Bramble is a bush; its whole journey is the yard of earth its roots can reach, and it has seen the world exactly once, from here, and formed its opinions accordingly. “Were you expecting a procession?” it asks.",prompt:"What do you do?",state:s}
   passWorldTime(s,4)
   return {accepted:true,message:`You fall in a few paces behind ${npc.name}, matching step without crowding. ${targetId==="mara-venn"?"She glances back once — checking whether you're following her or just sharing the road — and, deciding it's the road, lets you be.":"He checks over his shoulder once, weighs you, and goes back to his rounds without a word."} For now, the way you're both walking is the same way.`,prompt:"What do you do?",state:s}
  }
- if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Which way do you take from here?",state:s};}
+ if(/leave|head|travel|walk|go to|follow|take the road/.test(t)){if(s.scene==="road"&&/road|track/.test(t))return {accepted:true,message:"You are already on the Eastbound Track. The road runs east under the pines, and a lantern glow burns far down the descending branch.",prompt:"Which way do you take from here?",state:s};/* THE OPENING BEAT, verb three: leaving the clearing on foot
+   * is the walk — the flag is the beat's record of it, set before
+   * the scene flips so the check sees the clearing it left. */
+  if(s.scene==="clearing")add(s,"opening_walked_road");s.player.location="The Eastbound Track";s.scene="road";s.player.x=0;s.player.z=-2;s.time="NIGHT";add(s,"left_clearing");return {accepted:true,message:"You leave the shack and follow the narrow track east. The trees crowd closer as the last light drains from the sky. Behind you, the bush calls something you can't quite make out.",prompt:"The track divides ahead: one branch descends toward a faint lantern glow; the other climbs into the dark pines. Which way do you take from here?",state:s};}
  if(/winch/.test(t)&&s.scene==="quarry"&&!/derren|keeper|guard/.test(t)){
   if(Math.hypot(s.player.x+2.8,s.player.z+2.5)>2.0)return reject(s,tooFarMessage(s,"The old winch",-2.8,-2.5,"use it","It stands beside the quarry's north wall."))
   if(/inspect|examine|look|study|investigate/.test(t))return {accepted:true,message:s.flags.includes("derren_rejammed")&&!s.flags.includes("winch_repaired")?"Fresh tool marks score the winch housing, bright in the rust. This wasn't weather or time — someone who knows the mechanism wedged a fresh stone into the lower gear, recently, and meant it. Derren's work, by the care of it. It will still clear the way it cleared before; he knows that too. This wasn't sabotage. It was a message with a return address.":"The winch is rusted almost solid. Its rope is frayed, and a stone has jammed the lower gear. It might still turn if someone clears the gear and braces the wheel.",prompt:"Derren mentioned the mechanism. What do you try?",state:s}
@@ -933,7 +961,7 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   }
   if(/drag marks|drag mark/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You crouch by the drag marks and study them properly. Two deep, parallel grooves run from the road toward the tree line, close enough together for a stretcher or a sledge, with the grass pressed flat and smooth between them. The cut edges are still crumbling \u2014 whatever was dragged this way passed recently, and it was heavy.",prompt:"The marks end at the tree line. What do you do?",state:s}
   if(/lantern/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"You shade your eyes and study the lantern glow. It burns far down the descending branch of the track, bobbing gently now and then \u2014 someone is holding it, or has hung it where the road forks. It does not come any closer while you watch.",prompt:"The lantern is a long walk down the track. What do you do?",state:s}
-  if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides \u2014 one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}
+  if(/\broad\b|track|path/.test(t)&&(s.scene==="clearing"||s.scene==="road")){/* THE OPENING BEAT, verb two: looking at the road teaches looking — the flag is the beat's record of it. The +5 minutes are the submit pipeline's own (App advances 5 minutes for every accepted non-travel act), so this branch advances nothing itself. */if(!s.flags.includes("opening_looked_road"))add(s,"opening_looked_road");return {accepted:true,message:"The old road runs east and west under a skin of grass and packed dirt. Wagon ruts from years past still groove it, but the only fresh marks are footprints, the drag marks, and your own. Ahead, the eastbound track divides — one branch descending toward a lantern glow, one climbing into the dark pines.",prompt:"What do you do?",state:s}}
   if(/trees?|pines?|tree line|forest/.test(t)&&["clearing","road","quarry"].includes(s.scene))return {accepted:true,message:"The pines stand close and dark, their trunks scarred where carts once scraped past. Nothing moves among them that you can see, but the birds have gone quiet in that direction, and the shadows under the lowest branches are very deep.",prompt:"What do you do?",state:s}
   if(/grass/.test(t)&&(s.scene==="clearing"||s.scene==="road"))return {accepted:true,message:"The long grass moves in a low wind, silvering where it bends. Near the drag marks it lies pressed flat in a long, smooth sweep, as if something heavy slid over it. Everywhere else it springs back, hiding whatever passed.",prompt:"What do you do?",state:s}
   if(/\bpit\b/.test(t)&&s.scene==="quarry")return {accepted:true,message:"You look over the quarry pit. Benches of cut stone step down into shadow, and loose gravel slopes toward a floor littered with broken pillars. Near the edge, the gravel is scuffed where something orange once lay.",prompt:"What do you investigate in the quarry?",state:s}
@@ -969,6 +997,10 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  if(/mara|traveler|stranger|woman|person|brother/.test(t)&&!gestureOnly(t)){
   const npc=s.npcs.find(n=>n.id==="mara-venn")
   if(!npc)return reject(s,"There is no traveler here.")
+  /* Gone is gone: the road is empty where she used to watch, and
+   * the refusal says so — no too-far math against a post forty
+   * units off the map. */
+  if(npc.gone)return reject(s,"Mara is gone. She left at dawn, and the road is colder for it — no note, no goodbye, only the cold ground where her lantern used to burn.")
   if(Math.hypot(s.player.x-npc.x,s.player.z-npc.z)>2.5)return reject(s,tooFarMessage(s,"Mara Venn",npc.x,npc.z,"hear you","Look for her lantern beside the eastbound track."))
   if(/give|return|show/.test(t)&&s.player.inventory.includes("blue scarf")){s.player.inventory=s.player.inventory.filter(item=>item!=="blue scarf");add(s,"returned_scarf");setJournalStatus(s,"lead-tomas-venn","resolved");setJournalStatus(s,"lead-tomass-scarf","resolved");setJournalStatus(s,"commitment-mara-venn","resolved");npc.trust=Math.min(5,npc.trust+2);const note=changeFactionStanding(s,"roadfolk",2,"you returned Tomas's blue scarf to his sister");npc.mood="grateful";npc.memories.push(`${s.player.name} returned Tomas's blue scarf.`);recordWorldEvent(s,`${s.player.name} returned Tomas's blue scarf to Mara.`);return {accepted:true,message:withStandingNote("Mara takes the scarf with both hands. For a moment she says nothing. Then she presses it to her face and closes her eyes. “Thank you. It was his. I know it was.” She looks up, steadier now. “I won't forget this.”",note),prompt:"Mara has the scarf. The quarry still holds unanswered questions. What do you do next?",state:s};}
   if(/apologize|say sorry|make amends/.test(t)){npc.trust=Math.min(5,npc.trust+2);npc.mood="wary";npc.memories.push(`${s.player.name} apologized on day ${s.day}.`);let note:string|null=null;if(s.flags.includes("mara_wronged")&&standingOf(s,"roadfolk")<0){s.flags=s.flags.filter(flag=>flag!=="mara_wronged");note=changeFactionStanding(s,"roadfolk",1,"you apologized to Mara, and word of it will travel the road")}return {accepted:true,message:withStandingNote("Mara studies you, then gives a small nod. “All right. We can start again. Just don't make me regret it.”",note),prompt:"What do you want to ask Mara?",state:s};}
@@ -979,7 +1011,9 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)&&npc.trust<0)return reject(s,"Mara doesn't trust you enough to share more about Tomas. You may need to make amends.")
   if(/brother|missing|where|last seen|quarry|scarf|lights/.test(t)){add(s,"mara_brother_lead");addJournal(s,{id:"lead-tomas-venn",category:"lead",title:"TOMAS VENN",text:"Last seen at the old quarry. Look for a blue scarf and strange lights.",status:"open"});if(!npc.memories.includes("shared_quarry_lead")){npc.memories.push("Told the player about the old quarry and the blue scarf.");recordWorldEvent(s,"Mara revealed that her brother Tomas vanished near the old quarry.");}return {accepted:true,message:"“His name is Tomas. Last seen near the old quarry, chasing strange lights between the stones — like a moth with a death wish and my mother's stubbornness. He wore a blue scarf. That's all I know, and it's all anyone's bothered to learn.” Mara looks down at the lantern.",prompt:"You now have a lead: the old quarry and a missing blue scarf. What do you do with that information?",state:s};}
   if(standingOf(s,"roadfolk")>=2&&s.flags.includes("met_mara")&&!s.flags.includes("mara_lower_passage_lead")&&!s.flags.includes("derren_tomas_clue")){add(s,"mara_lower_passage_lead");addJournal(s,{id:"lead-lower-passage",category:"lead",title:"LOWER PASSAGE",text:"Mara told you what Derren saw: Tomas entered the lower passage, and the old winch moves the slab that sealed it.",status:"open"});npc.memories.push("Trusted the player with what Derren saw at the quarry.");recordWorldEvent(s,"Mara trusted you with what Derren saw: Tomas entered the lower passage.");return {accepted:true,message:"Mara lowers her voice. “You've done right by me, so hear this plainly — it's more than I'd tell a stranger. Derren saw Tomas go down into the lower passage beneath the quarry, and stone sealed it behind him. The old winch by the north wall is what moves that slab. If Tomas is alive, that's the way down to him.”",prompt:"Mara has trusted you with the way into the lower passage. What do you do?",state:s};}
-  if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);const tier=standingTier(standingOf(s,"roadfolk"));const intro=tier==="friendly"||tier==="trusted"?"The traveler glances up from the lantern and her expression eases. “Mara Venn. Word on the road says you help people — I hope it's true. I'm looking for my brother. He was last seen somewhere beyond the pines.”":tier==="hostile"||tier==="wary"?"The traveler glances up from the lantern and angles it between you like a shield. “Mara Venn. I've heard how you treat people on this road. I'm looking for my brother — and no, I don't expect help from the likes of you.”":"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines — which is where everyone I love ends up, eventually, so forgive me if I skip the small talk.” She studies you for a moment, weighing whether to trust you.";return {accepted:true,message:intro,prompt:"What do you say or ask Mara?",state:s};}
+  if(!s.flags.includes("met_mara")){add(s,"met_mara");npc.trust+=1;npc.memories.push(`Met ${s.player.name} on day ${s.day}.`);const tier=standingTier(standingOf(s,"roadfolk"));let intro=tier==="friendly"||tier==="trusted"?"The traveler glances up from the lantern and her expression eases. “Mara Venn. Word on the road says you help people — I hope it's true. I'm looking for my brother. He was last seen somewhere beyond the pines.”":tier==="hostile"||tier==="wary"?"The traveler glances up from the lantern and angles it between you like a shield. “Mara Venn. I've heard how you treat people on this road. I'm looking for my brother — and no, I don't expect help from the likes of you.”":"The traveler glances up from the lantern. “Mara Venn. I'm looking for my brother. He was last seen somewhere beyond the pines — which is where everyone I love ends up, eventually, so forgive me if I skip the small talk.” She studies you for a moment, weighing whether to trust you.";/* THE SOFT DEADLINE, TOLD BY HERSELF (telegraph 1 of 3): on day 1 Mara says plainly that she leaves at dawn — and the LEADS entry opens with her. The line fires once, on first meeting, and only on day 1: a player who meets her later has already missed the dawn it names. */
+   if(s.day===1&&!s.flags.includes("mara_deadline_told")){add(s,"mara_deadline_told");addJournal(s,{id:"lead-mara-deadline",category:"lead",title:"MARA LEAVES AT DAWN",text:"Mara Venn leaves at dawn of day 2 unless she trusts you. Earn it — help her, bring her word of Tomas, return what was his.",status:"open"});intro+=` “Dawn, I'm gone — road or no road. I've waited long enough for a brother who writes notes instead of coming home. Give me a reason to stay, or don't. But don't stand there like the road owes you a second morning.”`;}
+   return {accepted:true,message:intro,prompt:"What do you say or ask Mara?",state:s};}
   const maraTier=standingTier(standingOf(s,"roadfolk"));let maraClosing=maraTier==="friendly"||maraTier==="trusted"?"Mara turns the lantern toward you, glad of the company. “I'm still looking for Tomas. If you've found something, say it — I trust your word.”":maraTier==="hostile"||maraTier==="wary"?"Mara keeps the lantern between you and her. “I'm still looking for Tomas. Say what you came to say, and keep your distance.”":"Mara turns the lantern slightly, studying you. “I'm still looking for Tomas. If you have something useful, say it plainly. If you don't — the road's lovely this time of year. Go stand in it.”"
   /* MEMORY: her greeting remembers what you actually did. One
    * callback per deed, spoken once, keyed off real flags. */
@@ -992,6 +1026,9 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   const bush=s.npcs.find(n=>n.id==="old-bramble")
   if(!bush)return reject(s,"There is no one here to answer.")
   if(Math.hypot(s.player.x-bush.x,s.player.z-bush.z)>2.1)return reject(s,tooFarMessage(s,"Old Bramble",bush.x,bush.z,"speak with","It watches from beside the old road."))
+  /* THE OPENING BEAT, verb one: any accepted talk with the bush
+   * teaches talking — the flag is the beat's record of it. */
+  if(!s.flags.includes("opening_talked_bramble"))add(s,"opening_talked_bramble")
   if(/drag|tracks|shack|what happened|road|people/.test(t)){const firstClue=!s.flags.includes("bramble_drag_marks_clue");add(s,"bramble_drag_marks_clue");hearRumor(s,RUMOR_CATALOG["bramble-three-figures"]);if(firstClue)bush.memories.push("Shared what it heard near the old road.");const note=firstClue?changeFactionStanding(s,"old-road",1,"you stopped to listen to what the old road remembers"):null;recordWorldEvent(s,"Old Bramble described three figures near the quarry before the rain.");return {accepted:true,message:withStandingNote("The bush's branches creak. “Three people came through before the rain. Two carried a stretcher. The third kept looking back toward the quarry. None of them said hello. People only talk to a bush when they want something — present company included.”",note),prompt:"The quarry has come up twice now. What do you want to investigate?",state:s};}
   if(!s.flags.includes("met_bramble")){add(s,"met_bramble");bush.trust+=1;bush.memories.push(`Met ${s.player.name} on day ${s.day}.`);return {accepted:true,message:"The bush rustles, its little eyes narrowing. “Old Bramble. Yes, I talk. No, I don't know why. The road grew me spiteful and gave me a mouth to match — count yourself lucky it's only words I throw. And stop staring at my leaves.”",prompt:"What do you ask Old Bramble?",state:s};}
   if(/quarry|figures|stretcher|carried/.test(t)){
@@ -2264,6 +2301,15 @@ const evSet = (s: GameState, key: string, value: number) => { s.eventState = { .
 function postProcessWorld(raw: string, current: GameState, result: Resolution): Resolution {
   if (!result.accepted) return result
   const s = result.state
+  /* THE OPENING BEAT completes the moment its three verbs are
+   * taught — or the moment the player leaves the clearing any
+   * other way. The beat can never trap the player behind it: the
+   * escape hatch is a scene change out of the clearing, whatever
+   * command caused it. */
+  if (!s.flags.includes('opening_done')) {
+    if (['opening_talked_bramble', 'opening_looked_road', 'opening_walked_road'].every(f => s.flags.includes(f))) add(s, 'opening_done')
+    else if (current.scene === 'clearing' && s.scene !== 'clearing') add(s, 'opening_done')
+  }
   const reply = correctCommonTypos(normalizeCommonCommandPhrases(raw.trim().toLowerCase())).replace(/[.!]+$/, '').trim()
   /* A refusal is an answer, and answers have consequences. The base
    * resolver's "no" is generic; the world is not. */
@@ -2323,7 +2369,7 @@ function postProcessWorld(raw: string, current: GameState, result: Resolution): 
    * you helped her, returned the scarf, know about Tomas, or the
    * road speaks well of you. She comes to where you are. */
   const maraFoothold = s.flags.includes("mara_helped") || s.flags.includes("returned_scarf") || s.flags.includes("mara_brother_lead") || standingOf(s, "roadfolk") >= 1
-  if (!extra && onSurface && maraFoothold && !s.flags.includes("event_mara_request") && !s.flags.includes("mara_request_pending") && (sceneChanged || restedOrWaited || shackToggled) && !/mara|traveler/.test(reply)) {
+  if (!extra && onSurface && maraFoothold && !s.npcs.find(n => n.id === "mara-venn")?.gone && !s.flags.includes("event_mara_request") && !s.flags.includes("mara_request_pending") && (sceneChanged || restedOrWaited || shackToggled) && !/mara|traveler/.test(reply)) {
     add(s, "event_mara_request"); add(s, "mara_request_pending")
     evSet(s, "maraRequestDay", s.day)
     s.pendingAction = { command: MARA_REQUEST_COMMAND, label: "taking up Mara's request" }
@@ -2334,7 +2380,7 @@ function postProcessWorld(raw: string, current: GameState, result: Resolution): 
   /* Refuse Mara, and she goes herself: the next day she is back at
    * her post, limping, and the milestone ground has been dug
    * through by her hands, not yours. */
-  if (!extra && onSurface && s.flags.includes("mara_refused_request") && !s.flags.includes("mara_return_seen") && s.day > evGet(s, "maraRequestDay")) {
+  if (!extra && onSurface && s.flags.includes("mara_refused_request") && !s.flags.includes("mara_return_seen") && !s.npcs.find(n => n.id === "mara-venn")?.gone && s.day > evGet(s, "maraRequestDay")) {
     add(s, "mara_return_seen"); add(s, "mara_went_alone")
     recordWorldEvent(s, "Mara went to the milestone herself, and came back limping.")
     extra += s.flags.includes("cache_looted")
@@ -2375,6 +2421,16 @@ function postProcessWorld(raw: string, current: GameState, result: Resolution): 
       }
     }
   }
+  /* Dawn's departure, announced once, on the next clean resolve:
+   * the event log already carries it; the narration says it too,
+   * the first time the world has a quiet moment to. The flag is
+   * consumed here so the line can never repeat — and the announce
+   * rides the extra slot, so it never shouts over an event that
+   * owns the moment. */
+  if (!extra && s.flags.includes('mara_left_unannounced')) {
+    s.flags = s.flags.filter(f => f !== 'mara_left_unannounced')
+    extra += " Dawn came, and Mara Venn was gone from the road — no note, no goodbye, only the cold ground where her lantern used to burn."
+  }
   return extra ? { ...result, state: s, message: `${result.message}${extra}` } : result
 }
 
@@ -2397,6 +2453,11 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
 
   const applySchedules = (hour: number, advanceNeeds = false, minuteOfDay?: number) => {
     next.npcs = (next.npcs ?? []).map(npc => {
+      /* Gone is gone: a departed NPC keeps no schedule — no post to
+       * walk to, no activity to resume. The dawn departure relies
+       * on this: without it the next schedule turn would walk Mara
+       * straight back onto the road she left. */
+      if (npc.gone) return npc
       const scheduled = npc.schedule?.find(entry => hour >= entry.startHour && hour < entry.endHour)
       if (!scheduled) return npc
 
@@ -2477,6 +2538,55 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
         description: `Day ${stamp.day} begins. The world has moved on while you were away.`,
       })
     }
+    /* THE SOFT DEADLINE (Stage 1): at dawn of day 2 Mara leaves
+     * unless she trusts the player — any single kind act (help,
+     * scarf, note, milestone, apology) is enough, and simply
+     * meeting her grants +1. The deadline fires only on crossing
+     * 06:00 of day 2, never on a save loaded past it: a player who
+     * never got the telegraphs must not lose her unseen. This is a
+     * character departure, not mystery escalation — the mystery
+     * does not move. */
+    if (stamp.day === 2 && stamp.time === '06:00') {
+      const mara = next.npcs.find(n => n.id === 'mara-venn')
+      if (mara && mara.alive !== false && !mara.gone && !next.flags.includes('mara_left_at_dawn') && !next.flags.includes('mara_stayed')) {
+        if (mara.trust >= 1) {
+          add(next, 'mara_stayed')
+          const lead = next.journal.find(e => e.id === 'lead-mara-deadline')
+          if (lead) { lead.status = 'resolved'; lead.text = 'Mara stayed. Dawn came and she was still watching the road.' }
+          next.events.unshift({ id: `${hourMark * 60}-mara-stayed`, day: stamp.day, time: stamp.time, description: 'Dawn came, and Mara was still watching the road.' })
+        } else {
+          add(next, 'mara_left_at_dawn')
+          add(next, 'mara_left_unannounced')
+          mara.gone = true
+          mara.activity = 'gone from the road'
+          mara.x = 40; mara.z = -40
+          const lead = next.journal.find(e => e.id === 'lead-mara-deadline')
+          if (lead) { lead.status = 'resolved'; lead.text = 'Mara left at dawn of day 2. She waited for a reason to stay, and none came.' }
+          if (!next.journal.some(e => e.id === 'lead-mara-gone')) next.journal.push({ id: 'lead-mara-gone', category: 'lead', title: 'MARA IS GONE', text: 'Mara Venn left at dawn of day 2, and the road is colder for it. She waited for a reason to stay, and none came.', day: stamp.day, time: stamp.time, status: 'resolved' })
+          next.events.unshift({ id: `${hourMark * 60}-mara-left`, day: stamp.day, time: stamp.time, description: 'Dawn came, and Mara Venn was gone from the road.' })
+        }
+      }
+    }
+    next.events = next.events.slice(0, 12)
+  }
+
+  /* THE EARLY PULSE (~18:30, day 1): an orange light flares over
+   * the quarry ridge and dies — a distant flash, not the study.
+   * Guarded by quarry_light_flared, so it fires once; it must NOT
+   * set studied_quarry_light, which grants the fragment. The App
+   * plays the one-shot and the scene flashes when the flag appears. */
+  if (!next.flags.includes('quarry_light_flared') && startMinutes < 1110 && endMinutes >= 1110) {
+    add(next, 'quarry_light_flared')
+    const flareEvent = { id: '1110-quarry-light', day: 1, time: '18:30', description: 'An orange light flares over the quarry ridge, then dies.' }
+    /* The flare is news when it just happened — but a long advance
+     * (a rest, an offline catch-up) may have crossed later hours
+     * already, and the log reads newest-first: insert the flare in
+     * time order rather than shoving a day-1 event onto the top of
+     * a day-5 log. */
+    const absMinutes = (e: { day: number; time: string }) => (e.day - 1) * 1440 + Number(e.time.slice(0, 2)) * 60 + Number(e.time.slice(3, 5))
+    const at = next.events.findIndex(e => absMinutes(e) < 1110)
+    if (at === -1) next.events.push(flareEvent)
+    else next.events.splice(at, 0, flareEvent)
     next.events = next.events.slice(0, 12)
   }
 
@@ -2498,7 +2608,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   if (barkAt === undefined) {
     next.eventState = { ...next.eventState, ambient_bark_at: startMinutes }
   } else if (!next.combat && !next.pendingAction && !next.pendingInvestigate && endMinutes - barkAt >= AMBIENT_BARK_EVERY) {
-    const present = (next.npcs ?? []).filter(npc => npc.alive !== false && (NPC_SCENES[npc.id] ?? []).includes(next.scene) && !/sleeping|resting/i.test(npc.activity))
+    const present = (next.npcs ?? []).filter(npc => npc.alive !== false && !npc.gone && (NPC_SCENES[npc.id] ?? []).includes(next.scene) && !/sleeping|resting/i.test(npc.activity))
     const options: string[] = []
     for (const npc of present) options.push(...(AMBIENT_BARKS[npc.id] ?? []))
     if (!options.length) options.push(...AMBIENT_BARKS._env)
@@ -2604,6 +2714,19 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
   return {
     ...base,
     ...saved,
+    /* Stage 1: every save becomes chapter 1. A save that already
+     * has a chapter keeps it (later chapters are real); a save
+     * from before chapters existed starts at 1. */
+    chapter: typeof saved.chapter === 'number' && saved.chapter >= 1 ? Math.floor(saved.chapter) : 1,
+    /* Stage 1: any save that already exists has already played
+     * past the opening — it never gets the 3-tile gate. Fresh
+     * starts do not go through migration (start() uses
+     * createWorld directly), so the beat still opens for them. */
+    flags: (() => {
+      const flags = Array.isArray(saved.flags) ? [...saved.flags] : []
+      if (!flags.includes('opening_done')) flags.push('opening_done')
+      return flags
+    })(),
     journal: (() => {
       const entries = (savedJournal ?? derived.journal).map(renameShardEntry)
       /* A pathless character's lead is written at creation; a save
@@ -2612,6 +2735,16 @@ export function migrateWorldState(saved: Omit<Partial<GameState>, 'player'> & { 
       if ((saved.player?.motivation ?? 'Find my own path') === 'Find my own path' && !entries.some(entry => entry.id === 'lead-motivation-path')) {
         const flags = Array.isArray(saved.flags) ? saved.flags : []
         entries.push({ id: 'lead-motivation-path', category: 'lead', title: 'NO PATH AT ALL', text: 'You came here with no reason worth the name. No one is waiting, nothing is owed, nothing is lost. The road is deciding what to do with you.', day: saved.day ?? 1, time: typeof saved.time === 'string' ? saved.time : '18:00', status: flags.includes('path_payoff') ? 'resolved' : 'open' })
+      }
+      /* A save that already met Mara on day 1, before this stage
+       * existed, never heard her deadline line (the intro only
+       * fires once) — but the deadline still stands, so the LEADS
+       * entry is restored from the meeting itself. Day 2+ saves
+       * are past the dawn the deadline names; the entry would be a
+       * stale promise, so it is not restored for them. */
+      if ((saved.day ?? 1) === 1 && Array.isArray(saved.flags) && saved.flags.includes('met_mara') && !entries.some(entry => entry.id === 'lead-mara-deadline') && !saved.flags.includes('mara_left_at_dawn') && !saved.flags.includes('mara_stayed')) {
+        const mara = npcs.find(n => n.id === 'mara-venn')
+        if (mara && (mara.trust ?? 0) < 1) entries.push({ id: 'lead-mara-deadline', category: 'lead', title: 'MARA LEAVES AT DAWN', text: 'Mara Venn leaves at dawn of day 2 unless she trusts you. Earn it — help her, bring her word of Tomas, return what was his.', day: saved.day ?? 1, time: typeof saved.time === 'string' ? saved.time : '18:00', status: 'open' })
       }
       return entries
     })(),
