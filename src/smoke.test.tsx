@@ -1326,6 +1326,163 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(phoneTileH).toBeGreaterThan(20)
     expect(phoneTileH).toBeLessThan(44)
   })
+
+  it('the YOU card and the rail fit their row: the HP bar and LEADS are never the clipped part', () => {
+    /* THE DECK-FIT BATTERY (Jacob: "half the time the health bar
+       is cut off and the leads button too"). Reproduced in a real
+       browser at his iPad's geometry before the fix was written:
+       at 1180×700 the rail's five 44px touch floors plus gaps
+       need 252px of a 218px row, so LEADS stood 22px below the
+       screen's edge in EVERY state; the YOU card's fixed ~391px
+       of content sat in a 214px window, and the HP bar ended
+       15px above the fold with a one-line who-line, 3px with a
+       two-line one ("Apprentice · Discover the truth behind
+       strange lights"), and below the fold entirely once the
+       screen gave ~660px. The fix is the deck-fit ladder in
+       style.css: the .deck-grid row is a size container, the
+       card's portrait and the rail buttons' contents key on the
+       row's real height, and the LEADS count is a corner badge
+       that costs no height. This battery pins the arithmetic the
+       CSS encodes, the way the tile battery above pins the
+       tiles'. jsdom proves no layout — the browser run (1180×700
+       and 1180×820; clearing, Explore open, inside the shack, a
+       pending question, the road, combat at 8/10 and 6/10 HP,
+       the quarry, the lower passage, a two-line-who character,
+       and spot heights 680/660/640) is the layout proof; this
+       battery's job is that the numbers can never drift apart
+       silently again. */
+    const simShare = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'sim share') // 50
+    const face = num(/\.narrator-face \{[^}]*?width: (\d+)px/, 'narrator face') // 88
+    /* the narration box stands face + 16px of padding + the
+       panels' 4px of border = 108 tall in the browser (its 104px
+       min-height is a floor the 88px face already exceeds), so
+       the deck row stands shell/2 − deck margins 14 − 108 − the
+       deck's 10px gap */
+    const rowH = (shellH: number) => shellH * (1 - simShare / 100) - 14 - (face + 16 + 4) - 10
+    expect(rowH(820)).toBe(278) // iPad, full height
+    expect(rowH(700)).toBe(218) // iPad, Safari chrome counted
+
+    /* the structure the ladder stands on */
+    const gridRule = /\.deck-grid \{([^}]*)\}/.exec(css)![1]
+    expect(gridRule).toContain('container-type: size')
+    const countRule = /\.rail-count \{([^}]*)\}/.exec(css)![1]
+    expect(countRule).toContain('position: absolute')
+
+    /* one @container band's body, by brace matching; two bands
+       can share a header (the rail's and the card's 150–199), so
+       the caller names a marker the right body must contain */
+    const band = (min: number, max: number, marker: string): string => {
+      const head = `@container (min-height: ${min}px) and (max-height: ${max}px)`
+      let from = 0
+      for (;;) {
+        const at = css.indexOf(head, from)
+        expect(at, `ladder band ${min}–${max} (${marker})`).toBeGreaterThanOrEqual(0)
+        let depth = 0, i = css.indexOf('{', at)
+        const start = i
+        for (; i < css.length; i++) {
+          if (css[i] === '{') depth++
+          else if (css[i] === '}' && --depth === 0) break
+        }
+        const body = css.slice(start, i + 1)
+        if (body.includes(marker)) return body
+        from = at + head.length
+      }
+    }
+    const grab = (body: string, pattern: RegExp, label: string): number => {
+      const m = pattern.exec(body)
+      expect(m, label).not.toBeNull()
+      return Number(m![1])
+    }
+
+    /* THE RAIL. A button's content model: the glyph (its
+       line-height is 1), the button's inner gap, the label at
+       ~1.2 line-height, and the button's vertical padding. The
+       count is a badge and costs nothing. The model must fit
+       the button the row deals: (row − 4 rail gaps) / 5. The
+       unstepped regime is the touch floor itself — five 44px
+       floors + 32px of gaps = 252 — which is exactly where the
+       first band takes over (its max is 251). */
+    expect(5 * 44 + 4 * 8).toBe(252)
+    type RailStep = { min: number; max: number; glyph: number; label: number; gap: number; padV: number; railGap: number }
+    const railSteps: RailStep[] = [
+      { min: 252, max: Number.POSITIVE_INFINITY, glyph: 16, label: 8.5, gap: 3, padV: 20, railGap: 8 },
+    ]
+    for (const [min, max] of [[200, 251], [150, 199]] as const) {
+      const body = band(min, max, '.rail-btn')
+      const btn = /\.rail-btn \{([^}]*)\}/.exec(body)![1]
+      expect(btn, `rail band ${min}–${max} releases the touch floor`).toContain('min-height: 0')
+      const railGapM = /\.deck-rail \{[^}]*?gap: (\d+)px/.exec(body)
+      railSteps.push({
+        min, max,
+        glyph: grab(body, /\.rail-glyph \{[^}]*?font-size: ([\d.]+)px/, 'rail glyph'),
+        label: grab(body, /\.rail-label \{[^}]*?font-size: ([\d.]+)px/, 'rail label'),
+        gap: grab(body, /\.rail-btn \{[^}]*?gap: (\d+)px/, 'rail button gap'),
+        padV: 2 * grab(body, /\.rail-btn \{[^}]*?padding: (\d+)px/, 'rail button padding'),
+        railGap: railGapM ? Number(railGapM[1]) : 8,
+      })
+    }
+    const railModel = (s: RailStep) => s.glyph + s.gap + s.label * 1.2 + s.padV
+    const railButton = (row: number, s: RailStep) => (row - 4 * s.railGap) / 5
+
+    /* THE YOU CARD. The identity model — panel top to the HP
+       bar's bottom edge, the stretch that must never reach the
+       fold: top padding + the portrait (its width share of the
+       card's content width at its fixed 4/3 aspect) + the name
+       plaque net of its 13px overlap + the who-line at TWO lines
+       (the honest worst case) + the HP row and its margin. It
+       must clear the panel's inner bottom by a full standing
+       row (24px), so the fold lands in the stats — the card's
+       scrollable tail, by design — and never on the bar. */
+    type YouStep = { min: number; max: number; padTop: number; padH: number; portraitPct: number; nameFont: number; namePadV: number; whoFont: number; hpMargin: number }
+    const youSteps: YouStep[] = [
+      { min: 300, max: Number.POSITIVE_INFINITY, padTop: 10, padH: 24, portraitPct: 100, nameFont: 17, namePadV: 7, whoFont: 11.5, hpMargin: 9 },
+    ]
+    for (const [min, max] of [[250, 299], [200, 249], [150, 199]] as const) {
+      const body = band(min, max, '.deck-you')
+      const you = /\.deck-you \{([^}]*)\}/.exec(body)![1]
+      const pad = /padding: (\d+)px (\d+)px/.exec(you)!
+      const namePadM = /\.deck-name \{[^}]*?padding: (\d+)px \d+px (\d+)px/.exec(body)
+      const whoM = /\.deck-who \{[^}]*?font-size: ([\d.]+)px/.exec(body)
+      youSteps.push({
+        min, max,
+        padTop: Number(pad[1]), padH: 2 * Number(pad[2]),
+        portraitPct: grab(body, /\.deck-portrait \{[^}]*?width: (\d+)%/, 'portrait width'),
+        nameFont: grab(body, /\.deck-name \{[^}]*?font-size: (\d+)px/, 'name font'),
+        namePadV: namePadM ? Number(namePadM[1]) + Number(namePadM[2]) : 7,
+        /* the tallest band leaves the who-line at its base size */
+        whoFont: whoM ? Number(whoM[1]) : 11.5,
+        hpMargin: grab(body, /\.deck-hp \{[^}]*?margin-top: (\d+)px/, 'hp margin'),
+      })
+    }
+    const youModel = (s: YouStep) => {
+      const contentW = 200 - 4 - s.padH // the grid's 200px YOU column, minus the card's border and padding
+      const portraitH = (contentW * s.portraitPct / 100) * 3 / 4
+      const nameNet = s.nameFont * 1.3 + s.namePadV - 13
+      const whoH = s.whoFont * 1.2 * 2
+      return s.padTop + portraitH + nameNet + whoH + s.hpMargin + 13
+    }
+
+    /* every step must fit the tightest row its band serves, and
+       Jacob's rows by name — the full 820, the chrome-eaten 700,
+       and the 660/640 the bar used to die at */
+    for (const s of railSteps) {
+      const row = Math.min(s.min === 252 ? rowH(820) : s.min, s.max)
+      expect(railModel(s), `rail step ${s.min}–${s.max} at row ${row}`).toBeLessThanOrEqual(railButton(row, s) + 0.5)
+    }
+    for (const s of youSteps) {
+      const row = s.min
+      expect(youModel(s), `you step ${s.min}–${s.max} at row ${row}`).toBeLessThanOrEqual(row - 2 - 24)
+    }
+    const stepFor = <T extends { min: number; max: number }>(steps: T[], row: number): T =>
+      steps.find(s => row >= s.min && row <= s.max) ?? steps[steps.length - 1]
+    for (const shellH of [820, 700, 660, 640]) {
+      const row = rowH(shellH)
+      const rs = stepFor(railSteps, row)
+      expect(railModel(rs), `rail at shell ${shellH} (row ${row})`).toBeLessThanOrEqual(railButton(row, rs) + 0.5)
+      const ys = stepFor(youSteps, row)
+      expect(youModel(ys), `you card at shell ${shellH} (row ${row})`).toBeLessThanOrEqual(row - 2 - 24)
+    }
+  })
 })
 
 describe('buttons only: creation, leads, and the rail (typing retired)', () => {
@@ -1387,13 +1544,19 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
        motivation (Find my own path) writes its lead at creation —
        the button counts it from the first minute */
     const leadsBtn = () => host.querySelector<HTMLElement>('.rail-leads')!
-    expect(leadsBtn().textContent).toContain('LEADS · 1')
+    /* the count rides the button as a corner BADGE now (it was a
+       "LEADS · 1" line of its own until the deck-fit round: the
+       extra line made LEADS the tallest rail button, and the
+       first thing a short screen ate) — so the count is asserted
+       on the badge itself, and the label stays just LEADS */
+    expect(leadsBtn().querySelector('.rail-label')?.textContent).toBe('LEADS')
+    expect(leadsBtn().querySelector('.rail-count')?.textContent).toBe('1')
     /* Mara knows where her brother went. Walk to her and ask. */
     await clickDeck(host, 'Approach')
     await clickDeck(host, 'Mara Venn')
     await clickDeck(host, 'Ask About Her Brother')
-    /* the earned thread joins the count on the button, live */
-    expect(leadsBtn().textContent).toContain('LEADS · 2')
+    /* the earned thread joins the count on the badge, live */
+    expect(leadsBtn().querySelector('.rail-count')?.textContent).toBe('2')
     await act(async () => { leadsBtn().click() })
     expect(host.querySelector('[role="dialog"]')).not.toBeNull()
     expect(host.textContent).toContain('NO PATH AT ALL')

@@ -850,7 +850,7 @@ export default function App() {
              * threads counted on the rail, one tap from the full
              * Journal — the grid's width belongs to the panels. */}
             <button className="rail-btn rail-leads" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
-              <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">LEADS</span>{openLeadCount > 0 && <span className="rail-count"> · {openLeadCount}</span>}
+              <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">LEADS</span>{openLeadCount > 0 && <span className="rail-count">{openLeadCount}</span>}
             </button>
           </nav>
 

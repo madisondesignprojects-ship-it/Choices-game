@@ -203,6 +203,14 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-grid {
   flex: 1 1 auto; min-height: 0;
   display: grid; gap: 10px;
+  /* The grid is the deck row's SIZE CONTAINER: the YOU card's
+   * and the rail's contents key their sizes on the height of
+   * this row (see the deck-fit ladder near the end of this
+   * file) — the same medicine the tile list got, after Jacob's
+   * health bar and LEADS button turned out to live or die by a
+   * few pixels of row height. One container, because every
+   * panel in the row stands exactly this tall. */
+  container-type: size;
   /* OPTIONS narrowed at Jacob's word ("I need the section box to
    * be less wide"): the map/log column is now the wide one
    * (1.25fr) and OPTIONS takes 1fr — at 1440px that is ≈509px of
@@ -234,6 +242,8 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-you {
   min-height: 0; overflow-y: auto;
   padding: 10px 12px; text-align: center;
+  /* (Its contents are sized by the deck-fit ladder at the end
+   * of this file, keyed on the .deck-grid row's height.) */
 }
 /* The portrait is a FACE, not a figure — and now it is a face
    CARD (Jacob's redesign): a medallion in a carved-wood frame.
@@ -301,8 +311,13 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-rail {
   display: flex; flex-direction: column; gap: 8px;
   min-height: 0;
+  /* (Its buttons are sized by the deck-fit ladder at the end of
+   * this file, keyed on the .deck-grid row's height, so five
+   * buttons divide the row they are actually given instead of
+   * overflowing it.) */
 }
 .rail-btn {
+  position: relative;
   flex: 1 1 0; min-height: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   background: linear-gradient(180deg, #2b2115, #1e1710);
@@ -315,12 +330,25 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 /* The LEADS button: the journal's open threads as a count on the
    rail, where the LEADS panel used to spend a whole grid column.
    The count is live state, not decoration — it is the number of
-   leads, commitments and rumors still open. It rides on its OWN
-   line under the word (Jacob: the button didn't fit — "LEADS · 12"
-   as one line is wider than the rail, so the count wrapped and
-   clipped; the rail is also wider now, 64px, its proper share). */
+   leads, commitments and rumors still open. It used to ride on
+   its OWN line under the word (an earlier fix for "LEADS · 12"
+   being wider than the rail) — but the extra line made LEADS
+   the tallest button on the rail, and when the rail ran short
+   the last button is the one the screen edge eats: Jacob found
+   LEADS cut off at the bottom of his iPad. The count is a BADGE
+   now, pinned to the button's top-right corner in the same
+   black-chip language as the tiles' number badges — it costs
+   the button no height at any size, and the width problem the
+   own line was solving does not come back, because a badge
+   overlays the corner instead of widening the label. */
 .rail-leads .rail-label { color: #e8b34b; }
-.rail-count { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e8b34b; white-space: nowrap; }
+.rail-count {
+  position: absolute; top: 3px; right: 3px;
+  font-family: var(--mono); font-size: 9px; font-weight: 700; line-height: 1.5;
+  color: #e8b34b; background: #0d0a06;
+  border: 1px solid #57431f; border-radius: 999px;
+  padding: 0 4px; white-space: nowrap; pointer-events: none;
+}
 
 /* Standing, folded into the YOU card: the three factions as compact
    rows under the vitals — name and tier word, nothing more. The
@@ -1396,6 +1424,103 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
      stand in a ~180px row, so the rail's touch floor yields here
      (this block sits after the touch block, so it wins) */
   .rail-btn { min-height: 0; padding: 4px 1px; }
+}
+
+/* ---------- the deck-fit ladder: the YOU card and the rail ----------
+   Jacob: "half the time the health bar is cut off and the leads
+   button too." Measured on his iPad's geometry (1180 wide, the
+   page given ~700px of height once Safari's chrome is counted,
+   not the full 820), the two failures were different animals:
+
+   THE RAIL: its buttons divide the row by flex — but the touch
+   layer floors each at min-height 44px, and five floors plus the
+   gaps need 252px of rail. The deck row at 700px of screen is
+   218px. Flex cannot shrink a button below its floor, so the
+   column overflowed its cell by 34px and the overflow landed on
+   the LAST button: LEADS stood 22px below the screen's edge,
+   sliced by the shell, in every state. (At the full 820 the row
+   is 278 and the floors fit — hence "half the time": the fault
+   came and went with the browser chrome, not with anything in
+   the game.) The count's old own-line made LEADS the tallest
+   button besides; it is a corner badge now (see .rail-count).
+
+   THE YOU CARD: its contents were all fixed-size — a ~129px
+   portrait, plaque, standing rows — some 391px of card (414 in
+   the shack, where a SHELTER row joins) inside a 214px window,
+   the difference hidden in an internal scroll with no visible
+   scrollbar. The HP bar survived only by its position: at 700px
+   of screen it ended 15px above the fold with a one-line
+   "who" line, 3px with a two-line one ("Apprentice · Discover
+   the truth behind strange lights"), and below the fold
+   entirely once the screen gave ~660px or less. Nothing keyed
+   the card's contents to the height it was actually given —
+   the tiles got that ladder a round earlier; the card and the
+   rail never did.
+
+   THE LADDER: the deck grid is a size container now, and the
+   steps below key on the height of the ROW ITSELF (rail height
+   = card height = the deck-grid row). The portrait is the card's
+   shock absorber, exactly as the icon is the tile's: it yields
+   first, then margins and row padding, then type — the HP bar
+   and the five rail buttons are never the part that gives. The
+   card's lower rows (stats, factions) remain its scrollable
+   tail, as they are by design at every height; what the ladder
+   swears is that the fold can never land on the health bar.
+   Steps are scoped to start at 150px of row: below that the
+   phone rules above own the deck, as before. The arithmetic is
+   pinned by the deck-fit battery in smoke.test.tsx. */
+
+/* the rail: the 44px touch floor yields to the row's real height,
+   and the buttons' contents shrink a step with it */
+@container (min-height: 200px) and (max-height: 251px) {
+  .rail-btn { min-height: 0; padding: 4px 2px; gap: 2px; }
+  .rail-glyph { font-size: 13px; }
+  .rail-label { font-size: 8px; }
+}
+@container (min-height: 150px) and (max-height: 199px) {
+  .deck-rail { gap: 5px; }
+  .rail-btn { min-height: 0; padding: 2px 1px; gap: 1px; }
+  .rail-glyph { font-size: 11px; }
+  .rail-label { font-size: 7px; }
+  .rail-count { font-size: 8.5px; top: 2px; right: 2px; padding: 0 3px; }
+}
+
+/* the YOU card: the portrait yields first */
+@container (min-height: 250px) and (max-height: 299px) {
+  .deck-you { padding: 9px 11px; }
+  .deck-portrait { width: 84%; }
+  .deck-name { font-size: 16px; }
+  .deck-hp { margin-top: 7px; }
+  .deck-stats { margin-top: 6px; }
+  .deck-stats div { padding: 3px 0; }
+  .deck-factions { margin-top: 8px; }
+  .deck-faction { padding: 3px 0; }
+}
+@container (min-height: 200px) and (max-height: 249px) {
+  .deck-you { padding: 8px 10px; }
+  .deck-portrait { width: 62%; margin-top: 0; }
+  .deck-name { font-size: 15px; padding: 2px 12px 3px; }
+  .deck-who { font-size: 11px; margin-top: 0; }
+  .deck-hp { margin-top: 6px; }
+  .deck-stats { margin-top: 6px; }
+  .deck-stats div { padding: 2.5px 0; }
+  .deck-stats dd { font-size: 11.5px; }
+  .deck-factions { margin-top: 7px; }
+  .deck-faction { padding: 2.5px 0; font-size: 11px; }
+}
+@container (min-height: 150px) and (max-height: 199px) {
+  .deck-you { padding: 7px 9px; }
+  .deck-portrait { width: 46%; margin-top: 0; }
+  .deck-name { font-size: 14px; padding: 2px 10px 3px; }
+  .deck-who { font-size: 10.5px; margin-top: 0; }
+  .deck-hp { margin-top: 5px; }
+  .deck-stats { margin-top: 5px; }
+  .deck-stats div { padding: 2px 0; }
+  .deck-stats dt { font-size: 9.5px; }
+  .deck-stats dd { font-size: 11px; }
+  .deck-factions { margin-top: 6px; }
+  .deck-faction { padding: 2px 0; font-size: 10.5px; }
+  .deck-faction b { font-size: 9px; }
 }
 
 /* ---------- hover, only where a hover truly exists ----------
