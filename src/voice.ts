@@ -73,6 +73,48 @@ const STYLES: Record<string, VoiceStyle> = {
 let enabled = true
 const liveLines = new Set<VoiceLine>()
 
+/** Syllables that arrived while the shared context was suspended
+ * (or not yet created). The reveal keeps walking the text on the
+ * wall clock, so a line that starts before the first tap would
+ * schedule every blip at the frozen audio clock — currentTime
+ * stuck at 0 — and fire them as one burst on resume, the voice
+ * lost even though the context woke. Queued syllables are
+ * re-scheduled after resume instead: the last few, spaced like
+ * speech, never a burst and never silently dropped. A line that
+ * is stopped drops its own queued syllables with it. */
+type PendingBlip = { syllable: string; style: VoiceStyle; index: number; line: VoiceLine }
+const pendingBlips: PendingBlip[] = []
+const PENDING_BLIP_CAP = 8
+let flushListenerAttached = false
+
+export function pendingBlipCount(): number { return pendingBlips.length }
+
+/** Play the queued syllables now, spaced like speech. Only runs
+ * while the context is actually running; otherwise the queue
+ * waits for the resume that flushes it. */
+export function flushPendingBlips(): void {
+  if (!pendingBlips.length) return
+  const bus = voiceBus()
+  if (!bus || bus.ctx.state !== 'running') return
+  const queued = pendingBlips.splice(0, pendingBlips.length)
+  const now = bus.ctx.currentTime
+  queued.forEach((item, i) => {
+    synthSyllable(bus, item.syllable, item.style, item.index, () => {}, now + 0.01 + i * 0.07)
+  })
+}
+
+function armFlushOnResume(bus: { ctx: AudioContext; out: GainNode }) {
+  if (flushListenerAttached) return
+  flushListenerAttached = true
+  /* The real context always has this; the jsdom fakes in the
+   * narration tests may not — then the flush still happens from
+   * fire() whenever a syllable arrives while running. */
+  if (typeof bus.ctx.addEventListener !== 'function') return
+  bus.ctx.addEventListener('statechange', () => {
+    if (bus.ctx.state === 'running') flushPendingBlips()
+  })
+}
+
 export function setVoiceEnabled(value: boolean): void {
   enabled = value
   if (!value) {
@@ -86,9 +128,9 @@ export function setVoiceEnabled(value: boolean): void {
  * Kept injectable so tests can record firings without WebAudio. */
 export type SyllableSink = (syllable: string, style: VoiceStyle, index: number) => void
 
-function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: string, style: VoiceStyle, index: number, registerNode: (node: AudioNode) => void) {
+function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: string, style: VoiceStyle, index: number, registerNode: (node: AudioNode) => void, startAt?: number) {
   const ctx = bus.ctx
-  const start = ctx.currentTime + 0.005
+  const start = startAt ?? ctx.currentTime + 0.005
   const vowel = (syllable.match(/[aeiouy]/)?.[0] ?? 'a')
   const vowelOffsets: Record<string, number> = { a: 0, e: 4, i: 7, o: -3, u: -6, y: 5 }
   const base = 255 * style.pitch * Math.pow(2, ((vowelOffsets[vowel] + ((index % 3) - 1) * 1.7) / 12))
@@ -108,9 +150,14 @@ function synthSyllable(bus: { ctx: AudioContext; out: GainNode }, syllable: stri
   overtone.frequency.setValueAtTime(base * (2.02 + style.color * 0.18), start)
   overtone.frequency.exponentialRampToValueAtTime(base * 1.6, end)
   gain.gain.setValueAtTime(0.0001, start)
-  /* Peak chosen so the bus (0.9) and the master gain reproduce the
-   * loudness the old direct-to-destination path had. */
-  gain.gain.linearRampToValueAtTime(0.0035 + style.color * 0.0018, start + 0.012)
+  /* Peak chosen to be heard: the old 0.0035 (+ color) peaked at
+   * about -50 dBFS at the destination (bus 0.9 × master 0.72) —
+   * measured in Chromium 2026-12-06, the whole mix sat at -46
+   * dBFS, inaudible on iPad speakers even with the context
+   * running. 0.16 (+ color) lands blips around -19 dBFS at the
+   * destination: clearly audible at normal volume, still well
+   * under the music and SFX, and nowhere near clipping. */
+  gain.gain.linearRampToValueAtTime(0.16 + style.color * 0.08, start + 0.012)
   gain.gain.exponentialRampToValueAtTime(0.0001, end)
   osc.connect(filter)
   overtone.connect(filter)
@@ -150,11 +197,23 @@ export class VoiceLine {
 
   feedTo(index: number): void { this.feed(index) }
 
+  private enqueue(syllable: string, index: number) {
+    pendingBlips.push({ syllable, style: this.style, index, line: this })
+    while (pendingBlips.length > PENDING_BLIP_CAP) pendingBlips.shift()
+  }
+
   private fire(syllable: string, index: number) {
     if (this.sink) { this.sink(syllable, this.style, index); return }
     if (!enabled || typeof window === 'undefined') return
     const bus = voiceBus()
-    if (!bus) return
+    /* No bus yet, or the context still suspended: do NOT schedule
+     * against a frozen clock. Queue the syllable; the resume
+     * flushes it (statechange listener, armed below) instead of
+     * dropping it — the line's voice survives the first tap. */
+    if (!bus) { this.enqueue(syllable, index); return }
+    armFlushOnResume(bus)
+    if (bus.ctx.state !== 'running') { this.enqueue(syllable, index); return }
+    if (pendingBlips.length) flushPendingBlips()
     synthSyllable(bus, syllable, this.style, index, node => {
       this.nodes.push(node)
       /* Nodes are short-lived blips; drop each from the live list
@@ -170,6 +229,9 @@ export class VoiceLine {
   stop(): void {
     this.stopped = true
     liveLines.delete(this)
+    for (let i = pendingBlips.length - 1; i >= 0; i--) {
+      if (pendingBlips[i].line === this) pendingBlips.splice(i, 1)
+    }
     for (const node of this.nodes) {
       try { node.disconnect() } catch { /* already disconnected */ }
     }

@@ -39,9 +39,9 @@ class WaywardAudio {
       this.cinematicGain = this.ctx.createGain()
       this.sfxGain = this.ctx.createGain()
       this.ambientGain = this.ctx.createGain()
-      this.musicGain.gain.value = this.musicEnabled ? 0.28 : 0
-      this.sfxGain.gain.value = this.sfxEnabled ? 0.58 : 0
-      this.ambientGain.gain.value = this.ambientEnabled ? 0.075 : 0
+      this.musicGain.gain.value = this.musicEnabled ? 3.2 : 0
+      this.sfxGain.gain.value = this.sfxEnabled ? 2.5 : 0
+      this.ambientGain.gain.value = this.ambientEnabled ? 0.3 : 0
       this.cinematicGain.gain.value = 0
       this.cinematicGain.connect(this.musicGain)
       this.musicGain.connect(this.master)
@@ -50,8 +50,20 @@ class WaywardAudio {
       this.master.connect(this.ctx.destination)
       this.master.gain.value = this.enabled ? this.volume : 0
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => { /* still locked: the gesture unlock retries */ })
     return true
+  }
+
+  /** Resume the shared context from a user gesture. The context
+   * is born suspended under the autoplay policy, and the only
+   * thing that wakes it is a gesture: call this from a
+   * pointerdown/keydown handler (App.tsx) so the first tap
+   * unlocks audio BEFORE any tile's click handler runs — the
+   * opening line must never blip into a frozen clock. Calling
+   * it when the context is already running is a no-op. */
+  unlock() {
+    if (!this.ensure() || !this.ctx) return
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => { /* a later gesture retries */ })
   }
 
   setEnabled(enabled: boolean) {
@@ -61,17 +73,17 @@ class WaywardAudio {
 
   setMusicEnabled(enabled: boolean) {
     this.musicEnabled = enabled
-    if (this.ensure() && this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(enabled && this.mode ? 0.3 : 0, this.ctx.currentTime, 0.18)
+    if (this.ensure() && this.musicGain && this.ctx) this.musicGain.gain.setTargetAtTime(enabled && this.mode ? 3.2 : 0, this.ctx.currentTime, 0.18)
   }
 
   setSfxEnabled(enabled: boolean) {
     this.sfxEnabled = enabled
-    if (this.ensure() && this.sfxGain && this.ctx) this.sfxGain.gain.setTargetAtTime(enabled ? 0.58 : 0, this.ctx.currentTime, 0.08)
+    if (this.ensure() && this.sfxGain && this.ctx) this.sfxGain.gain.setTargetAtTime(enabled ? 2.5 : 0, this.ctx.currentTime, 0.08)
   }
 
   setAmbientEnabled(enabled: boolean) {
     this.ambientEnabled = enabled
-    if (this.ensure() && this.ambientGain && this.ctx) this.ambientGain.gain.setTargetAtTime(enabled ? 0.075 : 0, this.ctx.currentTime, 0.2)
+    if (this.ensure() && this.ambientGain && this.ctx) this.ambientGain.gain.setTargetAtTime(enabled ? 0.3 : 0, this.ctx.currentTime, 0.2)
   }
 
   setVolume(volume: number) {
@@ -339,7 +351,7 @@ class WaywardAudio {
         this.musicGain.gain.setValueAtTime(this.musicGain.gain.value, now)
         this.musicGain.gain.linearRampToValueAtTime(0, now + 4)
         this.musicGain.gain.setValueAtTime(0, now + 4.1)
-        this.musicGain.gain.linearRampToValueAtTime(this.musicEnabled ? 0.3 : 0, now + 7)
+        this.musicGain.gain.linearRampToValueAtTime(this.musicEnabled ? 3.2 : 0, now + 7)
       }
       return
     }
@@ -400,7 +412,7 @@ class WaywardAudio {
     this.timer = null
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.cancelScheduledValues(this.ctx.currentTime)
-      this.musicGain.gain.setTargetAtTime(mode && this.musicEnabled ? 0.3 : 0, this.ctx.currentTime, 0.9)
+      this.musicGain.gain.setTargetAtTime(mode && this.musicEnabled ? 3.2 : 0, this.ctx.currentTime, 0.9)
     }
     if (!mode) {
       if (this.ambient) { try { this.ambient.stop() } catch { /* already stopped */ }; this.ambient.disconnect(); this.ambient = null }
@@ -488,6 +500,7 @@ export const setSfxEnabled = (enabled: boolean) => audio.setSfxEnabled(enabled)
 export const setAmbientEnabled = (enabled: boolean) => audio.setAmbientEnabled(enabled)
 export const setAudioMode = (mode: MusicMode | null) => audio.setMode(mode)
 export const voiceBus = () => audio.voiceBus()
+export const unlockAudio = () => audio.unlock()
 export const playSfx = (name: SfxName) => audio.play(name)
 export const modeForWorld = (scene: string, combat: boolean, hour: number): MusicMode => {
   if (combat) return 'combat'

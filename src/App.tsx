@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { advanceWorldTime, clampWalkTarget, createWorld, migrateWorldState, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, nextStepFor, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, EXPANDED_SIDE_W, FirstPersonView, NarratorFace, sceneName, SIDE_W, ZoneBackdrop, type Hotspot } from './scene'
-import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
+import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled, unlockAudio } from './audio'
 import { setVoiceEnabled, startVoiceLine } from './voice'
 import { quoteSegments, TextReveal, voiceSegmentsForLine, voiceStyleForLine } from './reveal'
 
@@ -398,6 +398,24 @@ export default function App() {
   const titleWorld = useMemo(() => createWorld('Wanderer', 'Wanderer', 'Find my own path'), [])
 
   useEffect(() => { setAudioEnabled(audioEnabled); setAudioVolume(audioVolume); setMusicEnabled(musicEnabled); setSfxEnabled(sfxEnabled); setAmbientEnabled(ambientEnabled); setVoiceEnabled(voiceEnabled && audioEnabled); try { localStorage.setItem('wayward-voice-enabled', String(voiceEnabled)); localStorage.setItem('wayward-audio-enabled', String(audioEnabled)); localStorage.setItem('wayward-audio-volume', String(audioVolume)); localStorage.setItem('wayward-music-enabled', String(musicEnabled)); localStorage.setItem('wayward-sfx-enabled', String(sfxEnabled)); localStorage.setItem('wayward-ambient-enabled', String(ambientEnabled)) } catch { /* audio still works without persistence */ } }, [audioEnabled, audioVolume, musicEnabled, sfxEnabled, ambientEnabled, voiceEnabled])
+
+  /* The audio context is born suspended (autoplay policy) and
+   * only a user gesture wakes it. The first pointerdown or key
+   * press anywhere in the game unlocks it — capture phase, so
+   * it runs BEFORE any tile's click handler — and no opening
+   * line ever blips into a frozen clock again. Before the first
+   * gesture the game is silent by policy, not by bug; the
+   * syllable queue in voice.ts holds anything the reveal starts
+   * early and replays it on the resume. */
+  useEffect(() => {
+    const unlock = () => { unlockAudio() }
+    window.addEventListener('pointerdown', unlock, { capture: true })
+    window.addEventListener('keydown', unlock, { capture: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock, { capture: true })
+      window.removeEventListener('keydown', unlock, { capture: true })
+    }
+  }, [])
 
   useEffect(() => { setAudioMode(screen === 'game' && world ? modeForWorld(world.scene, !!world.combat, Number(world.time.slice(0, 2)) || 12) : screen === 'title' ? 'title' : null) }, [screen, world?.scene, world?.combat, world?.time])
 
