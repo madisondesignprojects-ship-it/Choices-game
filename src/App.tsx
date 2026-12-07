@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { advanceWorldTime, clampWalkTarget, createWorld, migrateWorldState, playerWeapon, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
+import { advanceWorldTime, clampWalkTarget, createWorld, migrateWorldState, resolveScenario, routeWalk, walkStep, type GameState } from './engine'
 import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, nextStepFor, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, EXPANDED_SIDE_W, FirstPersonView, NarratorFace, sceneName, SIDE_W, ZoneBackdrop, type Hotspot } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
@@ -727,13 +727,18 @@ export default function App() {
   const hp = world.player.health, maxHp = world.player.maxHealth
   const deck = deriveDeckActions(world)
   const mapNodes = deriveMap(world)
-  const weapon = playerWeapon(world)
-  const statusRows: Array<[string, string]> = [
-    ['DAY', `Day ${world.day} · ${world.time}`],
-    ['HOLDING', weapon.name ?? 'Bare hands'],
-    ['WHERE', isInsideShack(world) ? 'Inside the shack' : sceneName(world.scene)],
-    ['LIGHT', phaseOf(world.time)],
-  ]
+  /* The ledger's YOU aside prints only the rows that say something
+   * the table doesn't already say. Day, weapon, place and light are
+   * the stamp's job — the stamp beside the entry already shows the
+   * place, the day, the time and the sky's phase, and the Pack tab
+   * holds the weapon — so printing them again spent the aside's
+   * whole height on facts already on the table and pushed the
+   * standings below the fold (measured in a real browser at
+   * 1180x700: 83px of hidden scroll, all three faction rows out
+   * of view). What stays is transient condition: winded, injured,
+   * sheltered, high ground — the state the player needs to see
+   * next to the HP bar. */
+  const statusEffects: Array<[string, string]> = []
   /* The journal, counted: the rail's LEADS button carries the number
    * of threads still open — leads, commitments, rumors the player
    * hasn't closed — and opens the full Journal overlay on tap. The
@@ -743,10 +748,10 @@ export default function App() {
     .filter(entry => entry.category === 'lead' || entry.category === 'commitment' || entry.category === 'rumor')
     .sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1))
   const openLeadCount = leadEntries.filter(entry => entry.status === 'open').length
-  if (world.flags.includes('winded')) statusRows.push(['CONDITION', 'Winded'])
-  if (!world.player.rightArm) statusRows.push(['RIGHT ARM', 'Injured'])
-  if (isInsideShack(world)) statusRows.push(['SHELTER', 'Inside the shack'])
-  if (world.combat?.playerHighGround) statusRows.push(['GROUND', 'High ground'])
+  if (world.flags.includes('winded')) statusEffects.push(['CONDITION', 'Winded'])
+  if (!world.player.rightArm) statusEffects.push(['RIGHT ARM', 'Injured'])
+  if (isInsideShack(world)) statusEffects.push(['SHELTER', 'Inside the shack'])
+  if (world.combat?.playerHighGround) statusEffects.push(['GROUND', 'High ground'])
   /* The deck never asks the player a question: the HAPPENING panel
    * states the situation (the engine's prompt, minus its generic
    * "What do you do?" tail — the OPTIONS panel is the answer to that,
@@ -882,7 +887,7 @@ export default function App() {
   const tileShape = tileGridShape(viewTileCount)
 
   return (
-    <main className="game-shell">
+    <main className={`game-shell${mainExpanded ? ' nav-expanded' : ''}`}>
       <div className={`sim-zone${mainExpanded ? ' expanded' : ''}`}>
         <ZoneBackdrop />
         <div className="sim-unit">
@@ -904,7 +909,7 @@ export default function App() {
                 Main for navigation while the other views shrink to
                 thumbnails — they keep tracking, and a walk keeps
                 walking. Tap again to restore the triple layout. */}
-            <button type="button" className="view-expand" onClick={() => setMainExpanded(e => !e)}
+            <button type="button" className="view-expand" onClick={() => { playSfx('ui'); setMainExpanded(e => !e) }}
               aria-pressed={mainExpanded} aria-label={mainExpanded ? 'Show all three views' : 'Enlarge the main view for navigation'}>
               {mainExpanded ? '✕' : '⤢'}
             </button>
@@ -916,35 +921,20 @@ export default function App() {
         </div>
       </div>
       <div className="dash-zone">
-        <section className="deck">
-          {/* The NARRATION BOX rides directly under the sim,
-           * SHORTER than it grew last round (Jacob, over his
-           * annotated screenshot — an X across the tall box: he
-           * does not want the textbox "that vertically long"; the
-           * height it gives back belongs to the SELECTIONS below).
-           * The row is three-part now: the narrator — a carved
-           * stone face with orange light hovering around it, whose
-           * mouth moves while the reveal speaks the words — stands
-           * at the LEFT; the spoken text fills the middle; and the
-           * face's old home at the right end is the framed
-           * world-status box, its content decided by Jacob (place,
-           * day/time, the sky's phase — see WorldStatusBox). It
-           * still dictates and never asks; the panels below spend
-           * what height remains. */}
-          <aside
-            className="deck-happening"
-            role="button"
-            tabIndex={0}
-            title="Tap or click anywhere in this panel to speed up the text"
-            onClick={() => accelerateDialogueRef.current()}
-            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerateDialogueRef.current() } }}
-          >
-            <NarrationBox text={message} scene={world.scene} combat={!!world.combat} situation={situation} accelerateRef={accelerateDialogueRef} />
-            <WorldStatusBox world={world} />
-          </aside>
-
-          <div className="deck-grid">
-          <nav className="deck-rail" aria-label="Game">
+        <section className="ledger">
+          {/* THE TAVERN LEDGER (Jacob's pick, Concept B): the whole
+           * bottom section is ONE parchment table. The rail is now
+           * brass tabs along the table's top edge; the narration is
+           * a ledger entry (drop cap, stone face as the entry's
+           * seal) with the world status as the clerk's stamp at its
+           * foot; the actions are stamped wax tokens in the middle
+           * column; the map is a folded corner and the log a margin
+           * note at the right. Everything stays visible at once —
+           * the ledger's height is a clamp (240px floor, 43% of the
+           * shell, 320px cap) and its contents step down by
+           * available height before anything clips. The old
+           * .deck-grid is gone; the three columns are .ledger-cols. */}
+          <nav className="deck-rail ledger-tabs" aria-label="Game">
             <button className="rail-btn" onClick={() => { playSfx('ui'); setOverlay('journal') }}>
               <span className="rail-glyph" aria-hidden="true">❦</span><span className="rail-label">JOURNAL</span>
             </button>
@@ -964,20 +954,41 @@ export default function App() {
               <span className="rail-glyph" aria-hidden="true">✦</span><span className="rail-label">LEADS</span>{openLeadCount > 0 && <span className="rail-count">{openLeadCount}</span>}
             </button>
           </nav>
-
-          <aside className="deck-you">
-            <div className="deck-portrait"><CharacterModel background={world.player.background} variant="bust" /></div>
-            <div className="deck-name">{world.player.name}</div>
-            <div className="deck-who">{world.player.background} · {world.player.motivation}</div>
-            <div className="deck-hp">
-              <i className="deck-hp-track"><em style={{ width: `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%` }} /></i>
-              <span>{hp}/{maxHp} HP</span>
+          <div className="ledger-cols">
+            <div className="ledger-left">
+          <aside
+            className="deck-happening ledger-entry"
+            role="button"
+            tabIndex={0}
+            title="Tap or click anywhere in this panel to speed up the text"
+            onClick={() => accelerateDialogueRef.current()}
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); accelerateDialogueRef.current() } }}
+          >
+            <NarrationBox text={message} scene={world.scene} combat={!!world.combat} situation={situation} accelerateRef={accelerateDialogueRef} />
+          </aside>
+          <div className="ledger-stamp">
+            <WorldStatusBox world={world} />
+            {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
+          </div>
+          <aside className="deck-you ledger-you">
+            <div className="ledger-you-row">
+              <div className="ledger-medal"><CharacterModel background={world.player.background} variant="bust" /></div>
+              <div className="ledger-who">
+                <div className="deck-name">{world.player.name}</div>
+                <div className="deck-who">{world.player.background} · {world.player.motivation}</div>
+                <div className="deck-hp">
+                  <i className="deck-hp-track"><em style={{ width: `${Math.max(0, Math.min(100, (hp / maxHp) * 100))}%` }} /></i>
+                  <span>{hp}/{maxHp} HP</span>
+                </div>
+              </div>
             </div>
-            <dl className="deck-stats">
-              {statusRows.map(([term, value]) => (
-                <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
-              ))}
-            </dl>
+            {statusEffects.length > 0 && (
+              <dl className="deck-stats">
+                {statusEffects.map(([term, value]) => (
+                  <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
+                ))}
+              </dl>
+            )}
             <div className="deck-factions">
               {world.factions.map(faction => {
                 const tier = standingTierWord(faction.standing)
@@ -990,8 +1001,9 @@ export default function App() {
               })}
             </div>
           </aside>
+          </div>
 
-          <section className={`deck-actions ${optionsTheme}`}>
+          <section className={`ledger-mid deck-actions ${optionsTheme}`}>
             <div className="deck-emblem" key={optionsTheme} aria-hidden="true">
               <DeckIcon name={optionsEmblem} />
             </div>
@@ -1001,7 +1013,6 @@ export default function App() {
              * every state, with the world's verdict beside it. */}
             <div className="deck-list-title">
               <span>ACTIONS</span>
-              {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
             </div>
             {/* The context line: what am I doing here, at a glance —
              * the immediate situation in plain words, derived from
@@ -1020,9 +1031,9 @@ export default function App() {
             </div>
           </section>
 
-          <aside className="deck-side">
+          <aside className="ledger-right deck-side">
             <div className="deck-mapbox">
-              <svg className="deck-map" viewBox="0 0 300 330" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
+              <svg className="deck-map" viewBox="0 0 300 175" preserveAspectRatio="none" role="img" aria-label="Map of the known world">
                 <defs>
                   <radialGradient id="map-parchment" cx="42%" cy="28%" r="95%">
                     <stop offset="0%" stopColor="#f0deb2" />
@@ -1206,7 +1217,7 @@ export default function App() {
             <div className="deck-logbox">
               <div className="deck-log" ref={logRef}>
                 {log.length === 0 && <p className="deck-log-empty">Nothing has happened yet.</p>}
-                {log.map(entry => (
+                {log.slice(-3).map(entry => (
                   <div key={entry.id} className={`log-entry${entry.refused ? ' refused' : ''}`}>
                     <span className="log-stamp">DAY {entry.day} · {entry.time}</span>
                     <p>{entry.text}</p>

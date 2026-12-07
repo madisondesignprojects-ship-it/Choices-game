@@ -680,11 +680,11 @@ describe('mobile interaction layer (iPhone fix round)', () => {
        get the rotate prompt; every landscape iPad (≥1024px) and the
        1024px-wide portrait iPad Pro run the unmodified desktop rules. */
     expect(css).toContain('@media (orientation: portrait) and (max-width: 1015px)')
-    /* The command deck spans the full available width at any size —
+    /* The ledger spans the full available width at any size —
        Jacob asked for the bottom band to stretch out edge to edge,
        so there is no readable-measure cap on it. (Matched at line
        start: media-query overrides share the selector name.) */
-    const panelAt = css.search(/(^|\n)\.deck \{/)
+    const panelAt = css.search(/(^|\n)\.ledger \{/)
     expect(panelAt).toBeGreaterThanOrEqual(0)
     expect(css.slice(panelAt, panelAt + 700)).toContain('width: 100%')
     expect(css.slice(panelAt, panelAt + 700)).not.toContain('width: min(')
@@ -861,7 +861,7 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
 
   it('the sim zone clips its own contents — the scene cannot paint behind the panel', () => {
     expect(anchoredBody('.sim-zone')).toContain('overflow: hidden')
-    expect(anchoredBody('.sim-zone')).toContain('flex: 0 0 50%') // its reserved share of the shell (was 52%, 64%, 60%, 54% — trimmed again so the deck panels stand taller)
+    expect(anchoredBody('.sim-zone')).toContain('flex: 1 1 auto') // the ledger sizes itself now (its clamp), so the sim takes whatever height the shell has left — its reserved share is retired with the old deck (was 52%, 64%, 60%, 54%, 50%)
     expect(css).toContain('.sim-zone { flex-basis: 42%') // short-landscape (phone) share — the deck takes ~58% there so its six panels fit (was 46%, 56%, 52%, 48%)
     expect(anchoredBody('.sim-zone')).toContain('position: relative') // anchors the backdrop layer
     expect(ruleBody('.game-shell')).toContain('flex-direction: column')
@@ -892,21 +892,22 @@ describe('play-screen layout invariants (the panel can never cover the scene)', 
     expect(anchoredBody('.sim-zone')).toContain('background: #07080d')
   })
 
-  it('the deck fills the dashboard band; its lists scroll inside their panels', () => {
-    const deck = anchoredBody('.deck')
-    expect(deck).toContain('flex: 1 1 auto')
-    expect(deck).toContain('min-height: 0')
-    /* the deck is a column — the HAPPENING band over the panel
-       grid — and the grid below it is one grid: rail + panels,
-       narration and options in separate boxes */
-    expect(deck).toContain('display: flex')
-    expect(anchoredBody('.deck-grid')).toContain('display: grid')
-    expect(anchoredBody('.deck-grid')).toContain('min-height: 0')
+  it('the ledger fills the dashboard band; its lists scroll inside their panels', () => {
+    const ledger = anchoredBody('.ledger')
+    expect(ledger).toContain('flex: 0 0 auto') // the ledger sizes itself (its clamp), the sim takes the rest
+    expect(ledger).toContain('height: clamp(240px')
+    /* the ledger is a column — the brass tabs over the three
+       columns — and the columns below it are one flex row:
+       entry + stamp + medallion left, tokens middle, map over
+       log right */
+    expect(ledger).toContain('display: flex')
+    expect(anchoredBody('.ledger-cols')).toContain('display: flex')
+    expect(anchoredBody('.ledger-cols')).toContain('min-height: 0')
     expect(anchoredBody('.deck-list')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-list')).toContain('min-height: 0')
     expect(anchoredBody('.deck-narration-body')).toContain('overflow-y: auto')
     expect(anchoredBody('.deck-log')).toContain('overflow-y: auto')
-    expect(ruleBody('.dash-zone')).toContain('min-height: 0')
+    expect(ruleBody('.dash-zone')).toContain('flex: 0 0 auto')
   })
 })
 
@@ -1007,30 +1008,30 @@ describe('dashboard smoke pass', () => {
        log. The deck never asks "what do you do?" — HAPPENING
        dictates, OPTIONS offers. There is no top strip and no text
        input anywhere. */
-    const deck = document.querySelector('.deck')
-    expect(deck).not.toBeNull()
-    expect(deck!.querySelector('.deck-you .deck-name')?.textContent).toContain('Wanderer')
-    expect(deck!.querySelector('.deck-happening .deck-scene')).not.toBeNull()
-    expect(deck!.querySelector('.deck-actions .deck-scene')).toBeNull()
-    expect(deck!.querySelector('.deck-actions textarea')).toBeNull()
+    const ledger = document.querySelector('.ledger')
+    expect(ledger).not.toBeNull()
+    expect(ledger!.querySelector('.deck-you .deck-name')?.textContent).toContain('Wanderer')
+    expect(ledger!.querySelector('.deck-happening .deck-scene')).not.toBeNull()
+    expect(ledger!.querySelector('.deck-actions .deck-scene')).toBeNull()
+    expect(ledger!.querySelector('.deck-actions textarea')).toBeNull()
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('.top-strip')).toBeNull()
-    expect(deck!.querySelectorAll('.deck-rail .rail-btn').length).toBe(5)
+    expect(ledger!.querySelectorAll('.deck-rail .rail-btn').length).toBe(5)
     /* LEADS is a button on the rail now, not a panel in the grid */
-    expect(deck!.querySelector('.deck-leads-panel')).toBeNull()
-    expect(deck!.querySelector('.rail-leads .rail-label')?.textContent).toBe('LEADS')
+    expect(ledger!.querySelector('.deck-leads-panel')).toBeNull()
+    expect(ledger!.querySelector('.rail-leads .rail-label')?.textContent).toBe('LEADS')
     /* a fresh world has earned no threads yet — the button carries
        no count instead of inventing one */
-    expect(deck!.querySelectorAll('.deck-you .deck-faction').length).toBe(3)
-    expect(deck!.querySelector('.deck-map')).not.toBeNull()
-    expect(deck!.querySelector('.deck-log .log-entry')).not.toBeNull()
-    expect(deck!.textContent).not.toContain('WHAT DO YOU DO?')
+    expect(ledger!.querySelectorAll('.deck-you .deck-faction').length).toBe(3)
+    expect(ledger!.querySelector('.deck-map')).not.toBeNull()
+    expect(ledger!.querySelector('.deck-log .log-entry')).not.toBeNull()
+    expect(ledger!.textContent).not.toContain('WHAT DO YOU DO?')
     /* no panel wears a label any more (Jacob's refinement round):
        the deck contains no heading elements at all, and the map is
        the whole of its box — the svg fills it, stretched to the
        box's own shape */
-    expect(deck!.querySelector('.deck-heading')).toBeNull()
-    expect(deck!.querySelector('.deck-map')!.getAttribute('preserveAspectRatio')).toBe('none')
+    expect(ledger!.querySelector('.deck-heading')).toBeNull()
+    expect(ledger!.querySelector('.deck-map')!.getAttribute('preserveAspectRatio')).toBe('none')
 
     /* deck buttons are the only input there is: Investigate —
        folded into the Explore box with the other ambient acts —
@@ -1099,18 +1100,23 @@ describe('dashboard smoke pass', () => {
   }, 30000)
 })
 
-describe('deck layout: the options are on the surface, not buried', () => {
+describe('the tavern ledger: the options are on the surface, not buried', () => {
   /* Regression for Jacob's playtest report: the first deck put the
    * narration, the prompt, the input and the buttons in ONE panel,
    * and the button list — the panel's only flexible child — was
    * squeezed to zero height on his phone and to a button or two on
    * desktop/iPad. He saw a textbox asking "what do you do?" and no
-   * options at all. These tests pin the restructure two ways: the
-   * mounted DOM (narration lives in HAPPENING, OPTIONS holds buttons
-   * and only buttons — the typed line is retired entirely) and the
-   * vertical budget computed from style.css's own numbers at the
-   * three sizes that matter — desktop, iPad landscape, phone
-   * landscape. */
+   * options at all. The bottom section is one parchment table now
+   * (Concept B, Jacob's pick): brass tabs on its top edge, the
+   * narration as a ledger entry with the stone face as its seal,
+   * the world status as the clerk's stamp at the entry's foot, the
+   * actions as stamped wax tokens in the middle column, the map as
+   * a folded corner and the log as a margin note at the right, the
+   * YOU portrait as a wax-sealed medallion. These tests pin the
+   * restructure two ways: the mounted DOM (the table's shape and
+   * the six tiles in the middle column) and the vertical budget
+   * computed from style.css's own numbers at the three sizes that
+   * matter — desktop, iPad landscape, iPad with Safari chrome. */
   const css = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
   const num = (pattern: RegExp, label: string): number => {
     const m = pattern.exec(css)
@@ -1118,7 +1124,7 @@ describe('deck layout: the options are on the surface, not buried', () => {
     return Number(m![1])
   }
 
-  it('OPTIONS holds the buttons; HAPPENING holds the narration; nothing asks a question', async () => {
+  it('the ledger holds everything at once: tabs on top, entry + stamp + medallion left, tokens middle, map + log right', async () => {
     localStorage.clear()
     const host = document.createElement('div')
     document.body.appendChild(host)
@@ -1127,14 +1133,29 @@ describe('deck layout: the options are on the surface, not buried', () => {
     await act(async () => { buttonByText('NEW GAME')!.click() })
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
 
-    const options = document.querySelector('.deck-actions')!
+    /* THE SHAPE: one table, three columns under the tabs. The
+       entry is the left column's first child and the stamp its
+       second; the medallion card is its third. */
+    const ledger = document.querySelector('.ledger')!
+    expect(ledger.children[0]).toBe(document.querySelector('.ledger-tabs'))
+    expect(ledger.children[1]).toBe(document.querySelector('.ledger-cols'))
+    const cols = document.querySelector('.ledger-cols')!
+    expect(cols.children[0]).toBe(document.querySelector('.ledger-left'))
+    expect(cols.children[1]).toBe(document.querySelector('.ledger-mid'))
+    expect(cols.children[2]).toBe(document.querySelector('.ledger-right'))
+    const left = document.querySelector('.ledger-left')!
+    expect(left.children[0]).toBe(document.querySelector('.ledger-entry'))
+    expect(left.children[1]).toBe(document.querySelector('.ledger-stamp'))
+    expect(left.children[2]).toBe(document.querySelector('.ledger-you'))
+
+    const options = document.querySelector('.ledger-mid')!
     const buttons = [...options.querySelectorAll('.deck-list > .deck-action, .deck-list > .deck-group > .deck-action')]
     /* At spawn the derivation offers the reworked first screen —
        exactly six tiles, ranked: Approach, Enter the Shack,
        Attack, Your Pack, Explore, Move On — the ambient acts
        (investigate, look, search, climb, rest, wait) folded
        inside the last three boxes, every one of them still one
-       open away. They must be right there in the OPTIONS panel,
+       open away. They must be right there in the middle column,
        not behind the narration. */
     expect(buttons.length).toBe(6)
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
@@ -1153,64 +1174,143 @@ describe('deck layout: the options are on the surface, not buried', () => {
     expect(tileList.style.getPropertyValue('--tile-rows')).toBe('2')
     expect(tileList.querySelectorAll('.deck-tile').length).toBe(6)
     expect(options.querySelector('.deck-scene')).toBeNull()
-    /* buttons only: no text field in OPTIONS, or anywhere else */
+    /* buttons only: no text field in the middle column, or anywhere else */
     expect(options.querySelector('textarea')).toBeNull()
     expect(document.querySelector('textarea')).toBeNull()
     expect(document.querySelector('input[type="text"]')).toBeNull()
-    const happening = host.querySelector('.deck-happening')!
-    expect(happening.getAttribute('role')).toBe('button')
+    const entry = host.querySelector('.ledger-entry')!
+    expect(entry.getAttribute('role')).toBe('button')
     await speedUpHappening(host)
-    expect(happening.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
-    expect(document.querySelector('.deck')!.textContent).not.toContain('WHAT DO YOU DO?')
-    /* the band and every panel, present and UNlabelled — and LEADS
-       is NOT among the panels any more: it is a button on the rail */
-    for (const sel of ['.deck-rail', '.deck-you', '.deck-happening', '.deck-actions', '.deck-mapbox', '.deck-logbox']) {
+    expect(entry.querySelector('.deck-scene')?.textContent).toContain('You’re awake')
+    expect(document.querySelector('.ledger')!.textContent).not.toContain('WHAT DO YOU DO?')
+    /* every part of the table, present — and LEADS is NOT among
+       the panels any more: it is a tab on the table's top edge */
+    for (const sel of ['.ledger-tabs', '.ledger-entry', '.ledger-stamp', '.ledger-you', '.ledger-medal', '.ledger-mid', '.deck-mapbox', '.deck-logbox', '.deck-worldbox']) {
       expect(document.querySelector(sel), sel).not.toBeNull()
     }
     expect(document.querySelector('.deck-leads-panel')).toBeNull()
     expect(document.querySelector('.rail-leads')).not.toBeNull()
-    /* HAPPENING is a horizontal band ABOVE the panel row, not a
-       column inside it: it is the deck's first child, and the grid
-       (which holds the rail) is its sibling, not its parent */
-    const deckEl = document.querySelector('.deck')!
-    expect(deckEl.children[0]).toBe(happening)
-    expect(deckEl.children[1]).toBe(document.querySelector('.deck-grid'))
-    expect(happening.querySelector('.deck-grid')).toBeNull()
+    expect(document.querySelectorAll('.ledger-tabs .rail-btn').length).toBe(5)
+    /* the world status left the narration row in the ledger: the
+       entry holds no worldbox — the stamp below it does, live
+       with the world's own facts */
+    expect(entry.querySelector('.deck-worldbox')).toBeNull()
+    expect(document.querySelector('.ledger-stamp .worldbox-place')?.textContent).toContain('Clearing')
+    /* the navigation toggle rides the Main display: it enlarges
+       Main for tap-to-walk — the point-and-click round's mode
+       (Main grows, FP/Cinematic shrink to thumbnails that keep
+       tracking) — and collapses the table to its tabs, and back */
+    const toggle = document.querySelector('.view-expand') as HTMLButtonElement
+    expect(toggle).not.toBeNull()
+    expect(toggle.getAttribute('aria-label')).toBe('Enlarge the main view for navigation')
+    await act(async () => { toggle.click() })
+    expect(document.querySelector('.game-shell')!.className).toContain('nav-expanded')
+    expect(document.querySelector('.sim-zone')!.className).toContain('expanded')
+    expect(toggle.getAttribute('aria-label')).toBe('Show all three views')
+    await act(async () => { toggle.click() })
+    expect(document.querySelector('.game-shell')!.className).not.toContain('nav-expanded')
+    expect(document.querySelector('.sim-zone')!.className).not.toContain('expanded')
 
     await act(async () => { root.unmount() })
     host.remove()
   }, 30000)
 
-  it('the tile grid fits its panel: every view stands whole, nothing scrolls', () => {
+  it('the YOU aside prints only what the table does not already say: no duplicate day/weapon/place/light rows', async () => {
+    /* The four base rows (DAY, HOLDING, WHERE, LIGHT) used to ride
+       the YOU aside — 92px of facts the stamp already prints
+       (place, day, time, sky phase) and the Pack tab already holds
+       (the weapon). In a real browser at 1180x700 that duplication
+       pushed all three faction rows below the fold: 83px of hidden
+       scroll. The aside now prints only transient condition —
+       winded, injured, sheltered, high ground — and the standings
+       stay in view. */
+    localStorage.clear()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<App />) })
+    await act(async () => { buttonByText('NEW GAME')!.click() })
+    await act(async () => { buttonByText('BEGIN STORY')!.click() })
+    const you = () => document.querySelector('.ledger-you')!
+    /* at spawn there is no transient condition: no stats block
+       at all, and all three standings are present */
+    expect(you().querySelector('.deck-stats')).toBeNull()
+    expect(you().querySelectorAll('.deck-faction').length).toBe(3)
+    expect(you().textContent).not.toMatch(/DAY|HOLDING|WHERE|LIGHT/)
+    /* the facts still live on the table — in the stamp, not the aside */
+    expect(document.querySelector('.ledger-stamp .worldbox-place')?.textContent).toContain('Clearing')
+    expect(document.querySelector('.ledger-stamp .worldbox-day')?.textContent).toContain('DAY 1')
+    expect(document.querySelector('.ledger-stamp .worldbox-time')?.textContent).toContain('18:00')
+    expect(document.querySelector('.ledger-stamp .worldbox-phase')?.textContent).toContain('Dusk')
+    /* inside the shack the one condition that applies appears —
+       and nothing else creeps back in */
+    const shackTile = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
+      .find(el => el.querySelector('.deck-label')?.textContent?.trim() === 'Enter the Shack')!
+    await act(async () => { shackTile.click() })
+    expect(document.querySelector('.worldbox-place')?.textContent).toContain('Inside the Shack')
+    const stats = you().querySelector('.deck-stats')!
+    expect(stats).not.toBeNull()
+    expect(stats.textContent).toContain('SHELTER')
+    expect(stats.textContent).toContain('Inside the shack')
+    expect(you().textContent).not.toMatch(/DAY|HOLDING|WHERE|LIGHT/)
+    expect(you().querySelectorAll('.deck-faction').length).toBe(3)
+    await act(async () => { root.unmount() })
+    host.remove()
+  }, 30000)
+
+  it('the tile grid fits its column: every view stands whole, nothing scrolls', () => {
     /* THE FIT BATTERY (Jacob: "I don't want to scroll. The point
        of the tiles is so we don't have to scroll."). The old budget
        counted how many fixed 92px tiles stood above a scroll fade;
-       the fade is gone, and what is pinned now is FIT itself. For
-       a battery of representative views — derived from real states
-       below: top levels, every opened box, fights, a pending
-       question, the investigate picker — the shape the app
-       computes for the view (tileGridShape, deck.ts) must divide
-       the OPTIONS list's real height and width into tiles at or
-       above the usable floor (44px tall, ~100px wide), at the two
-       sizes that matter. The list's dimensions come from this
-       stylesheet's own numbers, the arithmetic the map test also
-       uses: the panel row stands shellH × sim-share − deck
-       margins 14 − the narration box − the deck's 10px gap tall,
-       and the list is that minus the panel's own chrome ≈40
-       (padding 18 + the slim title row ≈22). */
-    const simDesktop = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'desktop sim share') // 50
-    const narrationH = num(/\.deck-happening \{[^}]*min-height: (\d+)px/, 'narration box height') // 104
+       the fade is gone, and what is pinned now is FIT itself. The
+       ledger sizes itself — height: clamp(240px, 43% of the shell,
+       320px) — and the sim takes the rest. The OPTIONS list's
+       height is the ledger minus the tabs row (~23px: 11px of tab
+       padding + a 12px glyph), the columns' 12px bottom pad, the
+       mid column's own 12px of vertical padding, and the title +
+       context lines (~44px between them: a 10.5px mono title with
+       its 7px margin, a 13.5px context line at 1.25 with its 7px
+       margin). For a battery of representative views — derived
+       from real states below: top levels, every opened box,
+       fights, a pending question, the investigate picker — the
+       shape the app computes for the view (tileGridShape, deck.ts)
+       must divide the OPTIONS list's real height and width into
+       tiles at or above the usable floor (44px tall, ~100px wide),
+       at the two sizes that matter. (jsdom still proves no
+       layout; the browser run is the layout proof. This battery's
+       job is that the arithmetic the CSS encodes can never
+       silently drift from the arithmetic checked here.) */
+    expect(css).toContain('height: clamp(240px, calc(var(--app-height, 100dvh) * 0.43), 320px)')
+    const ledgerH = (shellH: number) => Math.min(320, Math.max(240, shellH * 0.43))
+    const tabPadV = (() => {
+      const m = /\.ledger-tabs \.rail-btn \{[^}]*?padding: (\d+)px \d+px (\d+)px/.exec(css)!
+      return Number(m[1]) + Number(m[2])
+    })()
+    const tabGlyph = num(/\.ledger-tabs \.rail-glyph \{[^}]*?font-size: (\d+)px/, 'tab glyph') // 12
+    const tabsH = tabPadV + tabGlyph // 23
+    const colsPadB = num(/\.ledger-cols \{[^}]*?padding: 0 \d+px (\d+)px/, 'columns bottom pad') // 12
+    const midPadV = (() => {
+      const m = /\.ledger-mid \{[^}]*?padding: (\d+)px \d+px (\d+)px/.exec(css)!
+      return Number(m[1]) + Number(m[2])
+    })() // 12
+    const titleFont = num(/\.deck-list-title \{[^}]*?font-size: ([\d.]+)px/, 'title font') // 10.5
+    const ctxFont = num(/\.deck-context \{[^}]*?font-size: ([\d.]+)px/, 'context font') // 13.5
+    expect(titleFont).toBe(10.5)
+    expect(ctxFont).toBe(13.5)
+    const chrome = 44 // title ≈20 + context ≈24, from the fonts above
+    const listH = (shellH: number) => ledgerH(shellH) - tabsH - colsPadB - midPadV - chrome
     const tileGap = num(/\.deck-list\.deck-tiles \{[^}]*?gap: (\d+)px/, 'tile grid gap') // 10
-    const listH = (shellH: number) => shellH * (1 - simDesktop / 100) - 14 - narrationH - 10 - 40
-    /* OPTIONS is the 1fr column of the deck grid (rail + YOU are
-       fixed, the side column takes the rest); the ≤1100px template
-       never reaches the iPad's 1180px, so one template rules both
-       sizes. The list is the column minus the panel's padding. */
-    const gridM = /\.deck-grid \{[^}]*grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/.exec(css)!
-    const listW = (shellW: number) =>
-      (shellW - Number(gridM[1]) - Number(gridM[2]) - 30) * (Number(gridM[3]) / (Number(gridM[3]) + Number(gridM[4]))) - 28
-    expect(listH(900)).toBe(282) // desktop, the number every round has used
-    expect(listH(820)).toBe(242) // iPad
+    expect(ledgerH(900)).toBe(320) // desktop, capped
+    expect(ledgerH(820)).toBe(320) // iPad, capped
+    expect(ledgerH(700)).toBeCloseTo(301, 0) // iPad, Safari chrome counted
+    expect(listH(900)).toBeCloseTo(229, 0)
+    expect(listH(820)).toBeCloseTo(229, 0)
+    expect(listH(700)).toBeCloseTo(210, 0)
+    /* The mid column is the shell minus the columns' 36px of side
+       padding, the two fixed columns (330 + 200) and the two 12px
+       gaps — minus the mid column's own 24px of side padding. */
+    const listW = (shellW: number) => shellW - 36 - 330 - 200 - 24 - 24
+    expect(listW(1180)).toBe(566)
 
     /* The grid itself swears off scrolling in the stylesheet: the
        fitted rows divide the panel, overflow is hidden, and no
@@ -1288,11 +1388,11 @@ describe('deck layout: the options are on the surface, not buried', () => {
        height × row count, via container queries); this battery
        pins the two sides together: every (step, rows) threshold
        in the table exists in the CSS at exactly the computed
-       list height, and for every battery view at desktop, iPad
-       and the shorter iPad height, the applicable step's content
-       budget — computed for a TWO-LINE label, the honest worst
-       case — fits inside the row the shape lands on. (jsdom
-       still proves no layout; the browser run is the layout
+       list height, and for every battery view at desktop, iPad,
+       the shorter iPad height and 640, the applicable step's
+       content budget — computed for a TWO-LINE label, the honest
+       worst case — fits inside the row the shape lands on.
+       (jsdom still proves no layout; the browser run is the layout
        proof. This battery's job is that the arithmetic the CSS
        encodes can never silently drift from the arithmetic
        checked here.) */
@@ -1318,75 +1418,140 @@ describe('deck layout: the options are on the surface, not buried', () => {
     for (const { state, view, tiles } of views) {
       const shape = tileGridShape(tiles)
       const label = `${state} / ${view} (${tiles} tiles → ${shape.cols}×${shape.rows})`
-      for (const shellH of [900, 820, 700]) {
+      for (const shellH of [900, 820, 700, 640]) {
         const rowH = (listH(shellH) - (shape.rows - 1) * tileGap) / shape.rows
         if (rowH < 32) continue // below the ladder: the short-screen rules own it (see the phone note)
         expect(stepFor(rowH).content, `${label} at shell ${shellH}: content fits its ${Math.round(rowH)}px row`).toBeLessThanOrEqual(rowH + 0.5)
       }
     }
-    /* Phone landscape 844×390, stated plainly: the shape still
-       fits (the same ≤4 rows divide a ~112px list), so nothing
-       scrolls there either — but the tiles stand ≈24px tall,
-       below the floor the real targets hold. The short-screen CSS
-       answers with label-only tiles; the number is pinned here so
-       it is a fact on record, not a quiet failure. */
-    const phoneListH = 390 * 0.58 - 10 - 60 - 10 - 34
+    /* Phone landscape 844×390, stated plainly: at ~390px tall the
+       short-screen rule gives the table 58% of the shell, so the
+       list stands ~136px and the shape still fits (the same ≤4
+       rows divide it), so nothing scrolls there either — but the
+       tiles stand below the floor the real targets hold. The
+       short-screen CSS answers with label-only tiles; the number
+       is pinned here so it is a fact on record, not a quiet
+       failure. */
+    const phoneListH = Math.min(240, 390 * 0.58) - tabsH - colsPadB - midPadV - chrome
     const clearing = tileGridShape(8)
     const phoneTileH = (phoneListH - (clearing.rows - 1) * 6) / clearing.rows
     expect(phoneTileH).toBeGreaterThan(20)
     expect(phoneTileH).toBeLessThan(44)
   })
 
-  it('the YOU card and the rail fit their row: the HP bar and LEADS are never the clipped part', () => {
-    /* THE DECK-FIT BATTERY (Jacob: "half the time the health bar
-       is cut off and the leads button too"). Reproduced in a real
-       browser at his iPad's geometry before the fix was written:
-       at 1180×700 the rail's five 44px touch floors plus gaps
-       need 252px of a 218px row, so LEADS stood 22px below the
-       screen's edge in EVERY state; the YOU card's fixed ~391px
-       of content sat in a 214px window, and the HP bar ended
-       15px above the fold with a one-line who-line, 3px with a
-       two-line one ("Apprentice · Discover the truth behind
-       strange lights"), and below the fold entirely once the
-       screen gave ~660px. The fix is the deck-fit ladder in
-       style.css: the .deck-grid row is a size container, the
-       card's portrait and the rail buttons' contents key on the
-       row's real height, and the LEADS count is a corner badge
-       that costs no height. This battery pins the arithmetic the
-       CSS encodes, the way the tile battery above pins the
-       tiles'. jsdom proves no layout — the browser run (1180×700
-       and 1180×820; clearing, Explore open, inside the shack, a
-       pending question, the road, combat at 8/10 and 6/10 HP,
-       the quarry, the lower passage, a two-line-who character,
-       and spot heights 680/660/640) is the layout proof; this
-       battery's job is that the numbers can never drift apart
-       silently again. */
-    const simShare = num(/\.sim-zone \{[^}]*flex: 0 0 (\d+)%/, 'sim share') // 50
-    const face = num(/\.narrator-face \{[^}]*?width: (\d+)px/, 'narrator face') // 88
-    /* the narration box stands face + 16px of padding + the
-       panels' 4px of border = 108 tall in the browser (its 104px
-       min-height is a floor the 88px face already exceeds), so
-       the deck row stands shell/2 − deck margins 14 − 108 − the
-       deck's 10px gap */
-    const rowH = (shellH: number) => shellH * (1 - simShare / 100) - 14 - (face + 16 + 4) - 10
-    expect(rowH(820)).toBe(278) // iPad, full height
-    expect(rowH(700)).toBe(218) // iPad, Safari chrome counted
+  it('the medallion and the tabs fit the table: the HP bar and LEADS are never the clipped part', () => {
+    /* THE LEDGER-FIT BATTERY (Jacob: "half the time the health bar
+       is cut off and the leads button too"). The old deck's
+       failures were a vertical rail dividing a 218px row and a
+       YOU card with ~391px of fixed content in a 214px window.
+       The ledger answers differently: the five buttons ride a
+       horizontal tab row on the table's top edge (their WIDTH is
+       the question now, not their height), and the YOU aside is a
+       medallion row + transient conditions + the three standings
+       that FITS its 52% cap — the four duplicate base rows
+       (DAY/HOLDING/WHERE/LIGHT) are gone from the aside entirely,
+       because the stamp already prints them; the fold lands below
+       the standings, never on the bar.
+       This battery pins the arithmetic the CSS encodes, the way
+       the tile battery above pins the tiles'. jsdom proves no
+       layout — the browser run (1180×700 and 1180×820; clearing,
+       Explore open, inside the shack, a pending question, the
+       road, combat at 8/10 and 6/10 HP, the quarry, the lower
+       passage, a two-line-who character, and spot heights
+       680/660/640) is the layout proof; this battery's job is
+       that the numbers can never drift apart silently again. */
+    const ledgerH = (shellH: number) => Math.min(320, Math.max(240, shellH * 0.43))
+    expect(ledgerH(820)).toBe(320)
+    expect(ledgerH(700)).toBeCloseTo(301, 0)
+    expect(ledgerH(640)).toBeCloseTo(275.2, 0)
+    expect(css).toContain('.ledger {')
+    expect(css).toContain('container-type: size')
 
-    /* the structure the ladder stands on */
-    const gridRule = /\.deck-grid \{([^}]*)\}/.exec(css)![1]
-    expect(gridRule).toContain('container-type: size')
-    const countRule = /\.rail-count \{([^}]*)\}/.exec(css)![1]
-    expect(countRule).toContain('position: absolute')
+    /* THE TABS. A tab's width model: the glyph, the button's inner
+       gap, the label at ~6px a mono char, and the side padding.
+       The LEADS tab carries its count inline (a badge would cover
+       the label on a 26px tab), so the count's width joins it.
+       The five tabs together must stay a strip on the table's
+       edge, well short of the ledger's width — that is the whole
+       of the old rail failure, restated horizontally. */
+    const tabGlyph = num(/\.ledger-tabs \.rail-glyph \{[^}]*?font-size: (\d+)px/, 'tab glyph')
+    const tabLabel = num(/\.ledger-tabs \.rail-label \{[^}]*?font-size: (\d+)px/, 'tab label')
+    const tabPadM = /\.ledger-tabs \.rail-btn \{[^}]*?padding: (\d+)px (\d+)px (\d+)px/.exec(css)!
+    const tabGap = num(/\.ledger-tabs \.rail-btn \{[^}]*?gap: (\d+)px/, 'tab inner gap')
+    const tabsGap = num(/\.ledger-tabs \{[^}]*?gap: (\d+)px/, 'tabs gap')
+    const tabW = (chars: number, extra = 0) => tabGlyph + tabGap + chars * 6 + 2 * Number(tabPadM[2]) + extra
+    const tabsW = tabW(7) + tabW(4) + tabW(4) + tabW(4) + tabW(5, 22) + 4 * tabsGap
+    expect(tabsW, 'five tabs + gaps stay a strip, not a bar').toBeLessThan(1144 * 0.6)
+    /* the tabs' height: vertical padding + the taller of glyph
+       and label — the row is the ledger's first flex child, so
+       the columns below it take whatever height remains */
+    const tabsH = Number(tabPadM[1]) + Number(tabPadM[3]) + Math.max(tabGlyph, tabLabel * 1.2)
+    expect(tabsH, 'tabs row height').toBeLessThanOrEqual(24)
 
-    /* one @container band's body, by brace matching; two bands
-       can share a header (the rail's and the card's 150–199), so
-       the caller names a marker the right body must contain */
-    const band = (min: number, max: number, marker: string): string => {
-      const head = `@container (min-height: ${min}px) and (max-height: ${max}px)`
+    /* THE LEFT COLUMN. Its height is the ledger minus the tabs
+       row and the columns' bottom pad. The stamp is ~28px, the
+       YOU aside is capped at 52% of the column, and the entry —
+       the shock absorber — keeps four lines of narration at
+       Jacob's sizes (700 and 820) and at least three and a half
+       at the honest sub-iPad heights, where it gives a few pixels
+       to the aside so the standings fit. (The entry scrolls to
+       its newest line by design, so a shorter entry costs a
+       sooner scroll, never a clipped fact.) */
+    const leftH = (shellH: number) => ledgerH(shellH) - tabsH - 12
+    const stampH = 28
+    const youCap = (shellH: number) => leftH(shellH) * 0.52
+    const entryH = (shellH: number) => leftH(shellH) - stampH - youCap(shellH) - 16
+    for (const shellH of [820, 700]) {
+      expect(entryH(shellH), `entry keeps four lines at shell ${shellH}`).toBeGreaterThanOrEqual(80)
+    }
+    for (const shellH of [660, 640]) {
+      expect(entryH(shellH), `entry keeps three and a half lines at shell ${shellH}`).toBeGreaterThanOrEqual(70)
+    }
+    /* THE YOU ASIDE'S CONTENT. Measured in a real browser: the
+       medallion row stands 56px (48px in the ≤300px band), a
+       condition row 20px (16px in the band), a standing row 15px
+       (14px in the band); the aside carries 6px of vertical
+       padding and a 6px margin above each block (4px in the band).
+       At spawn (no condition) and with one condition the whole
+       aside fits its cap at every height — the standings are
+       visible, not scrolled to. Two simultaneous conditions are
+       the edge: the last standing row's tail, by at most a row —
+       pinned here as a bound (≤12px over), not a target, so a
+       future change cannot silently widen it. */
+    const youContent = (shellH: number, effects: number) => {
+      const band = ledgerH(shellH) - 1 <= 300 // the container is the ledger's content box: border-box minus its 1px brass top border
+      const row = band ? 48 : 56
+      const effectRow = band ? 16 : 20
+      const factionRow = band ? 14 : 15
+      const margin = band ? 4 : 6
+      return row + effects * effectRow + (effects > 0 ? margin : 0) + 3 * factionRow + margin + 6
+    }
+    for (const shellH of [820, 700, 660, 640]) {
+      expect(youContent(shellH, 0), `YOU fits at spawn, shell ${shellH}`).toBeLessThanOrEqual(youCap(shellH))
+      expect(youContent(shellH, 1), `YOU fits with one condition, shell ${shellH}`).toBeLessThanOrEqual(youCap(shellH))
+      expect(youContent(shellH, 2) - youCap(shellH), `two conditions stay within a row of the cap, shell ${shellH}`).toBeLessThanOrEqual(12)
+    }
+    /* THE HP BAR. The medallion row is the YOU aside's first
+       child, so the bar sits one medallion into the aside — the
+       fold can never land on it, because the aside's cap leaves
+       the bar a full standing row clear of the column's bottom. */
+    const medalH = num(/\.ledger-medal \{[^}]*?height: (\d+)px/, 'medallion') // 56
+    for (const shellH of [820, 700, 660, 640]) {
+      const hpBottom = leftH(shellH) - youCap(shellH) + 4 + medalH
+      expect(hpBottom, `HP bar clears the fold at shell ${shellH}`).toBeLessThanOrEqual(leftH(shellH) - 24)
+    }
+
+    /* THE LEDGER'S OWN LADDER: three bands keyed on the table's
+       height, each stepping the face and the medallion down. One
+       band's body, by brace matching; the 245px band shares its
+       header with a tile-ladder step, so the caller names a marker
+       the right body must contain. */
+    const band = (max: number, marker: string): string => {
+      const head = `@container (max-height: ${max}px)`
       let from = 0
       for (;;) {
         const at = css.indexOf(head, from)
-        expect(at, `ladder band ${min}–${max} (${marker})`).toBeGreaterThanOrEqual(0)
+        expect(at, `ledger band ≤${max}px (${marker})`).toBeGreaterThanOrEqual(0)
         let depth = 0, i = css.indexOf('{', at)
         const start = i
         for (; i < css.length; i++) {
@@ -1398,102 +1563,27 @@ describe('deck layout: the options are on the surface, not buried', () => {
         from = at + head.length
       }
     }
-    const grab = (body: string, pattern: RegExp, label: string): number => {
-      const m = pattern.exec(body)
-      expect(m, label).not.toBeNull()
-      return Number(m![1])
+    for (const [max, face, medal] of [[300, 56, 48], [265, 48, 42], [245, 44, 38]] as const) {
+      const body = band(max, '.ledger-entry')
+      expect(body, `ledger band ≤${max}px shrinks the face`).toContain(`width: ${face}px`)
+      expect(body, `ledger band ≤${max}px shrinks the medallion`).toContain(`width: ${medal}px`)
     }
 
-    /* THE RAIL. A button's content model: the glyph (its
-       line-height is 1), the button's inner gap, the label at
-       ~1.2 line-height, and the button's vertical padding. The
-       count is a badge and costs nothing. The model must fit
-       the button the row deals: (row − 4 rail gaps) / 5. The
-       unstepped regime is the touch floor itself — five 44px
-       floors + 32px of gaps = 252 — which is exactly where the
-       first band takes over (its max is 251). */
-    expect(5 * 44 + 4 * 8).toBe(252)
-    type RailStep = { min: number; max: number; glyph: number; label: number; gap: number; padV: number; railGap: number }
-    const railSteps: RailStep[] = [
-      { min: 252, max: Number.POSITIVE_INFINITY, glyph: 16, label: 8.5, gap: 3, padV: 20, railGap: 8 },
-    ]
-    for (const [min, max] of [[200, 251], [150, 199]] as const) {
-      const body = band(min, max, '.rail-btn')
-      const btn = /\.rail-btn \{([^}]*)\}/.exec(body)![1]
-      expect(btn, `rail band ${min}–${max} releases the touch floor`).toContain('min-height: 0')
-      const railGapM = /\.deck-rail \{[^}]*?gap: (\d+)px/.exec(body)
-      railSteps.push({
-        min, max,
-        glyph: grab(body, /\.rail-glyph \{[^}]*?font-size: ([\d.]+)px/, 'rail glyph'),
-        label: grab(body, /\.rail-label \{[^}]*?font-size: ([\d.]+)px/, 'rail label'),
-        gap: grab(body, /\.rail-btn \{[^}]*?gap: (\d+)px/, 'rail button gap'),
-        padV: 2 * grab(body, /\.rail-btn \{[^}]*?padding: (\d+)px/, 'rail button padding'),
-        railGap: railGapM ? Number(railGapM[1]) : 8,
-      })
-    }
-    const railModel = (s: RailStep) => s.glyph + s.gap + s.label * 1.2 + s.padV
-    const railButton = (row: number, s: RailStep) => (row - 4 * s.railGap) / 5
-
-    /* THE YOU CARD. The identity model — panel top to the HP
-       bar's bottom edge, the stretch that must never reach the
-       fold: top padding + the portrait (its width share of the
-       card's content width at its fixed 4/3 aspect) + the name
-       plaque net of its 13px overlap + the who-line at TWO lines
-       (the honest worst case) + the HP row and its margin. It
-       must clear the panel's inner bottom by a full standing
-       row (24px), so the fold lands in the stats — the card's
-       scrollable tail, by design — and never on the bar. */
-    type YouStep = { min: number; max: number; padTop: number; padH: number; portraitPct: number; nameFont: number; namePadV: number; whoFont: number; hpMargin: number }
-    const youSteps: YouStep[] = [
-      { min: 300, max: Number.POSITIVE_INFINITY, padTop: 10, padH: 24, portraitPct: 100, nameFont: 17, namePadV: 7, whoFont: 11.5, hpMargin: 9 },
-    ]
-    for (const [min, max] of [[250, 299], [200, 249], [150, 199]] as const) {
-      const body = band(min, max, '.deck-you')
-      const you = /\.deck-you \{([^}]*)\}/.exec(body)![1]
-      const pad = /padding: (\d+)px (\d+)px/.exec(you)!
-      const namePadM = /\.deck-name \{[^}]*?padding: (\d+)px \d+px (\d+)px/.exec(body)
-      const whoM = /\.deck-who \{[^}]*?font-size: ([\d.]+)px/.exec(body)
-      youSteps.push({
-        min, max,
-        padTop: Number(pad[1]), padH: 2 * Number(pad[2]),
-        portraitPct: grab(body, /\.deck-portrait \{[^}]*?width: (\d+)%/, 'portrait width'),
-        nameFont: grab(body, /\.deck-name \{[^}]*?font-size: (\d+)px/, 'name font'),
-        namePadV: namePadM ? Number(namePadM[1]) + Number(namePadM[2]) : 7,
-        /* the tallest band leaves the who-line at its base size */
-        whoFont: whoM ? Number(whoM[1]) : 11.5,
-        hpMargin: grab(body, /\.deck-hp \{[^}]*?margin-top: (\d+)px/, 'hp margin'),
-      })
-    }
-    const youModel = (s: YouStep) => {
-      const contentW = 200 - 4 - s.padH // the grid's 200px YOU column, minus the card's border and padding
-      const portraitH = (contentW * s.portraitPct / 100) * 3 / 4
-      const nameNet = s.nameFont * 1.3 + s.namePadV - 13
-      const whoH = s.whoFont * 1.2 * 2
-      return s.padTop + portraitH + nameNet + whoH + s.hpMargin + 13
-    }
-
-    /* every step must fit the tightest row its band serves, and
-       Jacob's rows by name — the full 820, the chrome-eaten 700,
-       and the 660/640 the bar used to die at */
-    for (const s of railSteps) {
-      const row = Math.min(s.min === 252 ? rowH(820) : s.min, s.max)
-      expect(railModel(s), `rail step ${s.min}–${s.max} at row ${row}`).toBeLessThanOrEqual(railButton(row, s) + 0.5)
-    }
-    for (const s of youSteps) {
-      const row = s.min
-      expect(youModel(s), `you step ${s.min}–${s.max} at row ${row}`).toBeLessThanOrEqual(row - 2 - 24)
-    }
-    const stepFor = <T extends { min: number; max: number }>(steps: T[], row: number): T =>
-      steps.find(s => row >= s.min && row <= s.max) ?? steps[steps.length - 1]
-    for (const shellH of [820, 700, 660, 640]) {
-      const row = rowH(shellH)
-      const rs = stepFor(railSteps, row)
-      expect(railModel(rs), `rail at shell ${shellH} (row ${row})`).toBeLessThanOrEqual(railButton(row, rs) + 0.5)
-      const ys = stepFor(youSteps, row)
-      expect(youModel(ys), `you card at shell ${shellH} (row ${row})`).toBeLessThanOrEqual(row - 2 - 24)
-    }
+    /* NAV-EXPANDED: the table collapses to its tabs alone while
+       the point-and-click round's expanded mode runs (the toggle
+       is pinned by the DOM test above; this pins the CSS the
+       collapse relies on). The side views are NOT hidden here —
+       PnC keeps them as 96px thumbnails that keep tracking — so
+       there is deliberately no rule hiding .fp-box/.cine-box. */
+    expect(css).toContain('.game-shell.nav-expanded .ledger { height: auto; container-type: normal; }')
+    expect(css).toContain('.game-shell.nav-expanded .ledger-cols { display: none; }')
+    expect(css).not.toContain('.game-shell.nav-expanded .fp-box')
+    /* the map/log split the right column 45/55 — the map test
+       below recomputes the panel from these same numbers */
+    expect(css).toContain('.ledger-right .deck-mapbox { flex: 0 0 45%;')
   })
 })
+
 
 describe('buttons only: creation, leads, and the rail (typing retired)', () => {
   /* Jacob: "Get rid of the typing completely." These tests pin the
@@ -1758,16 +1848,19 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
     await act(async () => { buttonByText('BEGIN STORY')!.click() })
     const face = host.querySelector('.deck-happening .narrator-face')
     expect(face).not.toBeNull()
-    /* Face LEFT, text middle, world status right (Jacob's
-     * annotated screenshot: the face moves left so another box
-     * can stand where it was): the face's container is the row's
-     * FIRST element, and the world-status box — the face's old
-     * home — is its last, live with the world's own facts. */
+    /* Face LEFT, text middle (Jacob's annotated screenshot: the
+     * face moves left so another box can stand where it was):
+     * the face's container is the entry's FIRST element, and the
+     * world-status box — the face's old home — is the clerk's
+     * stamp at the entry's foot now, live with the world's own
+     * facts. */
     const box = host.querySelector('.deck-happening')!
     expect(box.firstElementChild?.className).toContain('deck-narrator')
-    expect(box.lastElementChild?.className).toContain('deck-worldbox')
-    expect(box.querySelector('.worldbox-place')?.textContent).toContain('Clearing')
-    expect(box.querySelector('.worldbox-day')?.textContent).toBe('DAY 1')
+    expect(box.lastElementChild?.className).toContain('deck-narration-body')
+    const stamp = host.querySelector('.ledger-stamp')!
+    expect(stamp.querySelector('.deck-worldbox')).not.toBeNull()
+    expect(stamp.querySelector('.worldbox-place')?.textContent).toContain('Clearing')
+    expect(stamp.querySelector('.worldbox-day')?.textContent).toBe('DAY 1')
     let sawSpeaking = face!.getAttribute('data-speaking') === 'true'
     const deadline = Date.now() + 12000
     while (Date.now() < deadline && face!.getAttribute('data-speaking') !== 'false') {
@@ -1808,38 +1901,37 @@ describe('the narrator, the true-proportioned map, and the living OPTIONS box', 
 
     /* The proportions contract, computed from the sources: the
      * svg's viewBox aspect must sit within 12% of the panel's
-     * real aspect at desktop and iPad sizes (panel width from the
-     * grid template in style.css; the map panel is HALF the side
-     * column's width — map and log stand side by side now, equal
-     * shares with a 10px gap between them — and the full panel-
-     * row height, from the deck budget: shell minus sim share,
-     * margins, narration box, gap). The first sheet missed by
-     * ~180%; the panoramic sheet fit its strip; this square one
-     * (300×330, aspect ≈0.91) sits within ~7% of the desktop
-     * panel (aspect ≈0.97, taller now that the narration box
-     * shrank and the panel row grew) and ~8% of the iPad's
-     * (aspect ≈0.84). */
+     * real aspect at desktop and iPad sizes. The map is a folded
+     * corner now: the right column is 200px fixed, the map takes
+     * 45% of the column's inner height (the ledger minus the tabs
+     * row ~23px and the columns' 12px bottom pad, minus the 8px
+     * gap between map and log), and the sheet is cropped to the
+     * surface only (300×175). Below 700px of shell the short-screen
+     * ledger gives the log its three entries and the sheet
+     * stretches — the drift there is pinned as a fact, not hidden:
+     * ~10% at 640, ~24% at 560, ~29% at 390. */
     const appSrc = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8')
     const vb = /className="deck-map" viewBox="0 0 (\d+) (\d+)"/.exec(appSrc)!
     const viewAspect = Number(vb[1]) / Number(vb[2])
-    const cssText = readFileSync(join(process.cwd(), 'src/style.css'), 'utf8')
-    const cssNum = (pattern: RegExp): number => Number(pattern.exec(cssText)![1])
-    const narrationH = cssNum(/\.deck-happening \{[^}]*min-height: (\d+)px/)
-    const grid = (pattern: RegExp) => {
-      const m = pattern.exec(cssText)!
-      return { fixed: Number(m[1]) + Number(m[2]), sideFr: Number(m[4]), totalFr: Number(m[3]) + Number(m[4]) }
+    const ledgerH = (shellH: number) =>
+      shellH <= 560 ? Math.min(240, shellH * 0.58) : Math.min(320, Math.max(240, shellH * 0.43))
+    const panelAspect = (shellH: number) => {
+      const colH = ledgerH(shellH) - 23 - 12
+      const mapH = (colH - 8) * 0.45
+      return 200 / mapH
     }
-    const panelAspect = (shellW: number, shellH: number, g: { fixed: number; sideFr: number; totalFr: number }) => {
-      const sideW = (shellW - 28 - g.fixed - 30) * (g.sideFr / g.totalFr)
-      const gridH = shellH * 0.5 - 14 - narrationH - 10
-      return ((sideW - 10) / 2) / gridH
-    }
-    const desktop = grid(/grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)
-    const ipad = grid(/@media \(max-width: 1100px\) \{\s*\.deck-grid \{ grid-template-columns: (\d+)px (\d+)px minmax\(0, ([\d.]+)fr\) minmax\(0, ([\d.]+)fr\)/)
-    for (const [name, aspect] of [['desktop', panelAspect(1440, 900, desktop)], ['ipad', panelAspect(1180, 820, ipad)]] as const) {
+    for (const [name, shellH] of [['desktop 900', 900], ['iPad 820', 820], ['iPad 700', 700], ['iPad 640', 640]] as const) {
+      const aspect = panelAspect(shellH)
       const drift = Math.abs(viewAspect - aspect) / aspect
       expect(drift, `${name}: viewBox aspect ${viewAspect.toFixed(2)} vs panel ${aspect.toFixed(2)}`).toBeLessThanOrEqual(0.12)
     }
+    /* short screens: the stretch is bounded and on the record */
+    const drift560 = Math.abs(viewAspect - panelAspect(560)) / panelAspect(560)
+    expect(drift560).toBeGreaterThan(0.12)
+    expect(drift560).toBeLessThan(0.25)
+    const drift390 = Math.abs(viewAspect - panelAspect(390)) / panelAspect(390)
+    expect(drift390).toBeGreaterThan(0.25)
+    expect(drift390).toBeLessThan(0.32)
   }, 30000)
 
   it('OPTIONS wears the fight: combat raises the shield theme and emblem; open country rests it', async () => {
