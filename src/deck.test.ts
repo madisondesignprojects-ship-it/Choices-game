@@ -275,33 +275,32 @@ describe('deck derivation coverage', () => {
     expect(commands(chamber())).toContain('approach the altar')
   })
 
-  /* The condensing (Jacob, over his annotated screenshot of a
-   * clearing grid numbered to 12: "if we can help it, there
-   * shouldn't be 12 actions to choose"). The ambient tail folds
-   * into two shared boxes — EXPLORE (investigate / look / search
-   * / climb) and PASS TIME (rest / wait, which also retires the
-   * screenshot's two identical moon buttons) — and the top level
-   * becomes a tight set of boxes. Nothing is removed: the
-   * flattened command set still carries every ambient command,
-   * and the coverage battery above resolves each one through the
-   * extra layer. */
-  it('the top level is a tight set of boxes — 8 at the clearing, 7 at the quarry', () => {
+  /* The rework (Jacob: "I don't like how the tile system is set
+   * up still" — too many choices, the interesting action buried
+   * among housekeeping). The top level is RANKED — pursue tiles,
+   * people, the place's signature, Attack — and CAPPED at six:
+   * the tail is three boxes now, YOUR PACK (Gather folded in),
+   * EXPLORE (investigate / look / search / climb) and MOVE ON
+   * (the routes, annotated, with rest / wait riding along).
+   * Nothing is removed: the flattened command set still carries
+   * every command, and the coverage battery above resolves each
+   * one through the extra layer. */
+  it('the top level is six tiles or fewer — 6 at the clearing, 5 at the quarry', () => {
     const topLabels = (w: GameState) => deriveDeckActions(w).entries.map(e => e.label)
     expect(topLabels(spawn())).toEqual([
-      'Enter the Shack', 'Attack', 'Approach', 'Gather',
-      'Your Pack', 'Travel', 'Explore', 'Pass Time',
+      'Approach', 'Enter the Shack', 'Attack',
+      'Your Pack', 'Explore', 'Move On',
     ])
     expect(topLabels(quarryFresh())).toEqual([
-      'Approach', 'Attack', 'Gather', 'Your Pack',
-      'Take the Road', 'Explore', 'Pass Time',
+      'Approach', 'Attack', 'Your Pack', 'Explore', 'Move On',
     ])
   })
 
-  it('the ambient acts live inside Explore and Pass Time — folded, not removed', () => {
+  it('the ambient acts live inside Explore and Move On — folded, not removed', () => {
     expect(groupChildren(spawn(), 'Explore').map(a => a.command))
       .toEqual(['investigate', 'look around', 'search', 'climb'])
-    expect(groupChildren(spawn(), 'Pass Time').map(a => a.command))
-      .toEqual(['rest', 'wait'])
+    expect(groupChildren(spawn(), 'Move On').map(a => a.command))
+      .toEqual(['take the road', 'travel to the quarry', 'rest', 'wait'])
     /* the flattened set — what the coverage battery executes —
        still carries every ambient command exactly once */
     const cmds = commands(spawn())
@@ -346,13 +345,14 @@ describe('the tile code: color means action type', () => {
     expect(byCommand(w, 'go in the shack')).toMatchObject({ color: 'move', meta: 'MOVE · THE SHACK' })
     expect(groupOf(w, 'Attack')).toMatchObject({ color: 'danger' })
     expect(groupOf(w, 'Approach')).toMatchObject({ color: 'move' })
-    expect(groupOf(w, 'Gather')).toMatchObject({ color: 'loot' })
     expect(groupOf(w, 'Your Pack')).toMatchObject({ color: 'loot' })
-    expect(groupOf(w, 'Travel')).toMatchObject({ color: 'move' })
+    expect(groupOf(w, 'Move On')).toMatchObject({ color: 'move' })
     expect(groupOf(w, 'Explore')).toMatchObject({ color: 'seek' })
-    expect(groupOf(w, 'Pass Time')).toMatchObject({ color: 'rest' })
+    /* Gather folded into the pack: its pickups ride in there,
+     * still loot-blue */
+    expect(groupChildren(w, 'Your Pack').map(a => a.command)).toContain('pick up a stick')
     /* travel metas name the destination the route actually reaches */
-    const travel = groupChildren(w, 'Travel')
+    const travel = groupChildren(w, 'Move On').filter(a => a.kind === 'travel')
     expect(travel.find(a => a.command === 'take the road')?.meta).toBe('MOVE · EASTBOUND TRACK')
     expect(travel.find(a => a.command === 'travel to the quarry')?.meta).toBe('MOVE · THE OLD QUARRY')
   })
@@ -579,9 +579,10 @@ describe('the fit rule: the grid sizes itself to the view', () => {
   it('picks the fewest columns that keep the view within the row ceiling', () => {
     expect(tileGridShape(2)).toEqual({ cols: 2, rows: 1 }) // a yes/no: two equal answers
     expect(tileGridShape(3)).toEqual({ cols: 2, rows: 2 }) // inside the shack
-    expect(tileGridShape(5)).toEqual({ cols: 2, rows: 3 }) // an opened Explore
-    expect(tileGridShape(8)).toEqual({ cols: 2, rows: 4 }) // the clearing's top level
-    expect(tileGridShape(9)).toEqual({ cols: 3, rows: 3 }) // the clearing with Bramble's talk tile up
+    expect(tileGridShape(5)).toEqual({ cols: 3, rows: 2 }) // an opened Explore: back + four, standing big
+    expect(tileGridShape(6)).toEqual({ cols: 3, rows: 2 }) // the capped top level — the calm shape
+    expect(tileGridShape(8)).toEqual({ cols: 2, rows: 4 }) // a full Position box + BACK
+    expect(tileGridShape(9)).toEqual({ cols: 3, rows: 3 }) // the investigate picker on a rich scene
     expect(tileGridShape(10)).toEqual({ cols: 3, rows: 4 }) // a full Position box + BACK
     expect(tileGridShape(13)).toEqual({ cols: 4, rows: 4 }) // beyond the boxes: a fourth column before a fifth row
     expect(tileGridShape(0)).toEqual({ cols: 2, rows: 1 })

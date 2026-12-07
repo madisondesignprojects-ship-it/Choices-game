@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { advanceWorldTime, createWorld, migrateWorldState, playerWeapon, resolveScenario, type GameState } from './engine'
-import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
+import { deriveDeckActions, deriveMap, isInsideShack, MAP_EDGES, nextStepFor, tileGridShape, type DeckAction, type DeckEntry, type DeckGroup } from './deck'
 import SceneView, { CharacterModel, FirstPersonView, NarratorFace, sceneName, ZoneBackdrop } from './scene'
 import { modeForWorld, playSfx, setAmbientEnabled, setAudioEnabled, setAudioMode, setAudioVolume, setMusicEnabled, setSfxEnabled } from './audio'
 import { setVoiceEnabled, startVoiceLine } from './voice'
@@ -74,8 +74,8 @@ const KIND_ICONS: Record<DeckAction['kind'], string> = {
   investigate: 'eye', creature: 'attack', combat: 'attack', take: 'take', item: 'pack', rest: 'moon', misc: 'compass', use: 'spark',
 }
 const GROUP_ICONS: Record<string, string> = {
-  'Approach': 'approach', 'Attack': 'attack', 'Gather': 'gather', 'Your Pack': 'pack', 'Travel': 'travel', 'Throw': 'spark',
-  'Explore': 'eye', 'Pass Time': 'moon',
+  'Approach': 'approach', 'Attack': 'attack', 'Your Pack': 'pack', 'Throw': 'spark',
+  'Explore': 'eye', 'Pass Time': 'moon', 'Move On': 'travel', 'More': 'compass',
 }
 const groupIconName = (entry: DeckGroup): string =>
   GROUP_ICONS[entry.label] ?? (entry.children.some(c => c.kind === 'talk') ? 'talk' : 'compass')
@@ -892,6 +892,11 @@ export default function App() {
               <span>ACTIONS</span>
               {notice && <span className={`deck-notice ${notice === 'accepted' ? 'good' : 'bad'}`}>{notice === 'accepted' ? 'THE WORLD ANSWERS' : 'THE WORLD REFUSES'}</span>}
             </div>
+            {/* The context line: what am I doing here, at a glance —
+             * the immediate situation in plain words, derived from
+             * the same state as the tiles (deck.ts contextLineFor).
+             * It states; it never asks, and it never invents. */}
+            {deck.contextLine && <div className="deck-context">{deck.contextLine}</div>}
             <div
               className={`deck-list deck-tiles${optionsView === 'grid' || optionsView === 'pending' ? ' view-grid' : ' view-open'}`}
               ref={listRef}
@@ -1128,13 +1133,22 @@ export default function App() {
                     return entries.length ? (
                       <div key={category} className="journal-group">
                         <h4>{category === 'lead' ? 'LEADS' : category === 'commitment' ? 'COMMITMENTS' : category === 'rumor' ? 'RUMORS' : 'DISCOVERIES'} · {entries.length}</h4>
-                        {entries.map(entry => (
-                          <div key={entry.id} className="journal-entry">
-                            <b>{entry.title}{entry.status !== 'open' ? ` / ${entry.status.toUpperCase()}` : ''}</b>
-                            <span>{entry.text}</span>
-                            <small>DAY {entry.day} · {entry.time}</small>
-                          </div>
-                        ))}
+                        {entries.map(entry => {
+                          /* Every open thread names its next step,
+                           * in plain words, under its name — derived
+                           * from the thread's own state (deck.ts
+                           * nextStepFor), so the journal is a way
+                           * forward, not just a record. */
+                          const nextStep = nextStepFor(world, entry)
+                          return (
+                            <div key={entry.id} className="journal-entry">
+                              <b>{entry.title}{entry.status !== 'open' ? ` / ${entry.status.toUpperCase()}` : ''}</b>
+                              <span>{entry.text}</span>
+                              {nextStep && <span className="journal-next">{nextStep}</span>}
+                              <small>DAY {entry.day} · {entry.time}</small>
+                            </div>
+                          )
+                        })}
                       </div>
                     ) : null
                   })}

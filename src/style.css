@@ -237,6 +237,16 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .deck-notice { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.2px; font-weight: 400; }
 .deck-notice.good { color: #a8c686; }
 .deck-notice.bad { color: #e08a7d; }
+/* The context line: the immediate situation in plain words, one
+   slim line under ACTIONS — what am I doing here, at a glance.
+   Serif italic, parchment-dim; it states the moment the tiles
+   below are the answer to. It takes one line of the panel; the
+   tile list's own fit ladder absorbs the height. */
+.deck-context {
+  font-family: var(--serif, Georgia, serif); font-style: italic;
+  font-size: 13.5px; line-height: 1.25; color: #e6d9b8;
+  margin: 0 0 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* YOU card */
 .deck-you {
@@ -906,6 +916,9 @@ button, input, select, textarea, label, a { touch-action: manipulation; }
 .journal-entry { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid rgba(236, 228, 210, 0.08); }
 .journal-entry b { font-size: 15px; color: #f0e7d0; }
 .journal-entry span { font-size: 14.5px; line-height: 1.4; color: var(--ink); }
+/* An open thread's next step, named in plain words under its
+   record — the journal as a way forward, not just a log. */
+.journal-entry .journal-next { color: #ffc46b; font-size: 13.5px; }
 .journal-entry small, .quiet { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--ink-dim); }
 .standing-row {
   display: flex; justify-content: space-between; gap: 14px;

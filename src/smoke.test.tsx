@@ -93,7 +93,10 @@ const buttonByText = (text: string) =>
  * one) and click it. Keys are the commands the retired typed line
  * took; the map is the button each command became. */
 const DECK_LABELS: Record<string, string> = {
-  'travel to the quarry': 'Travel to the Old Quarry',
+  /* the route tile is annotated with what waits at its end —
+     at this point in a fresh game, Tomas's scarf is still lying
+     at the quarry, and the tile says so */
+  'travel to the quarry': "Travel to the Old Quarry (Tomas's scarf)",
   /* attacks collapse like approaches now: the dog is a child of
      the one Attack button, labelled by name alone */
   'attack the dog': 'The Feral Dog',
@@ -1119,29 +1122,29 @@ describe('deck layout: the options are on the surface, not buried', () => {
 
     const options = document.querySelector('.deck-actions')!
     const buttons = [...options.querySelectorAll('.deck-list > .deck-action, .deck-list > .deck-group > .deck-action')]
-    /* At spawn the derivation offers a tight first screen of
-       boxes — exactly eight: Enter the Shack, Attack, Approach,
-       Gather, Your Pack, Travel, Explore, Pass Time — the ambient
-       acts (investigate, look, search, climb, rest, wait) folded
-       inside the last two, every one of them still one open away.
-       They must be right there in the OPTIONS panel, not behind
-       the narration. */
-    expect(buttons.length).toBe(8)
+    /* At spawn the derivation offers the reworked first screen —
+       exactly six tiles, ranked: Approach, Enter the Shack,
+       Attack, Your Pack, Explore, Move On — the ambient acts
+       (investigate, look, search, climb, rest, wait) folded
+       inside the last three boxes, every one of them still one
+       open away. They must be right there in the OPTIONS panel,
+       not behind the narration. */
+    expect(buttons.length).toBe(6)
     expect(buttons.map(b => b.textContent).join(' ')).toContain('Enter the Shack')
     /* THE FIT, at the DOM level (Jacob: no scrolling): the list
-       carries the shape the fit rule computed for these 8 tiles —
-       2 columns × 4 rows of EQUAL cells (no wide tile any more) —
+       carries the shape the fit rule computed for these 6 tiles —
+       3 columns × 2 rows of EQUAL cells (no wide tile any more) —
        as data attributes and CSS vars, and every tile of the view
        is present in it. (jsdom has no layout engine, so
        scrollHeight proves nothing here; the arithmetic battery in
        the next test is the fit proof, and this pins that the app
        asks for the shape it derived.) */
     const tileList = document.querySelector<HTMLElement>('.deck-list.deck-tiles')!
-    expect(tileList.dataset.tileCols).toBe('2')
-    expect(tileList.dataset.tileRows).toBe('4')
-    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('2')
-    expect(tileList.style.getPropertyValue('--tile-rows')).toBe('4')
-    expect(tileList.querySelectorAll('.deck-tile').length).toBe(8)
+    expect(tileList.dataset.tileCols).toBe('3')
+    expect(tileList.dataset.tileRows).toBe('2')
+    expect(tileList.style.getPropertyValue('--tile-cols')).toBe('3')
+    expect(tileList.style.getPropertyValue('--tile-rows')).toBe('2')
+    expect(tileList.querySelectorAll('.deck-tile').length).toBe(6)
     expect(options.querySelector('.deck-scene')).toBeNull()
     /* buttons only: no text field in OPTIONS, or anywhere else */
     expect(options.querySelector('textarea')).toBeNull()
@@ -1586,18 +1589,23 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     /* the numbers are ON the buttons, in order, heads included —
        the number a player sees is the key that presses it */
     const numbered = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
-    expect(numbered.length).toBeGreaterThanOrEqual(8)
+    expect(numbered.length).toBe(6)
     numbered.forEach((el, i) => {
       expect(el.querySelector('.deck-num')?.textContent, `button ${i + 1} carries its number`).toBe(String(i + 1))
     })
-    /* key 1 presses the first option exactly as a click would: at
-       spawn that is Enter the Shack, and the world moves inside.
+    /* a number key presses the tile that wears it, exactly as a
+       click would: at spawn the people rank first, so Enter the
+       Shack wears 2 — press 2 and the world moves inside.
        (Where-you-are is read off the world-status box now: the
        centre display's plate names the display — "Main" — in
        every state, at Jacob's word.) */
     expect(host.querySelector('.main-box .view-label')?.textContent).toBe('Main')
     expect(host.querySelector('.worldbox-place')?.textContent).not.toContain('Inside')
-    await act(async () => { key('1') })
+    const shackTile = [...host.querySelectorAll<HTMLElement>('.deck-list .deck-action')]
+      .find(el => el.querySelector('.deck-label')?.textContent?.trim() === 'Enter the Shack')!
+    const shackKey = shackTile.querySelector('.deck-num')?.textContent?.trim()
+    expect(shackKey).toBe('2')
+    await act(async () => { key(shackKey!) })
     expect(host.querySelector('.main-box .view-label')?.textContent).toBe('Main')
     expect(host.querySelector('.worldbox-place')?.textContent).toContain('Inside the Shack')
     /* an open overlay keeps its own keys: with the Journal up, a
@@ -1636,14 +1644,14 @@ describe('buttons only: creation, leads, and the rail (typing retired)', () => {
     expect(host.querySelector('.deck-list.deck-tiles'), 'the OPTIONS section opens as a tile grid').not.toBeNull()
     /* every tile is ONE cell — the double-wide priority tile is
        dead (Jacob: "Why is 1 so long for that selection box? Just
-       make them all fit."). The first tile is still the way
-       onward, Enter the Shack in movement teal, but it stands the
+       make them all fit."). The reworked ranking puts the people
+       first: the first tile is Approach, in movement teal, the
        same size as everything beside it, and the panel's header
        says ACTIONS in every state. */
     expect(host.querySelector('.deck-tile.tile-wide'), 'no tile spans wide').toBeNull()
     expect(host.querySelector('.deck-list-title span')?.textContent).toBe('ACTIONS')
     const first = host.querySelector<HTMLElement>('.deck-tile')
-    expect(deckLabelOf(first!)).toBe('Enter the Shack')
+    expect(deckLabelOf(first!)).toBe('Approach')
     expect(first!.className).toContain('tile-move')
     const approachBox = [...host.querySelectorAll<HTMLElement>('.deck-tile.deck-group-head')]
       .find(el => deckLabelOf(el) === 'Approach')

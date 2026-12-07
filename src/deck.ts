@@ -103,6 +103,12 @@ export type DeckModel = {
   pending: DeckAction[] | null
   entries: DeckEntry[]
   inCombat: boolean
+  /** The slim line at the top of the ACTIONS panel naming the
+   * immediate situation in plain words — what am I doing here, at
+   * a glance. Derived from real state only (presence, pending
+   * threads, scene signature state); it states, never asks, and
+   * never invents. See contextLineFor. */
+  contextLine: string | null
 }
 
 /* ------------------------------------------------------------------ */
@@ -133,6 +139,15 @@ export const TILE_MAX_ROWS = 4
 
 export function tileGridShape(tileCount: number): { cols: number; rows: number } {
   if (tileCount <= 0) return { cols: 2, rows: 1 }
+  /* The top level is capped at six tiles now (see THE SIX-TILE
+   * RULE in the derivation), and six or fewer tiles stand in the
+   * calm shapes: a single pair, a 2×2, or a 3×2 — the biggest
+   * tiles the panel can give them. Bigger views (an opened box
+   * and its BACK tile, the investigate picker) keep the older
+   * ladder: the fewest columns that hold the row ceiling. */
+  if (tileCount <= 2) return { cols: 2, rows: 1 }
+  if (tileCount <= 4) return { cols: 2, rows: 2 }
+  if (tileCount <= 6) return { cols: 3, rows: 2 }
   for (const cols of [2, 3, 4]) {
     const rows = Math.ceil(tileCount / cols)
     if (rows <= TILE_MAX_ROWS) return { cols, rows }
@@ -241,8 +256,14 @@ function metaFor(world: GameState, action: DeckAction, color: TileColor): string
 }
 
 const GROUP_COLORS: Record<string, TileColor> = {
-  Approach: 'move', Attack: 'danger', Throw: 'danger', Gather: 'loot',
-  'Your Pack': 'loot', Travel: 'move', Explore: 'seek', 'Pass Time': 'rest',
+  Approach: 'move', Attack: 'danger', Throw: 'danger',
+  'Your Pack': 'loot', Explore: 'seek', 'Pass Time': 'rest',
+  /* the leaving-and-resting box: teal while it carries routes,
+   * violet in its Pass Time shape (no routes to offer) */
+  'Move On': 'move',
+  /* the pressure drawer (see enforceTileCap): it wears the color
+   * of whatever it first absorbed, set at merge time */
+  More: 'seek',
   /* combat's condensed boxes: the fight's own coat for the verbs
    * of body and trickery, sage for settling it with words, blue
    * for the pack's contents (their children keep their own colors
@@ -345,6 +366,25 @@ function combatActions(s: GameState): DeckEntry[] {
   if (s.player.skills.includes('minor magic') && !combat.healUsed) items.push(act('Mend My Wounds', 'cast mending'))
   if (s.player.inventory.includes('waterskin')) items.push(act('Drink from the Waterskin', 'drink from the waterskin'))
   if (items.length) out.push({ label: 'Items', kind: 'group', children: items })
+  /* THE SIX-TILE RULE reaches the fight too (see the derivation):
+   * the fullest NPC fight — a surrender standing, a throwable in
+   * hand, mending unspent — stacks eight tiles, so the boxes fold
+   * into each other until six remain: Throw pours into Maneuvers
+   * (a thrown stone IS a maneuver), then Maneuvers pours into
+   * Position. Strike and a surrender's answers never fold — the
+   * fight's heartbeat stays one tap away. Ordinary fights (five
+   * tiles or fewer) never see this. */
+  const foldGroupInto = (fromLabel: string, intoLabel: string) => {
+    const from = out.findIndex(e => e.label === fromLabel)
+    const into = out.findIndex(e => e.kind === 'group' && e.label === intoLabel)
+    if (from < 0 || into < 0 || from === into) return
+    const source = out[from]
+    const target = out[into] as DeckGroup
+    target.children = [...target.children, ...(source.kind === 'group' ? source.children : [source])]
+    out.splice(from, 1)
+  }
+  if (out.length > 6) foldGroupInto('Throw', 'Maneuvers')
+  if (out.length > 6) foldGroupInto('Maneuvers', 'Position')
   return out
 }
 
@@ -352,7 +392,7 @@ function combatActions(s: GameState): DeckEntry[] {
 /* People                                                              */
 /* ------------------------------------------------------------------ */
 
-function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
+function npcEntries(s: GameState, npc: NPCState, skipCommands: ReadonlySet<string> = new Set()): DeckEntry | null {
   if (npc.alive === false) return null
   if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) return null
   const radius = INTERACTION_RADIUS[npc.id] ?? 2.5
@@ -361,21 +401,21 @@ function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
   if (d > radius) {
     return { label: `Approach ${npc.name}`, command: `approach ${npc.name}`, kind: 'approach' }
   }
-  const children: DeckAction[] = [{ label: `Talk to ${first}`, command: `talk to ${npc.name}`, kind: 'talk' }]
+  const allChildren: DeckAction[] = [{ label: `Talk to ${first}`, command: `talk to ${npc.name}`, kind: 'talk' }]
   const inv = s.player.inventory
   if (npc.id === 'mara-venn') {
-    if (npc.trust >= 0) children.push({ label: 'Ask About Her Brother', command: 'ask Mara about her brother', kind: 'talk' })
-    if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) children.push({ label: "Tell Her About Tomas's Note", command: 'tell Mara about the note', kind: 'talk' })
-    if (has(s, 'found_milestone_mark') && !has(s, 'told_mara_milestone')) children.push({ label: 'Tell Her About the Milestone', command: 'tell Mara about the milestone', kind: 'talk' })
-    if (inv.includes('blue scarf')) children.push({ label: 'Give Her the Blue Scarf', command: 'give the blue scarf to Mara', kind: 'item' })
-    if (!has(s, 'mara_helped')) children.push({ label: 'Offer to Help', command: 'offer to help Mara', kind: 'talk' })
-    if (has(s, 'mara_wronged')) children.push({ label: 'Apologize', command: 'apologize to Mara', kind: 'talk' })
-    children.push({ label: 'Follow Her', command: 'follow Mara', kind: 'misc' })
-    children.push({ label: 'Threaten Her', command: 'threaten Mara', kind: 'talk' })
+    if (npc.trust >= 0) allChildren.push({ label: 'Ask About Her Brother', command: 'ask Mara about her brother', kind: 'talk' })
+    if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) allChildren.push({ label: "Tell Her About Tomas's Note", command: 'tell Mara about the note', kind: 'talk' })
+    if (has(s, 'found_milestone_mark') && !has(s, 'told_mara_milestone')) allChildren.push({ label: 'Tell Her About the Milestone', command: 'tell Mara about the milestone', kind: 'talk' })
+    if (inv.includes('blue scarf')) allChildren.push({ label: 'Give Her the Blue Scarf', command: 'give the blue scarf to Mara', kind: 'item' })
+    if (!has(s, 'mara_helped')) allChildren.push({ label: 'Offer to Help', command: 'offer to help Mara', kind: 'talk' })
+    if (has(s, 'mara_wronged')) allChildren.push({ label: 'Apologize', command: 'apologize to Mara', kind: 'talk' })
+    allChildren.push({ label: 'Follow Her', command: 'follow Mara', kind: 'misc' })
+    allChildren.push({ label: 'Threaten Her', command: 'threaten Mara', kind: 'talk' })
   } else if (npc.id === 'old-bramble') {
-    children.push({ label: 'Ask About the Road', command: 'ask Old Bramble about the road', kind: 'talk' })
-    children.push({ label: 'Ask About the Quarry', command: 'ask Old Bramble about the quarry', kind: 'talk' })
-    if (inv.includes('creased family portrait') && !has(s, 'bramble_portrait_seen')) children.push({ label: 'Show the Portrait', command: 'show the portrait to Old Bramble', kind: 'talk' })
+    allChildren.push({ label: 'Ask About the Road', command: 'ask Old Bramble about the road', kind: 'talk' })
+    allChildren.push({ label: 'Ask About the Quarry', command: 'ask Old Bramble about the quarry', kind: 'talk' })
+    if (inv.includes('creased family portrait') && !has(s, 'bramble_portrait_seen')) allChildren.push({ label: 'Show the Portrait', command: 'show the portrait to Old Bramble', kind: 'talk' })
   } else if (npc.id === 'derren-holt') {
     const keepers = standingOf(s, 'quarry-keepers')
     if (keepers <= -2) {
@@ -383,18 +423,23 @@ function npcEntries(s: GameState, npc: NPCState): DeckEntry | null {
        * resolver leaves open at this standing. */
       return { label: npc.name, kind: 'group', children: [{ label: 'Apologize', command: 'apologize to Derren', kind: 'talk' }] }
     }
-    children.push({ label: 'Ask About Tomas', command: 'ask Derren about Tomas', kind: 'talk' })
-    children.push({ label: 'Ask About the Lights', command: 'ask Derren about the lights', kind: 'talk' })
+    allChildren.push({ label: 'Ask About Tomas', command: 'ask Derren about Tomas', kind: 'talk' })
+    allChildren.push({ label: 'Ask About the Lights', command: 'ask Derren about the lights', kind: 'talk' })
     if (inv.includes('debt marker') && !has(s, 'debt_paid')) {
-      if (!has(s, 'derren_named_debt')) children.push({ label: 'Ask About the Debt Marker', command: 'ask Derren about the debt marker', kind: 'talk' })
-      else children.push({ label: 'Give Him the Debt Marker', command: 'give the debt marker to Derren', kind: 'item' })
+      if (!has(s, 'derren_named_debt')) allChildren.push({ label: 'Ask About the Debt Marker', command: 'ask Derren about the debt marker', kind: 'talk' })
+      else allChildren.push({ label: 'Give Him the Debt Marker', command: 'give the debt marker to Derren', kind: 'item' })
     }
-    if (npc.trust >= 0 && !has(s, 'derren_winch_hint')) children.push({ label: 'Ask About the Winch', command: 'ask Derren about the winch', kind: 'talk' })
-    if (!has(s, 'derren_helped')) children.push({ label: 'Offer to Help', command: 'offer to help Derren', kind: 'talk' })
-    if (has(s, 'derren_wronged')) children.push({ label: 'Apologize', command: 'apologize to Derren', kind: 'talk' })
-    children.push({ label: 'Follow Him', command: 'follow Derren', kind: 'misc' })
-    children.push({ label: 'Threaten Him', command: 'threaten Derren', kind: 'talk' })
+    if (npc.trust >= 0 && !has(s, 'derren_winch_hint')) allChildren.push({ label: 'Ask About the Winch', command: 'ask Derren about the winch', kind: 'talk' })
+    if (!has(s, 'derren_helped')) allChildren.push({ label: 'Offer to Help', command: 'offer to help Derren', kind: 'talk' })
+    if (has(s, 'derren_wronged')) allChildren.push({ label: 'Apologize', command: 'apologize to Derren', kind: 'talk' })
+    allChildren.push({ label: 'Follow Him', command: 'follow Derren', kind: 'misc' })
+    allChildren.push({ label: 'Threaten Him', command: 'threaten Derren', kind: 'talk' })
   }
+  /* A thread step this person is waiting on already stands at
+   * the top level as a pursue tile (see pursueActions) — the same
+   * command is not offered twice. Talk always remains, so the
+   * group never empties. */
+  const children = allChildren.filter(a => !skipCommands.has(a.command))
   return { label: npc.name, kind: 'group', children }
 }
 
@@ -439,66 +484,23 @@ function npcAttackActions(s: GameState): DeckAction[] {
 }
 
 function sceneEntries(s: GameState): DeckAction[] {
+  /* The scene's SIGNATURE tiles only. Everything that is a thread's
+   * next step — the winch, the scarf, the light, the writing, the
+   * fragment, the tablet, the wallow, the stray's dinner — is
+   * derived by pursueActions and stands ahead of these; what
+   * remains here is the place itself: its door in and out, and the
+   * anti-silence presence of its great objects once their thread
+   * has been served. */
   const out: DeckAction[] = []
-  const inv = s.player.inventory
   if (s.scene === 'clearing' || s.scene === 'road') {
     out.push({ label: 'Enter the Shack', command: 'go in the shack', kind: 'enter', meta: 'MOVE · THE SHACK' })
   }
-  if (s.scene === 'road') {
-    const stray = (s.creatures ?? []).find(c => c.id === 'road-dog')
-    if (stray?.alive && stray.fledDay !== s.day && inv.includes('dried rations') && !has(s, 'fed_road_dog')) {
-      out.push({ label: 'Feed the Stray Dog', command: 'feed the stray dog', kind: 'talk', meta: 'TALK · IT REMEMBERS MEALS' })
-    }
-    /* The wallow only gives up its secret once the boar is off its
-     * ground — dead, or driven off for the day. While the boar
-     * stands in it, the deck offers nothing: the resolver would
-     * only describe the landlord. */
-    const boar = (s.creatures ?? []).find(c => c.id === 'track-boar')
-    if (boar && (!boar.alive || boar.fledDay === s.day) && !has(s, 'found_second_fragment')) {
-      out.push({ label: "Search the Boar's Wallow", command: "search the boar's wallow", kind: 'investigate', meta: 'INVESTIGATE · WHAT IT GUARDED' })
-    }
-  }
-  if ((s.scene === 'clearing' || s.scene === 'quarry') && has(s, 'road_dog_shadowing') && inv.includes('dried rations') && !has(s, 'fed_road_dog')) {
-    const stray = (s.creatures ?? []).find(c => c.id === 'road-dog')
-    if (stray?.alive && stray.fledDay !== s.day) {
-      out.push({ label: 'Feed the Stray Dog', command: 'feed the stray dog', kind: 'talk', meta: 'TALK · IT REMEMBERS MEALS' })
-    }
-  }
-  if (s.scene === 'quarry') {
-    if (!has(s, 'winch_repaired')) {
-      /* The approach is offered whenever the winch is out of reach
-       * — knowledge or not: investigating it refuses from beyond
-       * its radius too, and no listed action may dead-end on
-       * distance. Repair itself still waits for know-how + reach. */
-      if (dist(s, WINCH_POS.x, WINCH_POS.z) > 2.0) out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
-      else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use', meta: 'REPAIR' })
-      /* At the winch without the know-how, the winch still gets a
-       * verb (the same anti-silence rule as the stone door): its
-       * examination describes the jammed gear Derren can explain. */
-      else out.push({ label: 'Examine the Winch', command: 'examine the winch', kind: 'investigate' })
-    }
-    if (has(s, 'winch_repaired')) out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter', meta: 'MOVE · LOWER PASSAGE' })
-    if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) {
-      if (dist(s, SCARF_POS.x, SCARF_POS.z) <= 1.5) out.push({ label: 'Take the Blue Scarf', command: 'take the blue scarf', kind: 'take' })
-      else out.push({ label: 'Approach the Blue Scarf', command: 'approach the blue scarf', kind: 'approach' })
-    }
-    if (!has(s, 'studied_quarry_light')) {
-      if (dist(s, LIGHT_POS.x, LIGHT_POS.z) <= 2.0) out.push({ label: 'Study the Strange Light', command: 'study the strange light', kind: 'use' })
-      else out.push({ label: 'Approach the Strange Light', command: 'approach the strange light', kind: 'approach' })
-    }
-  }
   if (s.scene === 'lower-passage') {
-    if (!has(s, 'found_tomas_note')) {
-      if (dist(s, WRITING_POS.x, WRITING_POS.z) <= 4.0) out.push({ label: 'Read the Scratched Writing', command: 'read the scratched writing', kind: 'use' })
-      else out.push({ label: 'Approach the Scratched Writing', command: 'approach the scratched writing', kind: 'approach' })
-    }
     if (dist(s, DOOR_POS.x, DOOR_POS.z) > 2.0) {
       out.push({ label: 'Approach the Stone Door', command: 'approach the stone door', kind: 'approach' })
     } else if (has(s, 'stone_door_open')) {
       out.push({ label: 'Enter the Chamber', command: 'step through the door', kind: 'enter', meta: 'MOVE · DEEP CHAMBER' })
-    } else if (inv.includes('orange glass fragment')) {
-      out.push({ label: 'Fit the Fragment into the Door', command: 'insert the orange glass fragment into the stone door', kind: 'use' })
-    } else {
+    } else if (!s.player.inventory.includes('orange glass fragment')) {
       /* THE STUCK-AT-THE-DOOR TRAP (Jacob's live bug, reproduced by
        * playing to this exact state): standing AT the sealed door
        * without the fragment, this chain used to offer NOTHING —
@@ -508,23 +510,22 @@ function sceneEntries(s: GameState): DeckAction[] {
        * The door must always have a presence in the deck: examining
        * it answers with the description of the orange-glass socket —
        * which is also the hint that sends the player back up to
-       * the strange light. */
+       * the strange light. (With the fragment in hand, the pursue
+       * derivation offers the Fit itself, ahead of this.) */
       out.push({ label: 'Examine the Stone Door', command: 'examine the stone door', kind: 'investigate' })
     }
     out.push({ label: 'Climb Back to the Quarry', command: 'go back up', kind: 'exit', meta: 'MOVE · THE OLD QUARRY' })
   }
   if (s.scene === 'deep-chamber') {
-    if (!has(s, 'found_ancient_tablet')) {
-      if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Take the Ancient Tablet', command: 'take the tablet', kind: 'take' })
-      else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
-    } else {
+    if (has(s, 'found_ancient_tablet')) {
       /* The altar after the tablet: the same trap as the passage
        * door — the room's reason for existing offered no verb at
        * all once its prize was taken (and once the altar had been
        * investigated, the Investigate button was gone too). The
        * altar stays examinable, and approachable from across the
        * room: a finished room is a place you can still stand in,
-       * not a bare corridor to the exit. */
+       * not a bare corridor to the exit. (Before the take, the
+       * pursue derivation offers the approach and the take.) */
       if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Examine the Altar', command: 'examine the altar', kind: 'investigate' })
       else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
     }
@@ -542,18 +543,164 @@ function sceneEntries(s: GameState): DeckAction[] {
   return out
 }
 
-function gatherGroup(s: GameState): DeckGroup | null {
-  if (s.scene !== 'clearing' && s.scene !== 'road' && s.scene !== 'quarry') return null
+/* ------------------------------------------------------------------ */
+/* Pursue: the next step of every open thread, offered where it      */
+/* happens (Jacob: "I have to guess what to do and it's not even     */
+/* like a puzzle — it's just laid out shitty")                       */
+/*                                                                   */
+/* THE NO-GUESSING RULE: every open thread offers its next step as  */
+/* a tile, in the place where the step happens, named for the step  */
+/* itself. A step that belongs to a person stands at the top level  */
+/* while you are with them (and steps out of their talk group, so   */
+/* nothing is offered twice); a step that belongs to a place is an  */
+/* approach while you are far from it and the step itself once you */
+/* are in reach — never a tile the resolver would refuse for        */
+/* distance. Steps whose moment is in your pack (the tablet that    */
+/* wants reading with a new fragment beside it, the letter that     */
+/* wants opening) stand wherever you are. What a pursue tile does   */
+/* not cover, the LEADS journal names in plain words (nextStepFor)  */
+/* and the travel tiles annotate (destinationThread).               */
+/* ------------------------------------------------------------------ */
+
+const MILESTONE_POS = { x: 6.5, z: -2 }
+const WALLOW_POS = { x: 5.5, z: -6 }
+
+const journalOpen = (s: GameState, id: string) =>
+  s.journal.some(e => e.id === id && e.status === 'open')
+
+function pursueActions(s: GameState): DeckAction[] {
+  const out: DeckAction[] = []
   const inv = s.player.inventory
-  const children: DeckAction[] = []
-  if (s.scene !== 'quarry' && !inv.includes('heavy branch')) children.push({ label: 'Take a Heavy Branch', command: 'pick up a branch', kind: 'take' })
-  if (!inv.includes('sturdy stick')) children.push({ label: 'Take a Sturdy Stick', command: 'pick up a stick', kind: 'take' })
-  if (!inv.includes('smooth stone')) children.push({ label: 'Take a Smooth Stone', command: 'pick up a stone', kind: 'take' })
-  if (!inv.includes('pinecone')) children.push({ label: 'Take a Pinecone', command: 'pick up a pinecone', kind: 'take' })
-  return children.length ? { label: 'Gather', kind: 'group', children } : null
+  const creature = (id: string) => (s.creatures ?? []).find(c => c.id === id)
+
+  /* --- steps that belong to a person, while you are with them --- */
+  const npcHere = (id: string) => {
+    const npc = s.npcs.find(n => n.id === id)
+    if (!npc || npc.alive === false) return null
+    if (!(NPC_SCENES[npc.id] ?? []).includes(s.scene)) return null
+    return dist(s, npc.x, npc.z) <= (INTERACTION_RADIUS[npc.id] ?? 2.5) ? npc : null
+  }
+  if (npcHere('mara-venn')) {
+    if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) {
+      out.push({ label: "Tell Her About Tomas's Note", command: 'tell Mara about the note', kind: 'talk', meta: 'TALK · HIS OWN WORDS' })
+    }
+    if (has(s, 'found_milestone_mark') && !has(s, 'told_mara_milestone')) {
+      out.push({ label: 'Tell Her About the Milestone', command: 'tell Mara about the milestone', kind: 'talk', meta: 'TALK · HIS INITIALS' })
+    }
+    if (inv.includes('blue scarf')) {
+      out.push({ label: 'Give Her the Blue Scarf', command: 'give the blue scarf to Mara', kind: 'item', meta: 'LOOT · IT WAS HIS' })
+    }
+  }
+  if (npcHere('old-bramble')) {
+    if (inv.includes('creased family portrait') && !has(s, 'bramble_portrait_seen')) {
+      out.push({ label: 'Show the Portrait', command: 'show the portrait to Old Bramble', kind: 'talk', meta: 'TALK · IT REMEMBERS FACES' })
+    }
+  }
+  if (npcHere('derren-holt') && standingOf(s, 'quarry-keepers') > -2) {
+    if (inv.includes('debt marker') && !has(s, 'debt_paid')) {
+      if (!has(s, 'derren_named_debt')) out.push({ label: 'Ask About the Debt Marker', command: 'ask Derren about the debt marker', kind: 'talk', meta: 'TALK · THE OLD DEBT' })
+      else out.push({ label: 'Give Him the Debt Marker', command: 'give the debt marker to Derren', kind: 'item', meta: 'LOOT · SETTLE IT' })
+    }
+  }
+
+  /* --- steps that belong to a place --- */
+  if (s.scene === 'clearing' || s.scene === 'road') {
+    /* Mara's milestone (and the keepers' cache buried at its base,
+     * which the same investigation turns up): the step is offered
+     * from either scene the milestone stands in — as the approach
+     * while it is beyond the handler's auto-approach reach, and as
+     * the check itself once you are close enough that the handler
+     * walks you the rest of the way. */
+    const milestoneWanted =
+      (journalOpen(s, 'lead-milestone') || journalOpen(s, 'commitment-mara-request') ||
+        journalOpen(s, 'rumor-bramble-keepers-cache')) && !has(s, 'found_milestone_mark')
+    if (milestoneWanted) {
+      if (dist(s, MILESTONE_POS.x, MILESTONE_POS.z) > 4.0) {
+        out.push({ label: 'Approach the Milestone', command: 'approach the milestone', kind: 'approach' })
+      } else {
+        out.push({ label: 'Check the Milestone', command: 'check the milestone', kind: 'investigate', meta: "INVESTIGATE · MARA'S REQUEST" })
+      }
+    }
+  }
+  if (s.scene === 'road') {
+    /* The wallow gives up its fragment only with the boar off its
+     * ground, and its handler only walks you in from close by —
+     * approaching the wallow by name means approaching the boar,
+     * so the step is offered where it can honestly be taken: in
+     * the boar's own ground, in reach. From farther off, the
+     * travel annotation and the journal's next step carry it. */
+    const boar = creature('track-boar')
+    if (boar && (!boar.alive || boar.fledDay === s.day) && !has(s, 'found_second_fragment') &&
+        dist(s, WALLOW_POS.x, WALLOW_POS.z) <= 4.0) {
+      out.push({ label: "Search the Boar's Wallow", command: "search the boar's wallow", kind: 'investigate', meta: 'INVESTIGATE · WHAT IT GUARDED' })
+    }
+  }
+  /* The stray's dinner: the dog thread's step, wherever the dog
+   * honestly is — on its track, or at the tree line of the place
+   * it has followed you to. */
+  const stray = creature('road-dog')
+  if (stray?.alive && stray.fledDay !== s.day && inv.includes('dried rations') && !has(s, 'fed_road_dog')) {
+    if (s.scene === 'road' || ((s.scene === 'clearing' || s.scene === 'quarry') && has(s, 'road_dog_shadowing'))) {
+      out.push({ label: 'Feed the Stray Dog', command: 'feed the stray dog', kind: 'talk', meta: 'TALK · IT REMEMBERS MEALS' })
+    }
+  }
+  if (s.scene === 'quarry') {
+    if (!has(s, 'winch_repaired')) {
+      /* The approach is offered whenever the winch is out of reach
+       * — knowledge or not: investigating it refuses from beyond
+       * its radius too, and no listed action may dead-end on
+       * distance. Repair itself still waits for know-how + reach. */
+      if (dist(s, WINCH_POS.x, WINCH_POS.z) > 2.0) out.push({ label: 'Approach the Winch', command: 'approach the winch', kind: 'approach' })
+      else if (WINCH_KNOWLEDGE.some(f => has(s, f))) out.push({ label: 'Repair the Winch', command: 'repair the winch', kind: 'use', meta: 'REPAIR' })
+      /* At the winch without the know-how, the winch still gets a
+       * verb (the same anti-silence rule as the stone door): its
+       * examination describes the jammed gear Derren can explain. */
+      else out.push({ label: 'Examine the Winch', command: 'examine the winch', kind: 'investigate' })
+    } else {
+      out.push({ label: 'Descend into the Lower Passage', command: 'descend', kind: 'enter', meta: 'MOVE · LOWER PASSAGE' })
+    }
+    if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) {
+      if (dist(s, SCARF_POS.x, SCARF_POS.z) <= 1.5) out.push({ label: 'Take the Blue Scarf', command: 'take the blue scarf', kind: 'take' })
+      else out.push({ label: 'Approach the Blue Scarf', command: 'approach the blue scarf', kind: 'approach' })
+    }
+    if (!has(s, 'studied_quarry_light')) {
+      if (dist(s, LIGHT_POS.x, LIGHT_POS.z) <= 2.0) out.push({ label: 'Study the Strange Light', command: 'study the strange light', kind: 'use' })
+      else out.push({ label: 'Approach the Strange Light', command: 'approach the strange light', kind: 'approach' })
+    }
+  }
+  if (s.scene === 'lower-passage') {
+    if (!has(s, 'found_tomas_note')) {
+      if (dist(s, WRITING_POS.x, WRITING_POS.z) <= 4.0) out.push({ label: 'Read the Scratched Writing', command: 'read the scratched writing', kind: 'use' })
+      else out.push({ label: 'Approach the Scratched Writing', command: 'approach the scratched writing', kind: 'approach' })
+    }
+    if (!has(s, 'stone_door_open') && inv.includes('orange glass fragment') && dist(s, DOOR_POS.x, DOOR_POS.z) <= 2.0) {
+      out.push({ label: 'Fit the Fragment into the Door', command: 'insert the orange glass fragment into the stone door', kind: 'use' })
+    }
+  }
+  if (s.scene === 'deep-chamber' && !has(s, 'found_ancient_tablet')) {
+    if (dist(s, ALTAR_POS.x, ALTAR_POS.z) <= 2.0) out.push({ label: 'Take the Ancient Tablet', command: 'take the tablet', kind: 'take' })
+    else out.push({ label: 'Approach the Altar', command: 'approach the altar', kind: 'approach' })
+  }
+
+  /* --- steps that live in the pack, wherever you are standing --- */
+  if (inv.includes('ancient stone tablet')) {
+    const stage = (inv.includes('orange glass fragment') ? 1 : 0) + (inv.includes('veined orange fragment') ? 1 : 0)
+    if ((stage >= 1 && !has(s, 'inscription_stage_1')) || (stage >= 2 && !has(s, 'inscription_stage_2'))) {
+      out.push({ label: 'Read the Ancient Tablet', command: 'read the ancient stone tablet', kind: 'item', meta: 'INVESTIGATE · IT READS MORE NOW' })
+    }
+  }
+  if (inv.includes('sealed letter') && !has(s, 'letter_opened') && journalOpen(s, 'lead-motivation-letter')) {
+    out.push({ label: 'Open the Sealed Letter', command: 'open the sealed letter', kind: 'item', meta: 'INVESTIGATE · IT HAS WAITED' })
+  }
+  return out
 }
 
-function packGroup(s: GameState): DeckGroup | null {
+/* Gather has folded into Your Pack (the six-tile cap leaves no
+ * room for two loot boxes, and from the player's seat they were
+ * always one question — what can I pick up or use?). The pack's
+ * own item actions come first, then what the ground here offers,
+ * then the inventory check. */
+function packGroup(s: GameState, skipCommands: ReadonlySet<string> = new Set()): DeckGroup {
   const inv = s.player.inventory
   const children: DeckAction[] = []
   if (inv.includes('waterskin')) children.push({ label: 'Drink from the Waterskin', command: 'drink from the waterskin', kind: 'item' })
@@ -567,23 +714,81 @@ function packGroup(s: GameState): DeckGroup | null {
   if (s.player.skills.includes('minor magic') && s.player.health < s.player.maxHealth) {
     children.push({ label: 'Mend My Wounds', command: 'cast mending', kind: 'item' })
   }
+  if (s.scene === 'clearing' || s.scene === 'road' || s.scene === 'quarry') {
+    if (s.scene !== 'quarry' && !inv.includes('heavy branch')) children.push({ label: 'Take a Heavy Branch', command: 'pick up a branch', kind: 'take' })
+    if (!inv.includes('sturdy stick')) children.push({ label: 'Take a Sturdy Stick', command: 'pick up a stick', kind: 'take' })
+    if (!inv.includes('smooth stone')) children.push({ label: 'Take a Smooth Stone', command: 'pick up a stone', kind: 'take' })
+    if (!inv.includes('pinecone')) children.push({ label: 'Take a Pinecone', command: 'pick up a pinecone', kind: 'take' })
+  }
   children.push({ label: 'Check My Gear', command: 'check my gear', kind: 'item' })
-  return { label: 'Your Pack', kind: 'group', children }
+  /* A step already standing at the top level as a pursue tile
+   * (the tablet that reads more now, the letter that wants
+   * opening) is not offered a second time inside the pack. */
+  return { label: 'Your Pack', kind: 'group', children: children.filter(a => !skipCommands.has(a.command)) }
 }
 
-function travelEntries(s: GameState): DeckEntry[] {
-  const routes: DeckAction[] = []
-  if (s.scene === 'clearing') {
-    routes.push({ label: 'Take the Road East', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' })
-    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' })
-  } else if (s.scene === 'road') {
-    routes.push({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' })
-  } else if (s.scene === 'quarry') {
-    routes.push({ label: 'Take the Road', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' })
+/* What waits at a destination, when a thread does — the travel
+ * tile names it, so going somewhere is a decision, not a guess.
+ * First match wins; the order is the threads' urgency, not the
+ * alphabet's. Null when nothing waits: the tile stays plain. */
+function destinationThread(s: GameState, to: string): string | null {
+  const inv = s.player.inventory
+  if (to === 'road') {
+    if ((journalOpen(s, 'lead-milestone') || journalOpen(s, 'commitment-mara-request')) && !has(s, 'found_milestone_mark')) return "Mara's milestone"
+    if (inv.includes('blue scarf') || (has(s, 'found_tomas_note') && !has(s, 'told_mara_note'))) return 'Mara is waiting'
+    const boar = (s.creatures ?? []).find(c => c.id === 'track-boar')
+    if (boar && (!boar.alive || boar.fledDay === s.day) && !has(s, 'found_second_fragment')) return "the boar's wallow"
+    return null
   }
-  if (routes.length === 1) return routes
-  if (routes.length > 1) return [{ label: 'Travel', kind: 'group', children: routes }]
-  return []
+  if (to === 'quarry') {
+    if (!has(s, 'winch_repaired') && WINCH_KNOWLEDGE.some(f => has(s, f))) return 'the winch, and the way down'
+    if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) return "Tomas's scarf"
+    if (!has(s, 'studied_quarry_light')) return 'the strange light'
+    if (has(s, 'winch_repaired')) return 'the way down'
+    return null
+  }
+  return null
+}
+
+/* The leaving box: every route out of here, annotated with what
+ * waits at its end, and — because leaving and letting the hours
+ * go are the same decision from where the player stands — Rest
+ * and Wait ride in the same box. It is called MOVE ON while it
+ * carries a route; in the places with no route to offer (inside
+ * the shack, below ground) it keeps its older name, PASS TIME,
+ * and its violet. */
+function moveOnGroup(s: GameState): DeckGroup {
+  const routes: DeckAction[] = []
+  /* Inside the shack there are no routes — the Leave tile is the
+   * way out, and the box is Pass Time there, as it is below
+   * ground. */
+  if (isInsideShack(s)) {
+    return {
+      label: 'Pass Time', kind: 'group',
+      children: [
+        { label: 'Rest', command: 'rest', kind: 'rest' },
+        { label: 'Wait', command: 'wait', kind: 'rest' },
+      ],
+    }
+  }
+  const annotate = (a: DeckAction, to: string): DeckAction => {
+    const thread = destinationThread(s, to)
+    return thread ? { ...a, label: `${a.label} (${thread})` } : a
+  }
+  if (s.scene === 'clearing') {
+    routes.push(annotate({ label: 'Take the Road East', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' }, 'road'))
+    routes.push(annotate({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' }, 'quarry'))
+  } else if (s.scene === 'road') {
+    routes.push(annotate({ label: 'Travel to the Old Quarry', command: 'travel to the quarry', kind: 'travel', meta: 'MOVE · THE OLD QUARRY' }, 'quarry'))
+  } else if (s.scene === 'quarry') {
+    routes.push(annotate({ label: 'Take the Road', command: 'take the road', kind: 'travel', meta: 'MOVE · EASTBOUND TRACK' }, 'road'))
+  }
+  const children: DeckAction[] = [
+    ...routes,
+    { label: 'Rest', command: 'rest', kind: 'rest' },
+    { label: 'Wait', command: 'wait', kind: 'rest' },
+  ]
+  return { label: routes.length ? 'Move On' : 'Pass Time', kind: 'group', children }
 }
 
 /* One verb, many targets, one button. Jacob's rule, stated first
@@ -654,7 +859,7 @@ export function deriveDeckActions(world: GameState): DeckModel {
     }
     pending.push({ label: 'No', command: 'no', kind: 'deny' })
     pending.forEach(a => paintAction(world, a))
-    return { pendingTitle: 'THE WORLD ASKS', pending, entries: [], inCombat: false }
+    return { pendingTitle: 'THE WORLD ASKS', pending, entries: [], inCombat: false, contextLine: contextLineFor(world) }
   }
   if (!world.combat && world.pendingInvestigate && world.pendingInvestigate.length > 0) {
     const offered = INVESTIGABLES.filter(e => world.pendingInvestigate!.includes(e.id) && e.scenes.includes(world.scene))
@@ -672,47 +877,49 @@ export function deriveDeckActions(world: GameState): DeckModel {
       }
       pending.push({ label: 'Not Now', command: 'no', kind: 'deny' })
       pending.forEach(a => paintAction(world, a))
-      return { pendingTitle: 'WHICH ONE DO THEY PICK?', pending, entries: [], inCombat: false }
+      return { pendingTitle: 'WHICH ONE DO THEY PICK?', pending, entries: [], inCombat: false, contextLine: contextLineFor(world) }
     }
   }
   if (world.combat) {
-    return { pendingTitle: null, pending: null, entries: paintEntries(world, combatActions(world)), inCombat: true }
+    return { pendingTitle: null, pending: null, entries: paintEntries(world, combatActions(world)), inCombat: true, contextLine: contextLineFor(world) }
   }
 
+  /* THE SIX-TILE RULE (the tile rework): the top level is RANKED,
+   * then CAPPED. Ranked: an open thread's next step first (the
+   * pursue tiles — what this moment is about), then the people
+   * who are here, then the place's own signature tiles, then the
+   * fight that could start, then the three boxes that are always
+   * true — Your Pack (Gather folded in), Explore, and Move On
+   * (the routes, annotated with what waits at their end, with
+   * Rest and Wait riding along). Capped: six tiles, hard — the
+   * grid is a calm 3×2 at most, every label at full size. In the
+   * ordinary states the ranking alone lands at six or fewer; the
+   * crowded ones (the road with every thread open at once) fold
+   * the tail into a single More box until the cap holds — see
+   * enforceTileCap. Nothing is ever removed: a folded tile's
+   * commands live one tap down, and the coverage battery still
+   * resolves every one of them. */
+  const pursue = isInsideShack(world) ? [] : pursueActions(world)
+  const pursuedCommands = new Set(pursue.map(a => a.command))
   const entries: DeckEntry[] = []
   if (isInsideShack(world)) {
     entries.push({ label: 'Leave the Shack', command: 'go out', kind: 'exit', meta: 'MOVE · THE CLEARING' })
   } else {
+    entries.push(...pursue)
+    for (const npc of world.npcs) {
+      const entry = npcEntries(world, npc, pursuedCommands)
+      if (entry) entries.push(entry)
+    }
     entries.push(...sceneEntries(world))
     /* Every attack the resolver allows in this scene — creatures
      * and people pooled — behind one Attack button when there are
      * two or more (collapseVerb). */
     entries.push(...collapseVerb('Attack', [...creatureEntries(world), ...npcAttackActions(world)]))
-    for (const npc of world.npcs) {
-      const entry = npcEntries(world, npc)
-      if (entry) entries.push(entry)
-    }
   }
-  if (!isInsideShack(world)) {
-    const gather = gatherGroup(world)
-    if (gather) entries.push(gather)
-    const pack = packGroup(world)
-    if (pack) entries.push(pack)
-    entries.push(...travelEntries(world))
-  }
-  /* The ambient tail, folded hard (Jacob, over his annotated
-   * screenshot of a clearing grid numbered to 12: "if we can help
-   * it, there shouldn't be 12 actions to choose"). The verbs that
-   * merely take stock of where you stand — Investigate itself,
-   * looking, searching, climbing for a view — share one EXPLORE
-   * box, and the verbs that let the hours pass share one PASS
-   * TIME box (which also retires the screenshot's duplicate moon
-   * buttons: Rest and Wait wore the same face as separate boxes).
-   * Nothing is removed: every command stays exactly as reachable
-   * as it was, one box deeper, and the coverage battery still
-   * resolves each one through the extra layer. The top level at
-   * the clearing drops 12 → 8 (Enter, Attack, Approach, Gather,
-   * Pack, Travel, Explore, Pass Time); at the quarry, 11 → 7. */
+  /* The ambient tail. EXPLORE keeps the verbs that take stock of
+   * where you stand (Investigate itself, looking, searching,
+   * climbing for a view); YOUR PACK and MOVE ON are derived with
+   * the tail (see packGroup / moveOnGroup). */
   const explore: DeckAction[] = []
   if (investigablesHere(world).length > 0) {
     explore.push({ label: 'Investigate', command: 'investigate', kind: 'investigate' })
@@ -722,18 +929,214 @@ export function deriveDeckActions(world: GameState): DeckModel {
   if (!isInsideShack(world) && world.scene !== 'lower-passage' && world.scene !== 'deep-chamber') {
     explore.push({ label: 'Climb for a Better View', command: 'climb', kind: 'misc' })
   }
+  /* Your Pack stands ahead of Explore in the ranking — the pack
+   * is personal, the exploring is ambient. Inside the shack the
+   * pack stays shut, as it always has: the indoor deck is Leave,
+   * Explore, Pass Time. */
+  if (!isInsideShack(world)) entries.push(packGroup(world, pursuedCommands))
   entries.push({ label: 'Explore', kind: 'group', children: explore })
-  entries.push({
-    label: 'Pass Time', kind: 'group',
-    children: [
-      { label: 'Rest', command: 'rest', kind: 'rest' },
-      { label: 'Wait', command: 'wait', kind: 'rest' },
-    ],
-  })
-  /* Approaches collapse LAST, across the whole list — scene things
-   * and people alike — so the group lands where the first approach
-   * of any kind sits (see collapseApproaches). */
-  return { pendingTitle: null, pending: null, entries: paintEntries(world, collapseApproaches(entries)), inCombat: false }
+  entries.push(moveOnGroup(world))
+  /* Approaches collapse across the whole list — scene things and
+   * people alike — so the group lands where the first approach of
+   * any kind sits (see collapseApproaches); then the cap folds
+   * what the ranking could not. */
+  const capped = enforceTileCap(collapseApproaches(entries))
+  return { pendingTitle: null, pending: null, entries: paintEntries(world, capped), inCombat: false, contextLine: contextLineFor(world) }
+}
+
+/* THE CAP, enforced. Six top-level tiles, no exceptions the
+ * ranking can produce: when a crowded state stacks more, the
+ * ambient tail folds into a single MORE box — Explore pours into
+ * Move On first (the leaving box absorbs the looking), then Your
+ * Pack pours in, then the place's own door (Enter/Leave) — until
+ * six remain. The pursue tiles, the people, and the Attack never
+ * fold: they are what the moment is about, and the tail is what
+ * yields. The merged box keeps the first absorbed box's color and
+ * stands where the first absorbed box stood. */
+export const TILE_TOP_CAP = 6
+
+function enforceTileCap(entries: DeckEntry[]): DeckEntry[] {
+  const out = [...entries]
+  const groupIndex = (label: string) => out.findIndex(e => e.kind === 'group' && e.label === label)
+  const mergeIntoMore = (labels: string[]) => {
+    const indexes = labels
+      .map(label => out.findIndex(e => (e.kind === 'group' && e.label === label) || e.label === label))
+      .filter(i => i >= 0)
+      .sort((a, b) => a - b)
+    if (indexes.length < 1) return false
+    const first = indexes[0]
+    const children: DeckAction[] = []
+    let color: TileColor | undefined
+    for (const i of indexes) {
+      const entry = out[i]
+      color = color ?? entry.color
+      children.push(...(entry.kind === 'group' ? entry.children : [entry]))
+    }
+    const more: DeckGroup = { label: 'More', kind: 'group', children, color }
+    for (const i of [...indexes].sort((a, b) => b - a)) out.splice(i, 1)
+    out.splice(first, 0, more)
+    return true
+  }
+  if (out.length > TILE_TOP_CAP) {
+    /* Explore + Move On (either name it wears) pour into More. */
+    const exploreAt = groupIndex('Explore')
+    const moveLabel = groupIndex('Move On') >= 0 ? 'Move On' : 'Pass Time'
+    if (exploreAt >= 0 && groupIndex(moveLabel) >= 0) mergeIntoMore(['Explore', moveLabel])
+  }
+  if (out.length > TILE_TOP_CAP) mergeIntoMore(['Your Pack', 'More'])
+  if (out.length > TILE_TOP_CAP) {
+    const doors = out.filter(e => e.kind !== 'group' && (e.kind === 'enter' || e.kind === 'exit')).map(e => e.label)
+    if (doors.length) mergeIntoMore([...doors, 'More'])
+  }
+  return out
+}
+
+/* ------------------------------------------------------------------ */
+/* The context line: what am I doing here, at a glance               */
+/*                                                                   */
+/* A slim line at the top of the ACTIONS panel naming the          */
+/* immediate situation in plain words. It is derived from the      */
+/* same truths as the tiles — a fight, a pending question, an      */
+/* unanswered thread, a presence, the scene's signature state —    */
+/* first match wins, and it only ever STATES: the deck does not    */
+/* ask questions, and this line does not invent. When nothing      */
+/* presses, it names the place's quiet fact.                       */
+/* ------------------------------------------------------------------ */
+
+export function contextLineFor(s: GameState): string {
+  const inv = s.player.inventory
+  if (s.combat) {
+    const opp = s.combat.opponents[0]
+    if (s.combat.surrenderOffer) return `${opp.name} wants to yield.`
+    return `${opp.name} is on you.`
+  }
+  if (s.pendingAction) {
+    if (s.pendingAction.command === "take up Mara's request") return 'Mara is waiting on your word.'
+    if (s.pendingAction.command === 'show Derren the tablet') return 'Derren is waiting to see what you took.'
+    return 'The world is waiting on your answer.'
+  }
+  if (s.pendingInvestigate && s.pendingInvestigate.length > 0) return 'Something here wants a closer look.'
+  /* the hot threads first — the ones with a step standing open */
+  if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) return "You are carrying word of Tomas that Mara hasn't heard."
+  if (inv.includes('blue scarf')) return "Tomas's scarf is in your pack, and Mara doesn't know yet."
+  if (s.scene === 'quarry' && !has(s, 'winch_repaired')) return "Derren's winch is jammed."
+  if (has(s, 'found_ancient_tablet') && !has(s, 'derren_confronted')) return "Derren doesn't know about the tablet. Yet."
+  if ((journalOpen(s, 'lead-milestone') || journalOpen(s, 'commitment-mara-request')) && !has(s, 'found_milestone_mark')) {
+    return 'Mara is waiting by the track.'
+  }
+  if (has(s, 'road_dog_shadowing') && ['clearing', 'road', 'quarry'].includes(s.scene)) return 'The stray is watching you.'
+  if (has(s, 'mara_went_alone')) return 'Mara went to the milestone herself. It cost her.'
+  /* presence, then the place itself */
+  const present = (id: string) => {
+    const npc = s.npcs.find(n => n.id === id)
+    return !!npc && npc.alive !== false && (NPC_SCENES[npc.id] ?? []).includes(s.scene)
+  }
+  if (present('mara-venn')) return 'Mara is watching the road.'
+  if (present('derren-holt')) return 'Derren is watching his quarry.'
+  if (present('old-bramble')) return 'Old Bramble has stood here longer than the road.'
+  if (isInsideShack(s)) return 'The shack is quiet. The road is not.'
+  switch (s.scene) {
+    case 'road': {
+      const boar = (s.creatures ?? []).find(c => c.id === 'track-boar')
+      return boar?.alive && boar.fledDay !== s.day ? 'The track runs east, and the boar owns part of it.' : 'The track runs east.'
+    }
+    case 'lower-passage':
+      return has(s, 'stone_door_open') ? 'The stone door stands open below.' : 'The stone door is shut, and patient.'
+    case 'deep-chamber':
+      return has(s, 'found_ancient_tablet') ? 'The altar is empty now. The chamber remembers it full.' : 'The altar is still holding something.'
+    default:
+      return 'The clearing is quiet — for the clearing.'
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* LEADS: every open thread names its next step                      */
+/*                                                                   */
+/* The journal's other half of the no-guessing rule. A pursue tile */
+/* offers the step where it happens; where the step is ELSEWHERE,  */
+/* the lead itself says where, in plain words — derived here from  */
+/* the same thread state the engine tracks (flags, inventory, the  */
+/* journal's own statuses), never hand-written per save. Returns   */
+/* null when the thread has no next step to name: it is resolved,  */
+/* or it is a record, not a thread. The App renders the step under */
+/* the entry's name in the journal (the LEADS panel).              */
+/* ------------------------------------------------------------------ */
+
+export function nextStepFor(s: GameState, entry: { id: string; status: string }): string | null {
+  if (entry.status !== 'open' && entry.status !== 'confirmed') return null
+  const inv = s.player.inventory
+  const hasTablet = inv.includes('ancient stone tablet')
+  const stage = (inv.includes('orange glass fragment') ? 1 : 0) + (inv.includes('veined orange fragment') ? 1 : 0)
+  const readStep = !hasTablet
+    ? 'Next: find the ancient tablet, deep below the Old Quarry — and read its inscription with both orange fragments held near.'
+    : stage >= 2
+      ? null
+      : stage === 1
+        ? 'Next: find the second fragment — the boar on the Eastbound Track has been guarding one — then read the tablet again.'
+        : 'Next: the inscription wakes beside orange glass — the strange light at the Old Quarry leaves a fragment behind.'
+  switch (entry.id) {
+    case 'lead-tomas-venn':
+    case 'commitment-mara-venn': {
+      if (has(s, 'found_tomas_note') && !has(s, 'told_mara_note')) return "Next: tell Mara about Tomas's note — she's by the Eastbound Track."
+      if (!has(s, 'found_tomas_note')) return "Next: follow Tomas's trail — his scarf lies at the Old Quarry, and Derren saw him go below."
+      if (!has(s, 'entered_deep_chamber')) return 'Next: follow him down — through the Lower Passage, past the stone door.'
+      return null
+    }
+    case 'lead-milestone':
+    case 'commitment-mara-request': {
+      if (!has(s, 'found_milestone_mark')) return "Next: check the milestone, east of the clearing where the road turns — the Eastbound Track."
+      if (!has(s, 'told_mara_milestone')) return "Next: tell Mara what you found — she's by the Eastbound Track."
+      return null
+    }
+    case 'lead-tomass-scarf': {
+      if (!inv.includes('blue scarf') && !has(s, 'returned_scarf')) return 'Next: take the blue scarf at the Old Quarry.'
+      if (inv.includes('blue scarf')) return "Next: give the blue scarf to Mara — she's by the Eastbound Track."
+      return null
+    }
+    case 'lead-lower-passage':
+    case 'commitment-derren-holt': {
+      if (!WINCH_KNOWLEDGE.some(f => has(s, f)) && !has(s, 'winch_repaired')) return 'Next: learn how the winch works — Derren keeps it, at the Old Quarry.'
+      if (!has(s, 'winch_repaired')) return 'Next: repair the winch at the Old Quarry.'
+      if (!has(s, 'entered_lower_passage')) return 'Next: descend at the quarry winch, into the Lower Passage.'
+      if (!has(s, 'found_tomas_note')) return 'Next: read the scratched writing in the Lower Passage.'
+      return null
+    }
+    case 'lead-motivation-lost': {
+      if (!has(s, 'bramble_portrait_seen')) return 'Next: show the portrait to Old Bramble — it stands in the Clearing, and it remembers faces.'
+      if (!has(s, 'lost_payoff')) return readStep ?? 'Next: read the tablet again — the deep keeps names, and one of them is theirs.'
+      return null
+    }
+    case 'lead-motivation-debt': {
+      if (!has(s, 'derren_named_debt')) return "Next: show the debt marker to Derren Holt, at the Old Quarry."
+      if (!has(s, 'debt_paid')) return "Next: give the debt marker to Derren — he is what's left of the company."
+      return null
+    }
+    case 'lead-motivation-lights': {
+      if (!has(s, 'studied_quarry_light')) return 'Next: study the strange light at the Old Quarry.'
+      if (!has(s, 'lights_payoff')) return readStep ?? 'Next: the notebook and the inscription are the same drawing. Sit with that.'
+      return null
+    }
+    case 'lead-motivation-letter':
+      return "Next: open the sealed letter — it's in your pack. Whatever it says, it has waited this long."
+    case 'lead-motivation-path':
+      return 'Next: nothing. Do something that matters — return a scarf, open a sealed door, take the tablet — and the road will notice.'
+    case 'rumor-bramble-keepers-cache': {
+      if (!has(s, 'cache_looted')) return 'Next: dig at the milestone, east of the clearing — the keepers buried it at its base.'
+      return null
+    }
+    case 'discovery-ancient-tablet': {
+      if (!has(s, 'derren_confronted')) return 'Next: Derren will come up looking for what you took. And the inscription reads more with both fragments held near — it is in your pack.'
+      return readStep
+    }
+    case 'discovery-second-fragment':
+      return hasTablet && !has(s, 'inscription_stage_2') ? 'Next: read the ancient tablet with both fragments held near.' : null
+    case 'discovery-orange-glass':
+      return !has(s, 'stone_door_open') ? 'Next: the stone door in the Lower Passage has a socket shaped like this glass.' : null
+    case 'discovery-stray-shadow':
+      return !has(s, 'fed_road_dog') ? 'Next: feed it dried rations, if you have them — it remembers meals.' : null
+    default:
+      return null
+  }
 }
 
 /* ------------------------------------------------------------------ */
