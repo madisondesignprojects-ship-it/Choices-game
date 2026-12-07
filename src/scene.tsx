@@ -176,6 +176,11 @@ const SCARF_POS: [number, number] = [1.4, -3.5]
 const DOG_POS: [number, number] = [3.4, -5.2]
 const BOAR_POS: [number, number] = [5.5, -6]
 export const ROAD_DOG_POS: [number, number] = [2.2, -3.4]
+/** Where the quarry's strange lights hover: three anchors around
+ * the pit, the middle one on the engine's own strange-light spot
+ * (-1.5, -5.5). They are drawn through the frame's projection in
+ * the y-sorted pass — world objects, not screen decoration. */
+export const STRANGE_LIGHT_ANCHORS: Array<[number, number]> = [[-2.6, -6.4], [-1.5, -5.5], [-0.2, -6.7]]
 const DOOR_POS: [number, number] = [0, -10]
 const ALTAR_POS: [number, number] = [0, -5]
 
@@ -1582,9 +1587,104 @@ export function dogProwl(time: number): { dx: number; dz: number; moving: boolea
   return { dx, dz: Math.sin(time * 0.45) * 0.22, moving: Math.abs(vel) > 0.05, walk: time * 6.5, flip: vel < -0.02 }
 }
 
+/** An NPC's stroll around their post — the visible half of the
+ *  world's routines (Jacob: "the game feels like it's at a
+ *  standstill most of the time"). Presentation only, anchored at the
+ *  engine's post exactly the way dogProwl is: the engine still owns
+ *  where the NPC is; this is the person shifting through the ground
+ *  they stand on — a slow walk out, a pause to look at the road, the
+ *  walk back, a longer pause. A pure function of animation time and
+ *  a per-NPC seed, so it is identical on every frame and every load,
+ *  and it stands down for combat, the dead, and the sleeping (the
+ *  caller checks `resting`). The cycle is 34 seconds: out 8, pause 6,
+ *  back 8, pause 12 — mostly stillness, which is what makes the
+ *  walking read as life instead of pacing. */
+export function npcPatrol(time: number, seed: number): { dx: number; dz: number; moving: boolean; walk: number; flip: boolean } {
+  const CYCLE = 34, OUT = 8, PAUSE1 = 6, BACK = 8
+  const t = ((time + seed * 13.7) % CYCLE + CYCLE) % CYCLE
+  const ease = (k: number) => k * k * (3 - 2 * k)
+  let k = 0, moving = false
+  if (t < OUT) { k = ease(t / OUT); moving = true }
+  else if (t < OUT + PAUSE1) { k = 1 }
+  else if (t < OUT + PAUSE1 + BACK) { k = 1 - ease((t - OUT - PAUSE1) / BACK); moving = true }
+  const amp = 1.05
+  const dx = (k - 0.5) * 2 * amp * 0.9
+  const dz = Math.sin(k * Math.PI) * 0.38 * (seed % 2 === 0 ? 1 : -1)
+  /* walk phase from the same easing derivative the dog uses: sample
+     the offset a breath later and read the velocity off it */
+  const eps = 0.05
+  const t2 = ((time + eps + seed * 13.7) % CYCLE + CYCLE) % CYCLE
+  let k2 = 0
+  if (t2 < OUT) k2 = ease(t2 / OUT)
+  else if (t2 < OUT + PAUSE1) k2 = 1
+  else if (t2 < OUT + PAUSE1 + BACK) k2 = 1 - ease((t2 - OUT - PAUSE1) / BACK)
+  const vel = (k2 - k) / eps
+  return { dx, dz, moving: moving && Math.abs(vel) > 0.004, walk: time * 6.5, flip: vel < -0.002 }
+}
+
+/** The boar at its wallow: it does not prowl like the dogs — it
+ *  roots, shifts its weight, and now and then drags itself a few
+ *  feet through its own mud. Presentation only, like the prowl;
+ *  a slow 26-second cycle of small moves and long stillness, with
+ *  the head-down rooting bob while it shifts. */
+export function boarShift(time: number, seed: number): { dx: number; dz: number; moving: boolean; walk: number; flip: boolean; root: number } {
+  const CYCLE = 26
+  const t = ((time + seed * 7.3) % CYCLE + CYCLE) % CYCLE
+  const ease = (k: number) => k * k * (3 - 2 * k)
+  /* two short shifts per cycle: out over 5s, hold, back over 5s */
+  let k = 0, moving = false
+  if (t < 5) { k = ease(t / 5); moving = true }
+  else if (t < 13) { k = 1 }
+  else if (t < 18) { k = 1 - ease((t - 13) / 5); moving = true }
+  const dx = (k - 0.5) * 1.1
+  const dz = Math.sin(k * Math.PI) * 0.3
+  /* rooting: while it holds at the far end it works the ground —
+     a slow double-nod the caller folds into the figure's bob */
+  const root = t >= 5 && t < 13 ? Math.max(0, Math.sin((t - 5) * 1.9)) * 0.9 : 0
+  return { dx, dz, moving, walk: time * 5.2, flip: dx < 0, root }
+}
+
+/** The draw-time settle: no figure may stand ON the player. However
+ * two figures came to be co-located — an approach, a spawn, a
+ * schedule walk through the player's spot — the approached (or
+ * approached-by) figure is drawn stepped aside to a readable
+ * separation, so neither sprite ever fully buries the other. Pure
+ * presentation: engine positions are untouched; this only decides
+ * where the pixels go. Returns the offset to ADD to the actor's
+ * drawn position (zero when already readable). */
+export const SETTLE_SEPARATION = 0.85
+export function settleOffset(px: number, pz: number, ax: number, az: number, seed = 0): { dx: number; dz: number } {
+  const dx = ax - px, dz = az - pz
+  const dist = Math.hypot(dx, dz)
+  if (dist >= SETTLE_SEPARATION) return { dx: 0, dz: 0 }
+  if (dist < 0.001) {
+    /* exactly coincident: step aside on a per-actor bearing so two
+       figures on the same spot don't pick the same side */
+    const ang = (seed % 8) * (Math.PI / 4)
+    return { dx: Math.cos(ang) * SETTLE_SEPARATION, dz: Math.sin(ang) * SETTLE_SEPARATION }
+  }
+  const push = (SETTLE_SEPARATION - dist) / dist
+  return { dx: dx * push, dz: dz * push }
+}
+
+/** How a non-combat actor's rendered position closes on its engine
+ * position: an ease, not a race. The player and combat opponents
+ * keep ACTOR_SPEED (the dial Jacob approved — a fight and your own
+ * feet answer NOW); an NPC crossing the clearing to a new post
+ * WALKS there over a couple of seconds and settles the last of it,
+ * instead of snapping across in a third of a second. */
+export const NPC_GLIDE_RATE = 2.0
+export function ambientGlideStep(dist: number, dt: number): number {
+  return Math.min(dist, Math.max(dt * 0.35, dist * (1 - Math.exp(-dt * NPC_GLIDE_RATE))))
+}
+
 type Actor = {
   id: string; kind: 'player' | 'mara' | 'derren' | 'bramble' | 'dog' | 'boar'
   x: number; z: number; name?: string; alive: boolean
+  /** The NPC's current schedule block is a resting one (or their
+   * needs drove them to it): they lie still — no patrol. Mirrors the
+   * engine's own choice in applySchedules. */
+  resting?: boolean
   /** Dead, and staying in the world as a corpse (see drawCorpse). */
   dead?: boolean
   /** Combat truth, when this actor is the current opponent (or the
@@ -1624,9 +1724,15 @@ export function collectActors(w: GameState): Actor[] {
   for (const npc of w.npcs) {
     if (!(NPC_SCENES[npc.id] ?? []).includes(w.scene)) continue
     const fighting = isOpp(npc.id)
+    /* resting, the way the engine itself decides it in
+       applySchedules: the current block is a resting block, or the
+       NPC's energy is spent and a resting block exists to take them */
+    const hourNow = Number(w.time.slice(0, 2)) || 0
+    const schedNow = npc.schedule?.find(e => hourNow >= e.startHour && hourNow < e.endHour)
+    const resting = !!schedNow && (!!schedNow.resting || (!!npc.needs && npc.needs.energy <= 18 && !schedNow.resting && (npc.schedule ?? []).some(e => e.resting)))
     actors.push({
       id: npc.id, kind: npc.id === 'mara-venn' ? 'mara' : npc.id === 'derren-holt' ? 'derren' : 'bramble',
-      x: fighting ? opp!.x : npc.x, z: fighting ? opp!.z : npc.z, name: npc.name, alive: npc.alive !== false, dead: npc.alive === false,
+      x: fighting ? opp!.x : npc.x, z: fighting ? opp!.z : npc.z, name: npc.name, alive: npc.alive !== false, dead: npc.alive === false, resting,
       ...(fighting ? { health: opp!.health, maxHealth: opp!.maxHealth, charging: !!opp!.charging, exhausted: !!opp!.exhausted, offBalance: !!opp!.offBalance, yielding: !!w.combat?.surrenderOffer, inCombat: true } : {}),
     })
   }
@@ -2219,7 +2325,12 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         const dx = a.x - prev.x, dz = a.z - prev.z
         const dist = Math.hypot(dx, dz)
         const moving = dist > 0.004
-        const step = Math.min(dist, dt * ACTOR_SPEED)
+        /* the player and anyone in a fight close at ACTOR_SPEED —
+           the approved dial. Everyone else WALKS: an NPC whose post
+           changed (a schedule turn, a journey's next leg, coming to
+           find the player) crosses at the ambient glide and settles
+           into the post instead of snapping across the frame. */
+        const step = a.kind === 'player' || a.inCombat ? Math.min(dist, dt * ACTOR_SPEED) : ambientGlideStep(dist, dt)
         const nx = moving ? prev.x + (dx / dist) * step : a.x
         const nz = moving ? prev.z + (dz / dist) * step : a.z
         rendered.set(a.id, { x: nx, z: nz, walk: moving ? prev.walk + dt * WALK_CYCLE_RATE : 0, moving })
@@ -2411,7 +2522,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         /* the cinematic drone's altitude: the backdrop breathes a
            few px up and down on the orbit angle while the ground and
            the player stay put — the horizon itself is alive */
-        const cineBob = variant === 'cine' && !interior ? Math.round(Math.sin(cine.phase) * 3.5) : 0
+        /* (the bob is deliberately NOT rounded to whole pixels: the
+           rounded version ticked the whole horizon in 1px steps as
+           the sine crossed each integer — a staircase in the sky) */
+        const cineBob = variant === 'cine' && !interior ? Math.sin(cine.phase) * 3.5 : 0
         if (cineBob !== 0) ctx.translate(0, cineBob)
         const grad = ctx.createLinearGradient(0, 0, 0, H)
         grad.addColorStop(0, pal.skyTop); grad.addColorStop((horizon - 3) / H, pal.skyLow); grad.addColorStop((horizon + 3) / H, pal.groundDark); grad.addColorStop(1, pal.groundDark)
@@ -2552,14 +2666,26 @@ export default function SceneView({ world, interactive = false, variant = 'main'
           rect(ctx, gx, gy, (gy - groundTop) / (H - groundTop) > 0.5 ? 2 : 1, 1, rnd() > 0.5 ? pal.groundLight : pal.groundDark)
         }
         if (w.scene === 'road' || w.scene === 'clearing') {
-          /* the dirt track is a world feature (it runs through world
-             x≈0.25 at the player's depth), so in the cinematic view
-             it swings with the orbiting world: the whole strip rides
-             the orbit shift of its anchor point. In the other views
-             the shift is exactly 0. */
-          const roadShift = variant === 'cine' ? proj(0.25, playerR.z).sx - projX(0.25, camX, 1) : 0
-          poly(ctx, [[X(236) - camX * WORLD_PX + roadShift, H], [X(252) - camX * WORLD_PX + roadShift, H], [X(246) - camX * WORLD_PX + roadShift, groundTop + 6], [X(240) - camX * WORLD_PX + roadShift, groundTop + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
-          poly(ctx, [[X(240) - camX * WORLD_PX + roadShift, H], [X(247) - camX * WORLD_PX + roadShift, H], [X(244) - camX * WORLD_PX + roadShift, groundTop + 6], [X(242) - camX * WORLD_PX + roadShift, groundTop + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          /* the dirt track is a world feature (it runs north through
+             world x≈0.25). In the cinematic view it is projected as
+             what it is — a quad on the ground between a near point
+             at the player's feet and a far point up the track — so
+             the orbit swings its far end around with the world while
+             its near end stays underfoot. (It used to be a vertical
+             strip slid sideways by its anchor's orbit shift: the
+             strip itself never turned, so mid-orbit the track lay
+             across ground the world had already rotated away from
+             under it.) In the other views the strip is as it was. */
+          if (variant === 'cine') {
+            const near = proj(0.25, playerR.z + 5), far = proj(0.25, playerR.z - 15)
+            const baseScale = stageScale(playerR.z + 5)
+            const hw = (zeff: number) => 8 * (stageScale(zeff) / baseScale)
+            poly(ctx, [[near.sx - hw(near.zeff), H], [near.sx + hw(near.zeff), H], [far.sx + hw(far.zeff), far.fy + 4], [far.sx - hw(far.zeff), far.fy + 4]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+            poly(ctx, [[near.sx - hw(near.zeff) * 0.45, H], [near.sx + hw(near.zeff) * 0.45, H], [far.sx + hw(far.zeff) * 0.45, far.fy + 4], [far.sx - hw(far.zeff) * 0.45, far.fy + 4]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          } else {
+            poly(ctx, [[X(236) - camX * WORLD_PX, H], [X(252) - camX * WORLD_PX, H], [X(246) - camX * WORLD_PX, groundTop + 6], [X(240) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#a8895c' : '#8a7350')
+            poly(ctx, [[X(240) - camX * WORLD_PX, H], [X(247) - camX * WORLD_PX, H], [X(244) - camX * WORLD_PX, groundTop + 6], [X(242) - camX * WORLD_PX, groundTop + 6]], w.scene === 'road' ? '#c2a06b' : '#9d835c')
+          }
         }
         if (w.scene === 'quarry') {
           /* the pit is a world feature too (centred near world
@@ -2616,21 +2742,47 @@ export default function SceneView({ world, interactive = false, variant = 'main'
         for (const [px, pz, ph, pb] of PILLARS) { const pp2 = P(px, pz); layers.push({ z: pp2.zeff, draw: () => { atScale(pp2.sx, pp2.fy, figScale(pp2.zeff), () => drawPillar(ctx, pp2.sx, pp2.fy, ph, pb)) } }) }
         const wp = P(WINCH_POS[0], WINCH_POS[1])
         layers.push({ z: wp.zeff, draw: () => { atScale(wp.sx, wp.fy, figScale(wp.zeff), () => drawWinch(ctx, wp.sx, wp.fy, faceOf(WINCH_POS[0], WINCH_POS[1]))) } })
+        /* the strange lights, in the world at last: three of them,
+           hovering over the pit around the engine's strange-light
+           spot (-1.5, -5.5), each wandering a hand's breadth around
+           its anchor. Projected and depth-sorted like everything
+           else, so in the cinematic view they swing WITH the pit —
+           and a figure can pass in front of one. Ambience in motion,
+           not an interactable: the engine's light is the middle one,
+           and approaching it works exactly as it always has. */
+        for (let i = 0; i < 3; i++) {
+          const [lx0, lz0] = STRANGE_LIGHT_ANCHORS[i]
+          const wx = lx0 + Math.sin(time * 0.24 + i * 2.1) * 0.35
+          const wz = lz0 + Math.cos(time * 0.31 + i * 1.7) * 0.3
+          const lp = P(wx, wz)
+          layers.push({
+            z: lp.zeff, draw: () => {
+              const sf = figScale(lp.zeff) * STAGE_FIGURE / 1.6
+              const cy = lp.fy - 15 * sf + Math.cos(time * 0.31 + i * 1.7) * 2
+              const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
+              const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9)) * sf
+              const g = ctx.createRadialGradient(lp.sx, cy, 0, lp.sx, cy, rr)
+              g.addColorStop(0, night ? `rgba(255,170,80,${(0.85 * pulse).toFixed(3)})` : `rgba(255,170,80,${(0.4 * pulse).toFixed(3)})`)
+              g.addColorStop(1, 'rgba(255,170,80,0)')
+              ctx.fillStyle = g; ctx.fillRect(lp.sx - rr, cy - rr, rr * 2, rr * 2)
+              const core = Math.max(1, Math.round(2 * sf))
+              rect(ctx, lp.sx - core / 2, cy - core / 2, core, core, EMBER.core)
+            },
+          })
+        }
         if (!w.flags.includes('found_blue_scarf') && !w.player.inventory.includes('blue scarf')) {
           const sp = P(SCARF_POS[0], SCARF_POS[1])
           layers.push({ z: sp.zeff, draw: () => { atScale(sp.sx, sp.fy, figScale(sp.zeff), () => drawScarf(ctx, sp.sx, sp.fy, time)) } })
         }
-        for (let i = 0; i < 3; i++) {
-          const lx = W / 2 + Math.sin(time * 0.24 + i * 2.1) * (60 + i * 34) - camX * WORLD_PX * 0.74
-          const ly = horizon + 28 + Math.cos(time * 0.31 + i * 1.7) * 8 + i * 12
-          const pulse = 0.72 + 0.28 * Math.sin(time * 1.25 + i * 2.4)
-          const rr = (night ? 26 : 15) * (1 + 0.16 * Math.sin(time * 0.9 + i * 1.9))
-          const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr)
-          g.addColorStop(0, night ? `rgba(255,170,80,${(0.85 * pulse).toFixed(3)})` : `rgba(255,170,80,${(0.4 * pulse).toFixed(3)})`)
-          g.addColorStop(1, 'rgba(255,170,80,0)')
-          ctx.fillStyle = g; ctx.fillRect(lx - rr, ly - rr, rr * 2, rr * 2)
-          rect(ctx, lx - 1, ly - 1, 2, 2, EMBER.core)
-        }
+        /* the strange lights are NOT painted here any more: they
+           used to be drawn in screen space (a sine drift around the
+           frame centre with a fixed camera parallax), which meant
+           they belonged to no place in the world — and in the
+           cinematic view, while the pit and pillars swung around the
+           player, the lights stayed behind, hovering over whatever
+           the orbit had moved beneath them. They are world things
+           now, in the y-sorted pass below, anchored at the engine's
+           own strange-light ground (see STRANGE_LIGHT_ANCHORS). */
       }
       if (w.scene === 'lower-passage') {
         const dp = P(DOOR_POS[0], DOOR_POS[1])
@@ -2662,14 +2814,33 @@ export default function SceneView({ world, interactive = false, variant = 'main'
            the story has it lunging at your throat was half the sync
            bug, so the prowl stands down for the combat opponent. */
         const pw = a.kind === 'dog' && !a.inCombat ? dogProwl(time) : null
-        const az = pw ? r.z + pw.dz : r.z
+        /* The same law for everyone else with somewhere to be: people
+           stroll their post (npcPatrol), the boar works its wallow
+           (boarShift) — ambient motion anchored at the engine's
+           position, standing down for combat, and for the sleeping. */
+        const patrol = (a.kind === 'mara' || a.kind === 'derren') && !a.inCombat && !a.resting ? npcPatrol(time, hashStr(a.id)) : null
+        const shift = a.kind === 'boar' && !a.inCombat ? boarShift(time, hashStr(a.id)) : null
+        const amb = pw ?? patrol ?? shift
+        let ax = r.x + (amb?.dx ?? 0), az = r.z + (amb?.dz ?? 0)
+        /* THE SETTLE (Jacob: "they are covering my character"): however
+           two figures came to share a spot — an approach, a spawn, a
+           schedule walk through the player's ground — the other figure
+           is DRAWN stepped aside to a readable separation. The engine
+           keeps its truth; the picture keeps both people visible. */
+        if (a.kind !== 'player' && !a.inCombat) {
+          const so = settleOffset(playerR.x, playerR.z, ax, az, hashStr(a.id))
+          ax += so.dx; az += so.dz
+        }
+        const ambMoving = !!amb?.moving
+        const effMoving = r.moving || ambMoving
+        const effWalk = r.moving ? r.walk : ambMoving ? amb!.walk : r.walk
         const flashing = (flashRef.current.get(a.id) ?? 0) > time
         /* the actor's place in THIS frame's projection: in the
            cinematic view the orbit rotates it around the player, so
            its screen position, foot line, scale and sort depth all
            come from the rotated projection — combat opponents
            included, since they are actors in the same pass */
-        const ap2 = proj(pw ? r.x + pw.dx : r.x, az)
+        const ap2 = proj(ax, az)
         layers.push({
           z: ap2.zeff, draw: () => {
             const shake = (flashing ? (Math.floor(time * 24) % 2 === 0 ? 2 : -2) : 0) + (a.charging ? Math.round(Math.sin(time * 26) * 1.5) : 0)
@@ -2679,8 +2850,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
                the pillar top / branch it is standing on). */
             const figY = a.highGround ? fy - 15 : fy
             const ph = hashStr(a.id)
-            /* breathing with variation, not a metronome */
-            const bob = r.moving ? Math.abs(Math.sin(r.walk)) * -1.4 : Math.sin(time * 1.7 + ph) * 0.55 + Math.sin(time * 0.43 + ph * 1.7) * 0.3
+            /* breathing with variation, not a metronome — and a real
+               stride while any of the actor's motions (engine glide,
+               patrol, wallow shift) has them walking */
+            const bob = (effMoving ? Math.abs(Math.sin(effWalk)) * -1.4 : Math.sin(time * 1.7 + ph) * 0.55 + Math.sin(time * 0.43 + ph * 1.7) * 0.3) + (shift?.root ?? 0) * 1.1
             /* business idles: heads turn to scan, Mara's lantern sways and
                its flame gutters — sprite-level life only, no new facts */
             const look = (a.kind === 'mara' || a.kind === 'derren') ? [-1, 0, 1, 0][Math.floor(time / 2.6 + ph) % 4] : 0
@@ -2691,10 +2864,10 @@ export default function SceneView({ world, interactive = false, variant = 'main'
             const rim = interior ? EMBER.bright : night ? '#8fb4dd' : phase === 'day' ? '#e6f3ff' : '#ffc79a'
             const drawFigure = () => atScale(sx, figY, figScale(ap2.zeff), () => {
               if (a.kind === 'bramble') drawBramble(ctx, sx, figY, bob)
-              else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : r.walk, pw?.flip ?? false)
-              else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, r.moving ? r.walk : 0)
-              else if (a.kind === 'mara') drawPerson(ctx, sx, figY, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: r.walk, lantern: true, look, flicker: flick, sway, rim })
-              else if (a.kind === 'derren') drawPerson(ctx, sx, figY, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: r.walk, look, rim })
+              else if (a.kind === 'dog') drawDog(ctx, sx, figY, pw?.moving ? Math.abs(Math.sin(pw.walk)) * -1.2 : bob, !!w.combat, pw?.moving ? pw.walk : effWalk, pw?.flip ?? false)
+              else if (a.kind === 'boar') drawBoar(ctx, sx, figY, bob, !!w.combat, effMoving ? effWalk : 0, shift?.flip ?? false)
+              else if (a.kind === 'mara') drawPerson(ctx, sx, figY, { base: '#76516d', shadow: '#553c4f', light: '#9a738e', trim: '#e8c77d', deep: '#46303e', skin: '#e2ab7d', skinShadow: '#c68c5c', hair: '#3a2938', hairLight: '#5d4356', head: 'hair', bob, walk: effWalk, lantern: true, look, flicker: flick, sway, rim })
+              else if (a.kind === 'derren') drawPerson(ctx, sx, figY, { base: '#8b493b', shadow: '#653327', light: '#ab6250', trim: '#b18a56', deep: '#4e271e', skin: '#d69c72', skinShadow: '#b87f56', hair: '#626d75', head: 'hat', hat: '#5d4a33', beard: '#9aa0a6', broad: true, bob, walk: effWalk, look, rim })
               else drawPerson(ctx, sx, figY, { ...PLAYER_FIGURE, bob, walk: r.walk, rim })
             })
             if (a.yielding) {

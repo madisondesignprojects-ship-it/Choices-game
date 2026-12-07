@@ -145,7 +145,14 @@ describe('cinematic orbit — the world revolves around the pinned player (draw 
     expect(Math.abs(p0.cx - A)).toBeLessThan(2.5) // pinned at the follow point (bbox centre, up to his satchel's asymmetry)
     expect(p0.bottom).toBeGreaterThan(playerFeet - 14) // the tunic's lowest blue rect rides ~10px above the boot line at stageFootY(3)
     expect(s0.cx).toBeLessThan(A - 60) // the shack stands west of the player
-    expect(m0.cx).toBeGreaterThan(A + 15) // Mara east of the player
+    /* Mara EAST of the player — with a budget for her own life: she
+       now strolls her post (npcPatrol, ±0.95 units ≈ ±21px), and her
+       post is +33px east, so the honest floor is ≈A+12. A+8 keeps
+       the assertion's meaning (east, clearly) with the patrol's
+       whole range inside it. (Was A+15 before the patrol existed —
+       it failed by 0.2px the first time her stroll carried her to
+       its western extreme in this still.) */
+    expect(m0.cx).toBeGreaterThan(A + 8) // Mara east of the player
     expect(m0.bottom).toBeLessThan(p0.bottom - 30) // and far: her feet are well above his
     expect(s0.firstIdx).toBeLessThan(p0.firstIdx)
     expect(m0.firstIdx).toBeLessThan(p0.firstIdx)

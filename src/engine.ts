@@ -698,12 +698,38 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
   if(registeredTarget&&registeredTarget.id==="quarry-dog"&&distance<=DOG_LUNGE_RANGE)return startCombat(s,"quarry-dog","opponent","You are already within the feral dog's reach — it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar"&&distance<=BOAR_TERRITORY_RANGE)return startCombat(s,"track-boar","opponent","You are already inside the territorial boar's ground — it wheels on you, snorting.")
   if(registeredTarget&&registeredTarget.id==="road-dog"&&distance<=DOG_LUNGE_RANGE&&!s.flags.includes("fed_road_dog"))return startCombat(s,"road-dog","opponent","You are already within the stray dog's reach — it lunges, all teeth and scrabbling claws.")
-  if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
-  movePlayerToward(s,target.x,target.z,0.55)
+  /* PEOPLE ARE NOT FURNITURE (Jacob: "I approach a character and they
+   * are covering my character"). The old approach stopped the player
+   * 0.55 units from the target's centre — inside the target's own
+   * figure, so the two sprites stacked and one buried the other. A
+   * person is approached to SPEAKING distance (PERSON_APPROACH_STOP):
+   * adjacent, both figures whole. And if the player is already closer
+   * than that — standing on the same spot after a step, a spawn or a
+   * schedule move — the pair settles: the NPC steps aside to speaking
+   * distance (Bramble, being rooted, cannot, so the player steps
+   * back instead). The destination is never the target's own spot. */
+  const personTarget=registeredTarget&&(registeredTarget.id==="mara-venn"||registeredTarget.id==="derren-holt"||registeredTarget.id==="old-bramble")?registeredTarget.id:null
+  let settledNote=""
+  if(personTarget){
+   if(distance<PERSON_APPROACH_STOP){
+    const ux=distance>0.01?dx/distance:0.83,uz=distance>0.01?dz/distance:0.55
+    if(personTarget==="old-bramble"){
+     s.player.x=Number((target.x-ux*PERSON_APPROACH_STOP).toFixed(2));s.player.z=Number((target.z-uz*PERSON_APPROACH_STOP).toFixed(2))
+     settledNote=`You step back a pace from ${target.name} — near enough to talk, far enough to see it whole.`
+    }else{
+     const npc=s.npcs.find(person=>person.id===personTarget)
+     if(npc){npc.x=Number(Math.max(-11,Math.min(11,s.player.x+ux*PERSON_APPROACH_STOP)).toFixed(2));npc.z=Number(Math.max(-12,Math.min(8,s.player.z+uz*PERSON_APPROACH_STOP)).toFixed(2))}
+     settledNote=`${target.name} steps back half a pace, making room — near enough to talk, far enough to see.`
+    }
+   }else movePlayerToward(s,target.x,target.z,PERSON_APPROACH_STOP)
+  }else{
+   if(distance<0.8)return {accepted:true,message:`You are already close to ${target.name}.`,prompt:"What do you do now?",state:s}
+   movePlayerToward(s,target.x,target.z,0.55)
+  }
   if(registeredTarget&&registeredTarget.id==="quarry-dog")return startCombat(s,"quarry-dog","opponent","You close in on the feral dog — and it lunges, all teeth and flying gravel.")
   if(registeredTarget&&registeredTarget.id==="track-boar")return startCombat(s,"track-boar","opponent","You close in on the territorial boar — it wheels on you, snorting, and drops its head.")
   if(registeredTarget&&registeredTarget.id==="road-dog"){if(s.flags.includes("fed_road_dog"))return {accepted:true,message:"You close in on the stray dog slowly, hands low and open. It watches every step — then, at the last moment, it only backs up two paces and sits. Sits. Like a dog that has decided you are a person who brings food, and that this is a category worth keeping alive.",prompt:"The stray dog, at peace. It will still remember teeth if you offer them.",state:s};return startCombat(s,"road-dog","opponent","You close in on the stray dog — and it lunges, all teeth and scrabbling claws.")}
-  const arrival=`You make your way to ${target.name}, keeping your attention on the surroundings.`
+  const arrival=settledNote||`You make your way to ${target.name}, keeping your attention on the surroundings.`
   if(registeredTarget&&["mara-venn","derren-holt","old-bramble"].includes(registeredTarget.id)){
    const clause=input.split(/\s+and\s+/i).slice(1).find(part=>/talk|speak|ask|say|greet|hello|hail|question|tell|chat|call/.test(part.toLowerCase()))
    if(clause){
@@ -1007,6 +1033,12 @@ function resolveScenarioCore(raw:string,current:GameState):Resolution{
  * rejections (which name the distance, direction, and fix) still apply —
  * and a single approach command now covers that whole distance. */
 const AUTO_APPROACH_RANGE = 4.0
+/** Speaking distance (world units): where an approach to a PERSON
+ * stops — adjacent, both figures whole on screen. Anything closer
+ * stacks the sprites and one figure buries the other (Jacob's
+ * covering complaint); the approach handler settles the pair to
+ * exactly this distance when they start out closer. */
+export const PERSON_APPROACH_STOP = 1.25
 export const INTERACTION_RADIUS: Record<string, number> = {
   'old-bramble': 2.1, 'mara-venn': 2.5, 'derren-holt': 2.5, 'shack': 2.8,
   'winch': 2.0, 'strange-light': 2.0, 'blue-scarf': 1.5, 'milestone': 2.5,
@@ -2240,7 +2272,7 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
     return { day: Math.floor(totalMinutes / 1440) + 1, time: `${hours}:${mins}`, hour: Math.floor(minuteOfDay / 60) }
   }
 
-  const applySchedules = (hour: number, advanceNeeds = false) => {
+  const applySchedules = (hour: number, advanceNeeds = false, minuteOfDay?: number) => {
     next.npcs = (next.npcs ?? []).map(npc => {
       const scheduled = npc.schedule?.find(entry => hour >= entry.startHour && hour < entry.endHour)
       if (!scheduled) return npc
@@ -2256,11 +2288,42 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
         ? undefined
         : Math.max(0, Math.min(100, npc.goalProgress + (advanceNeeds && chosen.goalAligned ? 1 : 0)))
 
+      /* THE JOURNEY BETWEEN POSTS: a schedule change used to teleport
+       * the NPC — the engine snapped them to the new post the minute
+       * the block turned, and the world read as a diorama being
+       * rearranged. Now the first JOURNEY_MINUTES of a block are the
+       * walk itself: the position is a deterministic function of the
+       * clock (previous block's post → this block's post, eased), so
+       * the engine's own truth moves over time, identically on every
+       * load, and the renderer just draws where the walk has got to.
+       * Resting blocks are not journeys (you do not walk to sleep in
+       * the telling, you are simply there when the hour turns), and
+       * the needs-driven recovery detour keeps its old snap. */
+      let x = chosen.x, z = chosen.z
+      if (minuteOfDay !== undefined && !chosen.resting && !shouldRecover) {
+        const prevHour = (hour + 23) % 24
+        const prev = npc.schedule?.find(entry => prevHour >= entry.startHour && prevHour < entry.endHour)
+        const into = minuteOfDay - chosen.startHour * 60
+        /* a journey pauses for company: if the player is standing
+           with the NPC, the NPC stays with the player — nobody
+           walks out of their own conversation. The walk resumes
+           when the player moves off (the renderer glides the
+           remainder, so the resumption is a stroll, not a snap). */
+        const playerNear = Math.hypot(next.player.x - npc.x, next.player.z - npc.z) <= 3.0
+        if (playerNear) { x = npc.x; z = npc.z }
+        else if (prev && (prev.x !== chosen.x || prev.z !== chosen.z) && into >= 0 && into < JOURNEY_MINUTES) {
+          const t = into / JOURNEY_MINUTES
+          const ease = t * t * (3 - 2 * t)
+          x = Number((prev.x + (chosen.x - prev.x) * ease).toFixed(2))
+          z = Number((prev.z + (chosen.z - prev.z) * ease).toFixed(2))
+        }
+      }
+
       return {
         ...npc,
         activity: chosen.activity,
-        x: chosen.x,
-        z: chosen.z,
+        x,
+        z,
         ...(npc.needs ? { needs: { ...npc.needs, energy: updatedEnergy ?? energy } } : {}),
         ...(goalProgress === undefined ? {} : { goalProgress }),
       }
@@ -2298,8 +2361,61 @@ export function advanceWorldTime(state: GameState, minutes: number): GameState {
   const finalClock = clockAt(endMinutes)
   next.day = finalClock.day
   next.time = finalClock.time
-  applySchedules(finalClock.hour)
+  applySchedules(finalClock.hour, false, endMinutes % 1440)
+
+  /* AMBIENT BARKS — the world audibly lives while time passes: every
+   * three quarters of an hour or so, someone in the player's scene
+   * does something small and human, and the event log notes it. Pure
+   * flavour — no interactables, no facts, nothing the player must
+   * answer — and it never lands while a fight or a question owns the
+   * player's attention. The cadence lives in eventState so it is the
+   * same on every load: the first advance only arms the timer, so a
+   * bark can never ambush the opening minutes or a test's first step. */
+  const barkAt = typeof next.eventState?.ambient_bark_at === 'number' ? next.eventState.ambient_bark_at : undefined
+  if (barkAt === undefined) {
+    next.eventState = { ...next.eventState, ambient_bark_at: startMinutes }
+  } else if (!next.combat && !next.pendingAction && !next.pendingInvestigate && endMinutes - barkAt >= AMBIENT_BARK_EVERY) {
+    const present = (next.npcs ?? []).filter(npc => npc.alive !== false && (NPC_SCENES[npc.id] ?? []).includes(next.scene) && !/sleeping|resting/i.test(npc.activity))
+    const options: string[] = []
+    for (const npc of present) options.push(...(AMBIENT_BARKS[npc.id] ?? []))
+    if (!options.length) options.push(...AMBIENT_BARKS._env)
+    const description = options[Math.floor(endMinutes / AMBIENT_BARK_EVERY) % options.length]
+    next.events.unshift({ id: `${endMinutes}-ambient`, day: finalClock.day, time: finalClock.time, description })
+    next.events = next.events.slice(0, 12)
+    next.eventState = { ...next.eventState, ambient_bark_at: endMinutes }
+  }
   return next
+}
+
+/** How long (game minutes) an NPC's walk between schedule posts
+ * takes at the head of a new block — see the journey in
+ * applySchedules. */
+export const JOURNEY_MINUTES = 20
+/** Game minutes between ambient barks (see advanceWorldTime). */
+export const AMBIENT_BARK_EVERY = 45
+/** The bark pools: small, in-personality, drawn from who these
+ * people already are. `_env` serves the scenes nobody stands in. */
+export const AMBIENT_BARKS: Record<string, string[]> = {
+  'mara-venn': [
+    "Mara trims her lantern wick with her thumbnail, not looking at it — a thing done ten thousand times.",
+    "Mara hums two notes of something, thinks better of it, and stops.",
+    "Mara checks the road both ways. Then a third time, for whoever she is not expecting.",
+  ],
+  'derren-holt': [
+    "Derren hawks and spits into the pit, professionally, like a man signing his work.",
+    "From Derren's post: the slow ring of a hammer being set down, picked up, set down again.",
+    "Derren counts the pillars under his breath. Nobody knows why. Least of all Derren.",
+  ],
+  'old-bramble': [
+    "Old Bramble mutters about the road tax of 1843. It has opinions. It has nothing but opinions, and time.",
+    "A leaf detaches from Old Bramble and lands like it meant to.",
+    "Old Bramble creaks in the wind, holding forth to an audience of grass.",
+  ],
+  _env: [
+    "Somewhere, a stone ticks as it cools.",
+    "The wind worries at the grass and moves on, unsatisfied.",
+    "A bird crosses high up, on business of its own.",
+  ],
 }
 
 /** Rebuilds journal entries and rumor records for saves made before those
